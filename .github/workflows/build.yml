@@ -43,6 +43,7 @@ jobs:
         run: |
           $ver = "${{ steps.ver.outputs.version }}"
           New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target\release\shirokap.exe shirokap.exe # l'installateur le prend à la racine, comme après build.bat
           Copy-Item target\release\shirokap.exe "out\Shirokap-$ver-portable.exe"
           Compress-Archive -Path "out\Shirokap-$ver-portable.exe" -DestinationPath "out\Shirokap-$ver-portable.zip"
           choco install innosetup -y --no-progress
