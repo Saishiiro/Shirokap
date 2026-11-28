@@ -4,6 +4,13 @@
 
 ## English
 
+### 1.3.1 — November 2026
+
+- Real efficiency mode: pinned screenshots and the gallery in the background now show the Task Manager leaf (low priority + power saving), and get full speed back as soon as you click them. The tray process stays at normal priority so hotkeys remain instant during games.
+- The GitHub build now makes the portable exe, the zip and the installer with their SHA-256, and prepares a draft release when a version tag is pushed.
+- `tools/build-icons.py` rebuilds the icon font; the README explains how to add an icon.
+- Code cleanup (no visible change).
+
 ### 1.3.0 — November 2026
 
 A redesign of the whole interface: floating panels, named buttons, more information and fewer mistakes.
@@ -150,6 +157,13 @@ First stable release.
 ---
 
 ## Français
+
+### 1.3.1 — novembre 2026
+
+- Vrai mode efficacité : les captures épinglées et la galerie en arrière-plan affichent maintenant la feuille du gestionnaire des tâches (priorité basse + économie d'énergie), et retrouvent toute leur vitesse dès qu'on clique dessus. Le processus du tray reste en priorité normale pour que les raccourcis restent instantanés en jeu.
+- Le build sur GitHub crée maintenant l'exe portable, le zip et l'installateur avec leurs SHA-256, et prépare un brouillon de release quand un tag de version est envoyé.
+- `tools/build-icons.py` reconstruit la police d'icônes ; le README explique comment ajouter une icône.
+- Nettoyage du code (aucun changement visible).
 
 ### 1.3.0 — novembre 2026
 

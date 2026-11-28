@@ -91,7 +91,7 @@ build.bat
 
 The script builds in release mode and places `shirokap.exe` at the project root. The executable is standalone: it needs no extra DLL. It also replaces the paths of your PC (your user folder, and so your Windows user name) that would otherwise be written into the executable.
 
-Without installing Rust, the GitHub Actions workflow (`.github/workflows/build.yml`) builds the executable and the installer on GitHub's servers (*Actions* tab, then *Artifacts*).
+Without installing Rust, the GitHub Actions workflow (`.github/workflows/build.yml`) builds the portable exe, the zip and the installer on GitHub's servers, with their SHA-256 (*Actions* tab, then *Artifacts*). Pushing a `vX.Y.Z` tag that matches `Cargo.toml` also creates a draft release with these files.
 
 ### Build on Linux (Windows executables)
 
@@ -262,8 +262,9 @@ Le script compile en mode release et dépose `shirokap.exe` à la racine du proj
 il n'a besoin d'aucune DLL supplémentaire. Il remplace aussi les chemins de ton PC (ton dossier utilisateur, et donc ton nom de session Windows) qui
 seraient sinon écrits dans l'exécutable.
 
-Sans installer Rust, le workflow GitHub Actions (`.github/workflows/build.yml`) compile l'exécutable et l'installateur
-sur les serveurs de GitHub (onglet *Actions*, puis *Artifacts*).
+Sans installer Rust, le workflow GitHub Actions (`.github/workflows/build.yml`) compile l'exe portable, le zip et l'installateur
+sur les serveurs de GitHub, avec leurs SHA-256 (onglet *Actions*, puis *Artifacts*). Envoyer un tag `vX.Y.Z` qui correspond à `Cargo.toml`
+crée aussi un brouillon de release avec ces fichiers.
 
 ### Compiler sous Linux (exécutables Windows)
 
