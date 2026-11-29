@@ -1,0 +1,182 @@
+# Contributing to Shirokap
+
+[English](#english) · [Français](#français)
+
+## English
+
+Shirokap is written in Rust and only runs on Windows 10/11. Bug reports and pull requests are welcome; please attach the log (Settings > System > Troubleshooting > Open the log) when reporting a bug.
+
+### Build
+
+Requirements: Windows 10/11, [Rust](https://rustup.rs) and the Visual Studio "Build Tools" (C++ component).
+
+```
+build.bat
+```
+
+The script builds in release mode and places `shirokap.exe` at the project root. The executable is standalone: it needs no extra DLL. It also replaces the paths of your PC (your user folder, and so your Windows user name) that would otherwise be written into the executable.
+
+Without installing Rust, the GitHub Actions workflow (`.github/workflows/build.yml`) builds the portable exe, the zip and the installer on GitHub's servers, with their SHA-256 (*Actions* tab, then *Artifacts*). Pushing a `vX.Y.Z` tag that matches `Cargo.toml` also creates a draft release with these files.
+
+### Build on Linux (Windows executables)
+
+The app itself only runs on Windows, but you can build the Windows files from Linux. Example on Arch:
+
+```
+sudo pacman -S rustup mingw-w64-gcc zip
+rustup default stable
+rustup target add x86_64-pc-windows-gnu
+./build-linux.sh
+```
+
+`dist/` then contains `Shirokap-<version>-portable.exe`, `Shirokap-<version>-portable.zip` and `SHA256SUMS.txt`.
+
+For the installer as well, install Wine (`sudo pacman -S wine`), download [Inno Setup 6](https://jrsoftware.org/isdl.php) and install it in Wine once (`wine innosetup-6.x.x.exe`, default options). `./build-linux.sh` then also creates `Shirokap-Setup-<version>.exe`. Use `./build-linux.sh --no-installer` to skip it.
+
+### Installer (optional)
+
+1. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+2. Run `build.bat`, then `installer\build-installer.bat`.
+3. The installer `Shirokap-Setup-<version>.exe` is created in `dist\`.
+
+### Customize the logo and the sound
+
+Replace the files in `assets/` (same names), then run `build.bat` again: `logo.png`, `logo.ico`, `beep.wav`. See `assets/README.txt`.
+
+### Code layout
+
+```
+src/
+  main.rs        entry point: daemon, gallery, region or pin depending on the arguments
+  daemon.rs      tray icon, global hotkeys, captures
+  common.rs      configuration, image saving, log
+  region.rs      region capture (fullscreen window on the chosen screen)
+  pin.rs         screenshot pinned on top
+  trayui.rs      modern tray menu (window drawn by the app)
+  keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
+  editor.rs      annotation editor
+  zoom.rs        zoom and move in an image (viewer and editor)
+  icons.rs       icons (Lucide font)
+  picker.rs      color picker
+  i18n.rs        languages: choice, Windows detection, dates, plurals
+  i18n_table.rs  translation table (one row per text)
+  gallery/
+    mod.rs       application state and main loop
+    grid.rs      thumbnail grid
+    views.rs     viewer, comparison, statistics
+    settings.rs  settings page
+    ui_kit.rs    themes, palettes and interface components
+    palette.rs   command palette (Ctrl+K)
+    hotkeys.rs   hotkey recorder
+    form.rs      settings rows, switches, fields, buttons
+    welcome.rs   welcome screen
+    keywin.rs    "Shortcut" window opened from the tray (modern style)
+tools/
+  build-icons.py rebuilds the icon font (assets/fonts/Lucide-subset.ttf)
+```
+
+### Adding an icon
+
+The icon font only holds the Lucide icons listed in `src/icons.rs`. Add a line at the end of that file (next character, icon name from [lucide.dev/icons](https://lucide.dev/icons) as a comment), then rebuild the font with Python 3 and `fonttools`:
+
+```
+npm pack lucide-static@1.81.0 && tar xzf lucide-static-1.81.0.tgz
+python tools/build-icons.py package
+```
+
+### Releases
+
+Releases are built by GitHub Actions (`.github/workflows/build.yml`): pushing a signed `vX.Y.Z` tag that matches the version in `Cargo.toml` builds the portable exe, the zip and the installer, and creates a draft release with their SHA-256.
+
+---
+
+## Français
+
+Shirokap est écrit en Rust et ne fonctionne que sous Windows 10/11. Les signalements de bugs et les pull requests sont les bienvenus ; joins le journal (Paramètres > Système > Dépannage > Ouvrir le journal) quand tu signales un bug.
+
+### Compiler
+
+Prérequis : Windows 10/11, [Rust](https://rustup.rs) et les « Build Tools » de Visual Studio (composant C++).
+
+```
+build.bat
+```
+
+Le script compile en mode release et dépose `shirokap.exe` à la racine du projet. L'exécutable est autonome :
+il n'a besoin d'aucune DLL supplémentaire. Il remplace aussi les chemins de ton PC (ton dossier utilisateur, et donc ton nom de session Windows) qui
+seraient sinon écrits dans l'exécutable.
+
+Sans installer Rust, le workflow GitHub Actions (`.github/workflows/build.yml`) compile l'exe portable, le zip et l'installateur
+sur les serveurs de GitHub, avec leurs SHA-256 (onglet *Actions*, puis *Artifacts*). Envoyer un tag `vX.Y.Z` qui correspond à `Cargo.toml`
+crée aussi un brouillon de release avec ces fichiers.
+
+### Compiler sous Linux (exécutables Windows)
+
+L'appli ne fonctionne que sous Windows, mais tu peux construire les fichiers Windows depuis Linux. Exemple sous Arch :
+
+```
+sudo pacman -S rustup mingw-w64-gcc zip
+rustup default stable
+rustup target add x86_64-pc-windows-gnu
+./build-linux.sh
+```
+
+`dist/` contient alors `Shirokap-<version>-portable.exe`, `Shirokap-<version>-portable.zip` et `SHA256SUMS.txt`.
+
+Pour avoir aussi l'installateur, installe Wine (`sudo pacman -S wine`), télécharge [Inno Setup 6](https://jrsoftware.org/isdl.php) et installe-le une fois dans Wine (`wine innosetup-6.x.x.exe`, options par défaut). `./build-linux.sh` crée alors aussi `Shirokap-Setup-<version>.exe`. Utilise `./build-linux.sh --no-installer` pour t'en passer.
+
+### Installateur (optionnel)
+
+1. Installe [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+2. Lance `build.bat`, puis `installer\build-installer.bat`.
+3. L'installateur `Shirokap-Setup-<version>.exe` est créé dans `dist\`.
+
+### Personnaliser le logo et le son
+
+Remplace les fichiers de `assets/` (mêmes noms), puis relance `build.bat` : `logo.png`, `logo.ico`, `beep.wav`.
+Voir `assets/README.txt`.
+
+### Organisation du code
+
+```
+src/
+  main.rs        point d'entrée : démon, galerie, zone ou épingle selon les arguments
+  daemon.rs      icône du tray, raccourcis globaux, captures
+  common.rs      configuration, enregistrement des images, journal
+  region.rs      capture de zone (fenêtre plein écran sur l'écran choisi)
+  pin.rs         capture épinglée au premier plan
+  trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
+  keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
+  editor.rs      éditeur d'annotations
+  zoom.rs        zoom et déplacement dans une image (visionneuse et éditeur)
+  icons.rs       icônes (police Lucide)
+  picker.rs      sélecteur de couleur
+  i18n.rs        langues : choix, détection de Windows, dates, pluriels
+  i18n_table.rs  tableau des traductions (une ligne par texte)
+  gallery/
+    mod.rs       état de l'application et boucle principale
+    grid.rs      grille de miniatures
+    views.rs     visionneuse, comparateur, statistiques
+    settings.rs  page des paramètres
+    ui_kit.rs    thèmes, palettes et composants d'interface
+    palette.rs   palette de commandes (Ctrl+K)
+    hotkeys.rs   enregistreur de raccourci
+    form.rs      lignes des paramètres, interrupteurs, champs, boutons
+    welcome.rs   écran d'accueil
+    keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
+tools/
+  build-icons.py reconstruit la police d'icônes (assets/fonts/Lucide-subset.ttf)
+```
+
+### Ajouter une icône
+
+La police d'icônes ne contient que les icônes Lucide listées dans `src/icons.rs`. Ajoute une ligne à la fin de ce fichier (caractère suivant, nom de l'icône pris sur [lucide.dev/icons](https://lucide.dev/icons) en commentaire), puis reconstruis la police avec Python 3 et `fonttools` :
+
+```
+npm pack lucide-static@1.81.0 && tar xzf lucide-static-1.81.0.tgz
+python tools/build-icons.py package
+```
+
+### Releases
+
+Les releases sont compilées par GitHub Actions (`.github/workflows/build.yml`) : envoyer un tag signé `vX.Y.Z` qui correspond à la version de `Cargo.toml` compile l'exe portable, le zip et l'installateur, et crée un brouillon de release avec leurs SHA-256.
