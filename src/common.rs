@@ -480,6 +480,15 @@ fn hidden(cmd: &mut Command) -> bool {
     use std::os::windows::process::CommandExt;
     cmd.creation_flags(0x0800_0000).status().map(|s| s.success()).unwrap_or(false)
 }
+/// Délai des captures différées du menu (« Écran dans N s ») : celui des réglages, ou 5 s s'il est à 0.
+pub fn delayed_secs(cfg: &Config) -> u32 {
+    if cfg.delay_secs > 0 {
+        cfg.delay_secs
+    } else {
+        5
+    }
+}
+
 pub fn autostart_enabled() -> bool {
     hidden(Command::new("reg").args(["query", RUN_KEY, "/v", "Shirokap"]))
 }

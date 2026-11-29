@@ -33,15 +33,28 @@ enum It {
     Sep,
     Act { id: String, icon: &'static str, label: String, hint: String, checked: Option<bool> },
     Sub { icon: &'static str, label: String, kids: Vec<It> },
+    /// petit titre de section
+    Label(String),
+    /// réglage à plusieurs choix : nom à gauche, choix en pilules à droite (id de commande, texte, choisi)
+    Choice { icon: &'static str, label: String, opts: Vec<(String, String, bool)> },
 }
+
+const LABEL_H: f32 = 28.0;
+const PILL_GAP: f32 = 3.0;
 
 fn item_h(it: &It) -> f32 {
     match it {
         It::Header { .. } => HEAD_H,
         It::Tiles(_) => TILES_H,
         It::Sep => SEP_H,
+        It::Label(_) => LABEL_H,
         _ => ROW_H,
     }
+}
+
+/// Largeur d'une pilule de choix pour ce texte.
+fn pill_w(ctx: &egui::Context, text: &str) -> f32 {
+    ctx.fonts(|f| f.layout_no_wrap(text.to_owned(), FontId::proportional(12.5), Color32::WHITE).size().x) + 18.0
 }
 
 /// Option à cocher parmi plusieurs (résolution) : une coche à gauche ; les autres options cochables
@@ -73,6 +86,11 @@ fn card_need_w(ctx: &egui::Context, items: &[It]) -> f32 {
                 gutter + w(label, 14.5) + right
             }
             It::Sub { label, .. } => gutter + w(label, 14.5) + 30.0,
+            It::Label(t) => 14.0 + w(t, 12.0) + 12.0,
+            It::Choice { label, opts, .. } => {
+                let pills: f32 = opts.iter().map(|o| pill_w(ctx, &o.1)).sum::<f32>() + PILL_GAP * (opts.len().saturating_sub(1)) as f32 + 6.0;
+                gutter + w(label, 14.5) + 16.0 + pills + 8.0
+            }
         })
         .fold(0.0_f32, f32::max);
     (row + 2.0 * PAD + 6.0).ceil()
@@ -99,23 +117,62 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         checked: Some(on),
     };
     let today = today_label(today_count(cfg));
+    let later = delayed_secs(cfg);
     let tile = |id: &str, icon: &'static str, label: &str| (id.to_string(), icon, label.to_string());
-    let mut quick = vec![
+    // réglages : les plus utiles au quotidien, sans ouvrir la galerie (le reste est dans Paramètres)
+    let choice = |icon: &'static str, label: &str, opts: Vec<(String, String, bool)>| It::Choice { icon, label: label.to_string(), opts };
+    let opt = |id: String, text: &str, on: bool| (id, text.to_string(), on);
+    let dir_tail: String = {
+        // fin du chemin du dossier des captures (« Pictures\Shirokap »)
+        let p = std::path::Path::new(&cfg.save_dir);
+        let parts: Vec<String> = p.components().rev().take(2).map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
+        parts.into_iter().rev().collect::<Vec<_>>().join("\\")
+    };
+    let quick = vec![
+        It::Label(tr("Capture").to_string()),
+        choice(icons::IMAGE, tr("Format"), vec![opt("fmt:png".into(), "PNG", cfg.format != "jpg"), opt("fmt:jpg".into(), "JPEG", cfg.format == "jpg")]),
+        choice(
+            icons::MONITOR,
+            tr("Résolution"),
+            [(0u32, tr("Native")), (3840, "4K"), (2560, "1440p"), (1920, "1080p"), (1280, "720p")]
+                .iter()
+                .map(|(w, l)| opt(format!("res:{w}"), l, cfg.target_width == *w))
+                .collect(),
+        ),
+        choice(
+            icons::SYSTEM,
+            tr("Écran"),
+            [("primary", tr("Principal")), ("cursor", tr("Sous la souris")), ("all", tr("Tous"))]
+                .iter()
+                .map(|(m, l)| opt(format!("mon:{m}"), l, cfg.monitor_mode == *m))
+                .collect(),
+        ),
+        choice(
+            icons::TIMER,
+            tr("Délai"),
+            [(0u32, tr("Aucun")), (3, "3 s"), (5, "5 s"), (10, "10 s")].iter().map(|(d, l)| opt(format!("delay:{d}"), l, cfg.delay_secs == *d)).collect(),
+        ),
+        choice(
+            icons::CLOCK,
+            tr("Timelapse"),
+            [(10u32, "10 s"), (30, "30 s"), (60, "1 min"), (300, "5 min")].iter().map(|(i, l)| opt(format!("every:{i}"), l, cfg.interval_secs == *i)).collect(),
+        ),
+        It::Sep,
+        It::Label(tr("Après une capture").to_string()),
         chk("tog_clip", icons::CLIPBOARD, tr("Copier dans le presse-papiers"), cfg.clipboard),
         chk("tog_sound", icons::SOUND, tr("Bip sonore"), cfg.sound),
         chk("tog_flash", icons::FLASH, tr("Clignotement de l'icône"), cfg.flash),
         chk("tog_folder", icons::FOLDER_TREE, tr("Un dossier par fenêtre / jeu"), cfg.folder_per_window),
         It::Sep,
+        It::Label("Shirokap".to_string()),
+        act("set_dir", icons::FOLDER, &trf("Dossier : {0}", &[&dir_tail]), ""),
+        chk("tog_autostart", icons::POWER, tr("Lancer avec Windows"), autostart_enabled()),
+        choice(
+            icons::MENU,
+            tr("Menu"),
+            vec![opt("menu:modern".into(), tr("Moderne"), cfg.tray_menu != "native"), opt("menu:native".into(), tr("Système"), cfg.tray_menu == "native")],
+        ),
     ];
-    for (w, l) in [
-        (0u32, tr("Résolution native")),
-        (3840, "4K · 3840 px"),
-        (2560, "1440p · 2560 px"),
-        (1920, "1080p · 1920 px"),
-        (1280, "720p · 1280 px"),
-    ] {
-        quick.push(chk(&format!("res:{w}"), icons::MONITOR, l, cfg.target_width == w));
-    }
     vec![
         It::Header { sub: today, paused },
         It::Tiles(vec![
@@ -134,8 +191,8 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
                 act("zone_clip", icons::CLIPBOARD, tr("Zone → presse-papiers"), &cfg.hotkey_region_clip),
                 act("snap_last", icons::HISTORY, tr("Refaire la dernière zone"), &cfg.hotkey_last_region),
                 It::Sep,
-                act("delayed_screen", icons::TIMER, tr("Écran dans 5 secondes"), ""),
-                act("delayed_window", icons::APP_WINDOW, tr("Fenêtre active dans 5 secondes"), ""),
+                act("delayed_screen", icons::TIMER, &trf("Écran dans {0} s", &[&later]), ""),
+                act("delayed_window", icons::APP_WINDOW, &trf("Fenêtre active dans {0} s", &[&later]), ""),
                 It::Sep,
                 act("pick", icons::PIPETTE, tr("Pipette : couleur sous le curseur (3 s)"), &cfg.hotkey_picker),
             ],
@@ -163,7 +220,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
             ],
         },
         It::Sep,
-        It::Sub { icon: icons::SLIDERS, label: tr("Réglages rapides").to_string(), kids: quick },
+        It::Sub { icon: icons::SLIDERS, label: tr("Réglages").to_string(), kids: quick },
         chk("pause", icons::PAUSE, tr("Suspendre les raccourcis"), paused),
         act("settings", icons::SETTINGS, tr("Paramètres…"), ""),
         It::Sep,
@@ -188,7 +245,7 @@ fn fit(p: &egui::Painter, text: &str, font: FontId, color: Color32, max_w: f32) 
 /// Place laissée à gauche des libellés : icône, coche, ou rien.
 fn gutter_of(items: &[It]) -> f32 {
     let has_radio = items.iter().any(|i| matches!(i, It::Act { id, checked: Some(_), .. } if is_radio(id)));
-    let has_icon = items.iter().any(|i| matches!(i, It::Act { icon, .. } | It::Sub { icon, .. } if !icon.is_empty()));
+    let has_icon = items.iter().any(|i| matches!(i, It::Act { icon, .. } | It::Sub { icon, .. } | It::Choice { icon, .. } if !icon.is_empty()));
     if has_icon {
         44.0
     } else if has_radio {
@@ -328,6 +385,42 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                 if resp.clicked() {
                     out.chosen = Some(id.clone());
                 }
+            }
+            It::Label(text) => {
+                p.text(pos2(row.min.x + 14.0, row.max.y - 9.0), Align2::LEFT_CENTER, text, bold(12.0), weak);
+            }
+            It::Choice { icon, label, opts } => {
+                if !icon.is_empty() {
+                    p.text(pos2(row.min.x + 15.0, row.center().y), Align2::LEFT_CENTER, *icon, icon_font.clone(), t);
+                }
+                // choix en pilules, calés à droite dans une gouttière ; le choix en cours en couleur d'accent
+                let widths: Vec<f32> = opts.iter().map(|o| pill_w(ui.ctx(), &o.1)).collect();
+                let total = widths.iter().sum::<f32>() + PILL_GAP * (opts.len().saturating_sub(1)) as f32;
+                let track = Rect::from_min_size(pos2(row.max.x - 8.0 - total - 6.0, row.center().y - 15.0), vec2(total + 6.0, 30.0));
+                p.rect_filled(track, 15.0, pal.card);
+                let mut x = track.min.x + 3.0;
+                for (k, ((id, text, on), pw)) in opts.iter().zip(&widths).enumerate() {
+                    let r = Rect::from_min_size(pos2(x, track.min.y + 3.0), vec2(*pw, 24.0));
+                    x += pw + PILL_GAP;
+                    let resp = ui.interact(r, egui::Id::new((salt, n, "opt", k)), Sense::click());
+                    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.12);
+                    if resp.hovered() {
+                        out.hover_plain = true;
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if *on {
+                        p.rect_filled(r, 12.0, acc);
+                    } else if hk > 0.01 {
+                        p.rect_filled(r, 12.0, pal.hover.gamma_multiply(hk));
+                    }
+                    let fg = if *on { on_accent(acc) } else { t };
+                    p.text(r.center(), Align2::CENTER_CENTER, text, if *on { bold(12.5) } else { FontId::proportional(12.5) }, fg);
+                    if resp.clicked() && !*on {
+                        out.chosen = Some(id.clone());
+                    }
+                }
+                let g = fit(p, label, FontId::proportional(14.5), t, track.min.x - 12.0 - (row.min.x + gutter));
+                p.galley(pos2(row.min.x + gutter, row.center().y - g.size().y / 2.0), g, t);
             }
             It::Sub { icon, label, .. } => {
                 let resp = ui.interact(row, egui::Id::new((salt, n)), Sense::click());

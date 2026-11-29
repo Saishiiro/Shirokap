@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 388] = [
+pub static TABLE: [[&str; 5]; 398] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -21,8 +21,6 @@ pub static TABLE: [[&str; 5]; 388] = [
     ["Bip sonore", "Sound", "Sonido", "Ton", "提示音"],
     ["Clignotement de l'icône", "Icon flash", "Parpadeo del icono", "Symbol blinkt", "图标闪烁"],
     ["Un dossier par fenêtre / jeu", "One folder per window / game", "Una carpeta por ventana / juego", "Ein Ordner pro Fenster / Spiel", "按窗口 / 游戏分文件夹"],
-    ["Écran dans 5 secondes", "Screen in 5 seconds", "Pantalla en 5 segundos", "Bildschirm in 5 Sekunden", "5 秒后截取屏幕"],
-    ["Fenêtre active dans 5 secondes", "Active window in 5 seconds", "Ventana activa en 5 segundos", "Aktives Fenster in 5 Sekunden", "5 秒后截取活动窗口"],
     ["Capturer", "Capture", "Capturar", "Aufnehmen", "截图"],
     ["Ouvrir", "Open", "Abrir", "Öffnen", "打开"],
     ["Dernière capture", "Last screenshot", "Última captura", "Letzte Aufnahme", "最近的截图"],
@@ -31,7 +29,6 @@ pub static TABLE: [[&str; 5]; 388] = [
     ["Dossier des captures", "Screenshots folder", "Carpeta de capturas", "Aufnahmeordner", "截图文件夹"],
     ["Dossier de configuration", "Settings folder", "Carpeta de configuración", "Konfigurationsordner", "配置文件夹"],
     ["Dossiers", "Folders", "Carpetas", "Ordner", "文件夹"],
-    ["Réglages rapides", "Quick settings", "Ajustes rápidos", "Schnelleinstellungen", "快速设置"],
     ["Paramètres…", "Settings…", "Ajustes…", "Einstellungen…", "设置…"],
     ["Quitter", "Quit", "Salir", "Beenden", "退出"],
     ["← Fermer", "← Close", "← Cerrar", "← Schließen", "← 关闭"],
@@ -391,4 +388,17 @@ pub static TABLE: [[&str; 5]; 388] = [
     ["Voir les licences", "View licenses", "Ver licencias", "Lizenzen anzeigen", "查看许可证"],
     ["Fermer", "Close", "Cerrar", "Schließen", "关闭"],
     ["Textes officiels, en anglais.", "Official texts, in English.", "Textos oficiales, en inglés.", "Offizielle Texte, auf Englisch.", "官方文本（英文）。"],
+    ["Aucun", "None", "Ninguno", "Keine", "无"],
+    ["Changer le dossier des captures…", "Change the screenshots folder…", "Cambiar la carpeta de capturas…", "Aufnahmeordner ändern…", "更改截图文件夹…"],
+    ["Délai", "Delay", "Retardo", "Verzögerung", "延迟"],
+    ["Écran dans {0} s", "Screen in {0} s", "Pantalla en {0} s", "Bildschirm in {0} s", "{0} 秒后截取屏幕"],
+    ["Fenêtre active dans {0} s", "Active window in {0} s", "Ventana activa en {0} s", "Aktives Fenster in {0} s", "{0} 秒后截取活动窗口"],
+    ["Menu", "Menu", "Menú", "Menü", "菜单"],
+    ["Réglages", "Settings", "Ajustes", "Einstellungen", "设置"],
+    ["Résolution", "Resolution", "Resolución", "Auflösung", "分辨率"],
+    ["Timelapse", "Timelapse", "Timelapse", "Zeitraffer", "定时截图"],
+    ["Après une capture", "After a capture", "Después de una captura", "Nach einer Aufnahme", "截图之后"],
+    ["Dossier : {0}", "Folder: {0}", "Carpeta: {0}", "Ordner: {0}", "文件夹：{0}"],
+    ["Native", "Native", "Nativa", "Nativ", "原生"],
+    ["Tous", "All", "Todas", "Alle", "全部"],
 ];

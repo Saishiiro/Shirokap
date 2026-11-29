@@ -38,6 +38,10 @@ const RES: [(u32, &str); 5] = [
     (1920, "1080p · 1920 px"),
     (1280, "720p · 1280 px"),
 ];
+/// Choix des réglages du menu (mêmes valeurs que le menu moderne, voir trayui.rs).
+const MONS: [(&str, &str); 3] = [("primary", "Principal"), ("cursor", "Sous la souris"), ("all", "Tous")];
+const DELAYS: [(u32, &str); 4] = [(0, "Aucun"), (3, "3 s"), (5, "5 s"), (10, "10 s")];
+const EVERY: [(u32, &str); 4] = [(10, "10 s"), (30, "30 s"), (60, "1 min"), (300, "5 min")];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -69,6 +73,13 @@ enum Cmd {
     TogFlash,
     TogFolder,
     Res(u32),
+    Fmt(bool),     // vrai : JPEG
+    Mon(usize),    // indice dans MONS
+    Delay(u32),    // secondes avant la capture
+    Every(u32),    // intervalle du timelapse
+    Native(bool),  // style du menu : natif (vrai) ou moderne
+    TogAutostart,
+    SetDir,        // changer le dossier des captures
 }
 
 fn already_running() -> bool {
@@ -169,6 +180,31 @@ struct Items {
     flash: CheckMenuItem,
     folder: CheckMenuItem,
     res: Vec<(u32, CheckMenuItem)>,
+    d_screen: MenuItem,
+    d_window: MenuItem,
+    fmt: Vec<(bool, CheckMenuItem)>,
+    mon: Vec<(&'static str, CheckMenuItem)>,
+    delay: Vec<(u32, CheckMenuItem)>,
+    every: Vec<(u32, CheckMenuItem)>,
+    style: Vec<(bool, CheckMenuItem)>,
+    autostart: CheckMenuItem,
+    setdir: MenuItem,
+    // sous-menus des choix : leur titre montre la valeur en cours (« Format · PNG »)
+    s_fmt: Submenu,
+    s_res: Submenu,
+    s_mon: Submenu,
+    s_delay: Submenu,
+    s_every: Submenu,
+    s_style: Submenu,
+}
+
+/// « 30 s », « 1 min », « 5 min ».
+fn secs_label(s: u32) -> String {
+    if s >= 60 && s.is_multiple_of(60) {
+        format!("{} min", s / 60)
+    } else {
+        format!("{s} s")
+    }
 }
 
 fn mi(cmds: &mut HashMap<MenuId, Cmd>, text: &str, cmd: Cmd) -> MenuItem {
@@ -223,6 +259,37 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     for (w, c) in &it.res {
         c.set_checked(*w == cfg.target_width);
     }
+    let later = delayed_secs(cfg);
+    it.d_screen.set_text(trf("Écran dans {0} s", &[&later]));
+    it.d_window.set_text(trf("Fenêtre active dans {0} s", &[&later]));
+    let jpg = cfg.format == "jpg";
+    for (j, c) in &it.fmt {
+        c.set_checked(*j == jpg);
+    }
+    it.s_fmt.set_text(format!("{} · {}", tr("Format"), if jpg { "JPEG" } else { "PNG" }));
+    let res = RES.iter().find(|r| r.0 == cfg.target_width).map(|r| tr(r.1).to_string()).unwrap_or_else(|| format!("{} px", cfg.target_width));
+    it.s_res.set_text(format!("{} · {}", tr("Résolution"), res));
+    for (m, c) in &it.mon {
+        c.set_checked(*m == cfg.monitor_mode);
+    }
+    let mon = MONS.iter().find(|m| m.0 == cfg.monitor_mode).map(|m| tr(m.1)).unwrap_or("");
+    it.s_mon.set_text(format!("{} · {}", tr("Écran"), mon));
+    for (d, c) in &it.delay {
+        c.set_checked(*d == cfg.delay_secs);
+    }
+    let delay = if cfg.delay_secs == 0 { tr("Aucun").to_string() } else { secs_label(cfg.delay_secs) };
+    it.s_delay.set_text(format!("{} · {}", tr("Délai"), delay));
+    for (i, c) in &it.every {
+        c.set_checked(*i == cfg.interval_secs);
+    }
+    it.s_every.set_text(format!("{} · {}", tr("Timelapse"), secs_label(cfg.interval_secs)));
+    let native = cfg.tray_menu == "native";
+    for (n, c) in &it.style {
+        c.set_checked(*n == native);
+    }
+    it.s_style.set_text(format!("{} · {}", tr("Menu"), if native { tr("Système") } else { tr("Moderne") }));
+    it.autostart.set_checked(autostart_enabled());
+    it.setdir.set_text(tr("Changer le dossier des captures…"));
 }
 
 fn persist(cfg: &Config, mtime: &mut Option<SystemTime>) {
@@ -527,6 +594,15 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "tog_flash" => Cmd::TogFlash,
         "tog_folder" => Cmd::TogFolder,
         s if s.starts_with("res:") => Cmd::Res(s[4..].parse().ok()?),
+        "fmt:png" => Cmd::Fmt(false),
+        "fmt:jpg" => Cmd::Fmt(true),
+        s if s.starts_with("mon:") => Cmd::Mon(MONS.iter().position(|m| m.0 == &s[4..])?),
+        s if s.starts_with("delay:") => Cmd::Delay(s[6..].parse().ok()?),
+        s if s.starts_with("every:") => Cmd::Every(s[6..].parse().ok()?),
+        "menu:native" => Cmd::Native(true),
+        "menu:modern" => Cmd::Native(false),
+        "tog_autostart" => Cmd::TogAutostart,
+        "set_dir" => Cmd::SetDir,
         _ => return None,
     })
 }
@@ -571,12 +647,25 @@ pub fn run() {
         flash: ck(&mut cmds, tr("Clignotement de l'icône"), false, Cmd::TogFlash),
         folder: ck(&mut cmds, tr("Un dossier par fenêtre / jeu"), false, Cmd::TogFolder),
         res,
+        d_screen: mi(&mut cmds, "", Cmd::Delayed(Mode::Screen)),
+        d_window: mi(&mut cmds, "", Cmd::Delayed(Mode::Window)),
+        fmt: vec![(false, ck(&mut cmds, "PNG", false, Cmd::Fmt(false))), (true, ck(&mut cmds, "JPEG", false, Cmd::Fmt(true)))],
+        mon: MONS.iter().enumerate().map(|(i, (m, l))| (*m, ck(&mut cmds, tr(l), false, Cmd::Mon(i)))).collect(),
+        delay: DELAYS.iter().map(|(d, l)| (*d, ck(&mut cmds, tr(l), false, Cmd::Delay(*d)))).collect(),
+        every: EVERY.iter().map(|(i, l)| (*i, ck(&mut cmds, l, false, Cmd::Every(*i)))).collect(),
+        style: vec![(false, ck(&mut cmds, tr("Moderne"), false, Cmd::Native(false))), (true, ck(&mut cmds, tr("Système"), false, Cmd::Native(true)))],
+        autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
+        setdir: mi(&mut cmds, "", Cmd::SetDir),
+        s_fmt: Submenu::new("", true),
+        s_res: Submenu::new("", true),
+        s_mon: Submenu::new("", true),
+        s_delay: Submenu::new("", true),
+        s_every: Submenu::new("", true),
+        s_style: Submenu::new("", true),
     };
     let mut today = today_count(&cfg);
     sync(&it, &cfg, today);
 
-    let d_screen = mi(&mut cmds, tr("Écran dans 5 secondes"), Cmd::Delayed(Mode::Screen));
-    let d_window = mi(&mut cmds, tr("Fenêtre active dans 5 secondes"), Cmd::Delayed(Mode::Window));
     let capture = Submenu::new(tr("Capturer"), true);
     capture
         .append_items(&[
@@ -585,8 +674,8 @@ pub fn run() {
             &it.zoneclip,
             &it.lastzone,
             &PredefinedMenuItem::separator(),
-            &d_screen,
-            &d_window,
+            &it.d_screen,
+            &it.d_window,
             &PredefinedMenuItem::separator(),
             &it.pick,
         ])
@@ -604,13 +693,44 @@ pub fn run() {
     let dirs = Submenu::new(tr("Dossiers"), true);
     dirs.append_items(&[&f_caps, &f_conf]).unwrap();
 
-    let quick = Submenu::new(tr("Réglages rapides"), true);
-    quick
-        .append_items(&[&it.clip, &it.sound, &it.flash, &it.folder, &PredefinedMenuItem::separator()])
-        .unwrap();
-    for (_, c) in &it.res {
-        quick.append(c).unwrap();
+    // réglages : choix en sous-menus (le titre montre la valeur en cours), puis les interrupteurs
+    for (_, c) in &it.fmt {
+        it.s_fmt.append(c).unwrap();
     }
+    for (_, c) in &it.res {
+        it.s_res.append(c).unwrap();
+    }
+    for (_, c) in &it.mon {
+        it.s_mon.append(c).unwrap();
+    }
+    for (_, c) in &it.delay {
+        it.s_delay.append(c).unwrap();
+    }
+    for (_, c) in &it.every {
+        it.s_every.append(c).unwrap();
+    }
+    for (_, c) in &it.style {
+        it.s_style.append(c).unwrap();
+    }
+    let quick = Submenu::new(tr("Réglages"), true);
+    quick
+        .append_items(&[
+            &it.s_fmt,
+            &it.s_res,
+            &it.s_mon,
+            &it.s_delay,
+            &it.s_every,
+            &PredefinedMenuItem::separator(),
+            &it.clip,
+            &it.sound,
+            &it.flash,
+            &it.folder,
+            &PredefinedMenuItem::separator(),
+            &it.setdir,
+            &it.autostart,
+            &it.s_style,
+        ])
+        .unwrap();
 
     let settings = mi(&mut cmds, tr("Paramètres…"), Cmd::Settings);
     let quit = mi(&mut cmds, tr("Quitter"), Cmd::Quit);
@@ -622,8 +742,6 @@ pub fn run() {
         (Lbl::C(it.sound.clone()), "Bip sonore"),
         (Lbl::C(it.flash.clone()), "Clignotement de l'icône"),
         (Lbl::C(it.folder.clone()), "Un dossier par fenêtre / jeu"),
-        (Lbl::M(d_screen.clone()), "Écran dans 5 secondes"),
-        (Lbl::M(d_window.clone()), "Fenêtre active dans 5 secondes"),
         (Lbl::S(capture.clone()), "Capturer"),
         (Lbl::M(r_open.clone()), "Ouvrir"),
         (Lbl::M(r_copy.clone()), "Copier dans le presse-papiers"),
@@ -633,7 +751,10 @@ pub fn run() {
         (Lbl::M(f_caps.clone()), "Dossier des captures"),
         (Lbl::M(f_conf.clone()), "Dossier de configuration"),
         (Lbl::S(dirs.clone()), "Dossiers"),
-        (Lbl::S(quick.clone()), "Réglages rapides"),
+        (Lbl::S(quick.clone()), "Réglages"),
+        (Lbl::C(it.autostart.clone()), "Lancer avec Windows"),
+        (Lbl::C(it.style[0].1.clone()), "Moderne"),
+        (Lbl::C(it.style[1].1.clone()), "Système"),
         (Lbl::M(settings.clone()), "Paramètres…"),
         (Lbl::M(quit.clone()), "Quitter"),
     ];
@@ -642,6 +763,10 @@ pub fn run() {
             statics.push((Lbl::C(c.clone()), *label));
         }
     }
+    for ((_, c), (_, label)) in it.mon.iter().zip(MONS.iter()) {
+        statics.push((Lbl::C(c.clone()), *label));
+    }
+    statics.push((Lbl::C(it.delay[0].1.clone()), DELAYS[0].1));
     let menu = Menu::new();
     menu.append_items(&[
         &it.header,
@@ -686,6 +811,7 @@ pub fn run() {
     log("tray icon created, daemon ready");
 
     let (tx, rx) = mpsc::channel::<bool>();
+    let (dir_tx, dir_rx) = mpsc::channel::<String>(); // dossier choisi depuis le menu
     let mut paused = false;
     let mut auto_on = false;
     let mut auto_next: Option<Instant> = None;
@@ -763,7 +889,7 @@ pub fn run() {
                     std::thread::sleep(Duration::from_millis(400)); // laisse le menu se fermer
                     shoot(&cfg, m, &tx, false);
                 }
-                Cmd::Delayed(m) => pending = Some((now + Duration::from_secs(5), m)),
+                Cmd::Delayed(m) => pending = Some((now + Duration::from_secs(delayed_secs(&cfg) as u64), m)),
                 Cmd::Zone => open_region(&cfg, &mut region, false),
                 Cmd::ZoneClip => open_region(&cfg, &mut region, true),
                 Cmd::Pick => pick_at = Some(now + Duration::from_secs(3)),
@@ -813,13 +939,53 @@ pub fn run() {
                     log("quit from the tray menu");
                     *flow = ControlFlow::Exit;
                 }
-                Cmd::TogClip | Cmd::TogSound | Cmd::TogFlash | Cmd::TogFolder | Cmd::Res(_) => {
+                Cmd::TogAutostart => {
+                    set_autostart(!autostart_enabled());
+                    sync(&it, &cfg, today);
+                }
+                Cmd::SetDir => {
+                    // le choix du dossier ouvre une fenêtre : dans un fil à part, pour que les raccourcis
+                    // continuent de marcher pendant qu'elle est ouverte
+                    let tx = dir_tx.clone();
+                    let start = cfg.save_dir.clone();
+                    std::thread::spawn(move || {
+                        if let Some(p) = rfd::FileDialog::new().set_title(tr("Dossier des captures")).set_directory(&start).pick_folder() {
+                            let _ = tx.send(p.display().to_string());
+                        }
+                    });
+                }
+                Cmd::TogClip
+                | Cmd::TogSound
+                | Cmd::TogFlash
+                | Cmd::TogFolder
+                | Cmd::Res(_)
+                | Cmd::Fmt(_)
+                | Cmd::Mon(_)
+                | Cmd::Delay(_)
+                | Cmd::Every(_)
+                | Cmd::Native(_) => {
                     match cmd {
                         Cmd::TogClip => cfg.clipboard = !cfg.clipboard,
                         Cmd::TogSound => cfg.sound = !cfg.sound,
                         Cmd::TogFlash => cfg.flash = !cfg.flash,
                         Cmd::TogFolder => cfg.folder_per_window = !cfg.folder_per_window,
                         Cmd::Res(w) => cfg.target_width = w,
+                        Cmd::Fmt(jpg) => cfg.format = if jpg { "jpg" } else { "png" }.into(),
+                        Cmd::Mon(i) => cfg.monitor_mode = MONS[i].0.into(),
+                        Cmd::Delay(d) => cfg.delay_secs = d,
+                        Cmd::Every(i) => {
+                            cfg.interval_secs = i;
+                            if auto_on {
+                                auto_next = Some(now + Duration::from_secs(i.max(1) as u64));
+                            }
+                        }
+                        Cmd::Native(n) => {
+                            cfg.tray_menu = if n { "native" } else { "modern" }.into();
+                            // le nouveau style s'applique tout de suite au prochain clic droit
+                            native_menu = n;
+                            let m: Option<Box<dyn ContextMenu>> = if n { Some(Box::new(menu.clone())) } else { None };
+                            tray.set_menu(m);
+                        }
                         _ => {}
                     }
                     persist(&cfg, &mut mtime);
@@ -828,6 +994,13 @@ pub fn run() {
             }
         }
 
+        // nouveau dossier des captures choisi dans le menu
+        while let Ok(d) = dir_rx.try_recv() {
+            cfg.save_dir = d;
+            persist(&cfg, &mut mtime);
+            today = today_count(&cfg);
+            sync(&it, &cfg, today);
+        }
         // minuteur (délai avant capture)
         if let Some((t, m)) = pending {
             if now >= t {
