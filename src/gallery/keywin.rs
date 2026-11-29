@@ -39,7 +39,7 @@ struct KeyWin {
 pub fn run(idx: usize) {
     let idx = idx.min(HOTKEYS.len() - 1);
     let title = format!("Shirokap · {}", tr(HOTKEYS[idx].0));
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([720.0, 290.0]).with_resizable(false).with_maximize_button(false);
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([620.0, 270.0]).with_resizable(false).with_maximize_button(false);
     if let Ok(i) = image::load_from_memory(include_bytes!("../../assets/logo.png")) {
         let i = i.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
         viewport = viewport.with_icon(egui::IconData { rgba: i.into_raw(), width: 64, height: 64 });
@@ -105,7 +105,7 @@ impl eframe::App for KeyWin {
             let (name, icon) = HOTKEYS[self.idx];
             page_head(ui, icon, tr(name), tr("Une touche seule (F7, Pause…) ou une combinaison (Ctrl, Alt, Shift ou Win + une touche)."));
             group(ui, "", |ui, rows| {
-                hotkey_row(ui, rows, tr("Raccourci"), &mut self.val, &mut self.rec, self.idx);
+                hotkey_row(ui, rows, "", &mut self.val, &mut self.rec, self.idx);
             });
             if let Some(i) = taken {
                 ui.horizontal_wrapped(|ui| {

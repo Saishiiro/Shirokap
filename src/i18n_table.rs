@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 402] = [
+pub static TABLE: [[&str; 5]; 403] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -405,4 +405,5 @@ pub static TABLE: [[&str; 5]; 402] = [
     ["Raccourci", "Shortcut", "Atajo", "Tastenkürzel", "快捷键"],
     ["Une touche seule (F7, Pause…) ou une combinaison (Ctrl, Alt, Shift ou Win + une touche).", "A single key (F7, Pause…) or a combination (Ctrl, Alt, Shift or Win + a key).", "Una sola tecla (F7, Pausa…) o una combinación (Ctrl, Alt, Shift o Win + una tecla).", "Eine einzelne Taste (F7, Pause…) oder eine Kombination (Strg, Alt, Umschalt oder Win + eine Taste).", "单个按键（F7、Pause…）或组合键（Ctrl、Alt、Shift 或 Win + 一个键）。"],
     ["Valider", "Confirm", "Confirmar", "Übernehmen", "确定"],
+    ["Champ vide : le raccourci sera désactivé.", "Empty field: the shortcut will be turned off.", "Campo vacío: el atajo se desactivará.", "Leeres Feld: das Tastenkürzel wird deaktiviert.", "留空：将停用此快捷键。"],
 ];

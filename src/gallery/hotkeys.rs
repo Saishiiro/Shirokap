@@ -2,19 +2,19 @@
 use super::*;
 
 // ---------- enregistreur de raccourci (lecture directe du clavier Windows) ----------
-pub(super) enum Poll {
+pub(crate) enum Poll {
     Wait,
     Cancel,
     Clear,
     Combo(String),
 }
 
-pub(super) fn vk_down(vk: i32) -> bool {
+pub(crate) fn vk_down(vk: i32) -> bool {
     unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 }
 }
 
 /// Nom de touche compris par global-hotkey, et si elle peut servir seule (sans Ctrl/Alt/Maj).
-pub(super) fn vk_name(vk: i32) -> Option<(String, bool)> {
+pub(crate) fn vk_name(vk: i32) -> Option<(String, bool)> {
     let n = |s: &str, free: bool| Some((s.to_string(), free));
     match vk {
         0x70..=0x87 => Some((format!("F{}", vk - 0x6F), true)),
@@ -50,7 +50,7 @@ pub(super) fn vk_name(vk: i32) -> Option<(String, bool)> {
     }
 }
 
-pub(super) fn poll_hotkey() -> Poll {
+pub(crate) fn poll_hotkey() -> Poll {
     if vk_down(0x1B) {
         return Poll::Cancel; // Échap
     }

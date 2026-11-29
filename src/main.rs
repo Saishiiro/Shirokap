@@ -16,6 +16,7 @@ mod gallery;
 mod i18n;
 mod icons;
 mod i18n_table;
+mod keydlg;
 mod picker;
 mod pin;
 mod region;

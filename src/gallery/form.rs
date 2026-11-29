@@ -363,11 +363,14 @@ pub(crate) fn hotkey_row(ui: &mut egui::Ui, rows: &mut Rows, label: &str, val: &
         let v = ui.visuals().clone();
         let acc = accent_of(&v);
         ui.horizontal_wrapped(|ui| {
-            let lw = (inner_w * 0.32).clamp(140.0, 210.0);
-            ui.allocate_ui_with_layout(vec2(lw, 38.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.set_min_size(vec2(lw, 38.0));
-                ui.add(egui::Label::new(bold_text(label, 15.0)).truncate());
-            });
+            // sans nom (fenêtre « Raccourci » du tray, dont le titre le donne déjà) : pas de colonne de nom
+            if !label.is_empty() {
+                let lw = (inner_w * 0.32).clamp(140.0, 210.0);
+                ui.allocate_ui_with_layout(vec2(lw, 38.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_size(vec2(lw, 38.0));
+                    ui.add(egui::Label::new(bold_text(label, 15.0)).truncate());
+                });
+            }
             if recording {
                 // le champ attend les touches : contour de la couleur d'accent
                 egui::Frame::none()

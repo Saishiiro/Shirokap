@@ -18,7 +18,7 @@ mod welcome;
 pub(crate) mod keywin;
 mod grid;
 mod palette;
-mod hotkeys;
+pub(crate) mod hotkeys;
 mod settings;
 pub(crate) mod ui_kit;
 mod views;

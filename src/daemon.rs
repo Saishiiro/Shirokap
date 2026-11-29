@@ -834,7 +834,9 @@ pub fn run() {
     let mut gallery: Option<Child> = None;
     let mut region: Option<Child> = None;
     let mut popup: Option<Child> = None;
-    let mut keywin: Option<Child> = None; // fenêtre « Raccourci » ouverte depuis le menu
+    let mut keywin: Option<Child> = None; // fenêtre « Raccourci » ouverte depuis le menu (style moderne)
+    // fenêtre « Raccourci » façon Windows (menu en style système), dans un fil du démon
+    let key_dlg = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut native_menu = cfg.tray_menu == "native";
     let mut pending: Option<(Instant, Mode)> = None;
     let mut pick_at: Option<Instant> = None;
@@ -847,7 +849,7 @@ pub fn run() {
         *flow = ControlFlow::WaitUntil(now + Duration::from_millis(100));
 
         // pendant qu'on change un raccourci, les raccourcis ne déclenchent rien
-        let editing_keys = running(&mut keywin);
+        let editing_keys = running(&mut keywin) || key_dlg.load(std::sync::atomic::Ordering::Relaxed);
         while let Ok(e) = GlobalHotKeyEvent::receiver().try_recv() {
             if paused || editing_keys || e.state() != HotKeyState::Pressed {
                 continue;
@@ -963,7 +965,18 @@ pub fn run() {
                     sync(&it, &cfg, today);
                 }
                 Cmd::Hotkey(i) => {
-                    if !running(&mut keywin) {
+                    use std::sync::atomic::Ordering;
+                    if running(&mut keywin) || key_dlg.load(Ordering::Relaxed) {
+                        // déjà ouverte
+                    } else if cfg.tray_menu == "native" {
+                        // style système : simple fenêtre Windows dans un fil, sans moteur graphique
+                        let flag = key_dlg.clone();
+                        flag.store(true, Ordering::Relaxed);
+                        std::thread::spawn(move || {
+                            crate::keydlg::run(i);
+                            flag.store(false, Ordering::Relaxed);
+                        });
+                    } else {
                         keywin = spawn_self(&["--hotkey", &i.to_string()]);
                     }
                 }
