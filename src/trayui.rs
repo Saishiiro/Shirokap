@@ -177,6 +177,18 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         It::Label("Shirokap".to_string()),
         act("set_dir", icons::FOLDER, &trf("Dossier : {0}", &[&dir_tail]), ""),
         chk("tog_autostart", icons::POWER, tr("Lancer avec Windows"), autostart_enabled()),
+        // langue : codes courts (« 中文 » demanderait la police chinoise, chargée seulement si besoin)
+        choice(
+            icons::LANGUAGE,
+            tr("Langue"),
+            LANGUAGES
+                .iter()
+                .map(|(code, _, _)| {
+                    let text = if *code == "auto" { tr("Auto|accent").to_string() } else { code.to_uppercase() };
+                    opt(format!("lang:{code}"), &text, cfg.language == *code)
+                })
+                .collect(),
+        ),
         choice(
             icons::MENU,
             tr("Menu"),

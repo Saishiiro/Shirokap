@@ -124,6 +124,7 @@ struct App {
     full: Option<(PathBuf, TextureHandle)>,
     zoom: crate::zoom::Zoom,
     autostart: bool,
+    cfg_mtime: Option<std::time::SystemTime>, // date de config.toml lue en dernier (réglages changés depuis le tray)
     focused: bool,
     status: String,
     stat: (usize, u64),
@@ -240,6 +241,7 @@ impl App {
             full: None,
             zoom: Default::default(),
             autostart: autostart_enabled(),
+            cfg_mtime: config_mtime(),
             focused: true,
             status: String::new(),
             stat: (0, 0),
@@ -365,6 +367,28 @@ impl App {
         }
         self.full = None;
         save_favs(&self.favs);
+    }
+
+    /// Reprend les réglages enregistrés par un autre processus (menu du tray). Seuls les réglages qui ont
+    /// changé sur le disque sont repris : une modification pas encore enregistrée ici est gardée.
+    fn merge_disk_config(&mut self) {
+        let disk = toml::to_string(&Config::load()).unwrap_or_default();
+        if disk.is_empty() || disk == self.saved {
+            return;
+        }
+        let cur = toml::to_string(&self.cfg).unwrap_or_default();
+        if let (Ok(old), Ok(new), Ok(mut mine)) = (self.saved.parse::<toml::Table>(), disk.parse::<toml::Table>(), cur.parse::<toml::Table>()) {
+            for (k, v) in &new {
+                if old.get(k) != Some(v) {
+                    mine.insert(k.clone(), v.clone());
+                }
+            }
+            if let Ok(c) = toml::from_str::<Config>(&toml::to_string(&mine).unwrap_or_default()) {
+                self.cfg = c;
+            }
+        }
+        self.saved = disk;
+        self.autostart = autostart_enabled();
     }
 
     /// Annule une action (bouton « Annuler » de sa notification).
@@ -553,6 +577,12 @@ impl eframe::App for App {
 
 
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        // réglages changés ailleurs (menu du tray) : on les reprend, sans perdre ce qui est en cours ici
+        let m = config_mtime();
+        if m != self.cfg_mtime {
+            self.cfg_mtime = m;
+            self.merge_disk_config();
+        }
         // demande du tray quand la galerie est déjà ouverte (« Paramètres… ») : le démon dépose un
         // fichier puis met la fenêtre au premier plan, ce qui la redessine
         if let Ok(c) = std::fs::read_to_string(gallery_cmd_path()) {

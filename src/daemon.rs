@@ -81,6 +81,7 @@ enum Cmd {
     TogAutostart,
     SetDir,        // changer le dossier des captures
     Hotkey(usize), // changer un raccourci (petite fenêtre)
+    Lang(usize),   // langue de l'interface (indice dans LANGUAGES)
 }
 
 fn already_running() -> bool {
@@ -191,6 +192,8 @@ struct Items {
     autostart: CheckMenuItem,
     setdir: MenuItem,
     keys: Vec<MenuItem>,
+    lang: Vec<(&'static str, CheckMenuItem)>,
+    s_lang: Submenu,
     // sous-menus des choix : leur titre montre la valeur en cours (« Format · PNG »)
     s_fmt: Submenu,
     s_res: Submenu,
@@ -292,6 +295,15 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.s_style.set_text(format!("{} · {}", tr("Menu"), if native { tr("Système") } else { tr("Moderne") }));
     it.autostart.set_checked(autostart_enabled());
     it.setdir.set_text(tr("Changer le dossier des captures…"));
+    let lang_name = |code: &str| match LANGUAGES.iter().find(|l| l.0 == code) {
+        Some(("auto", _, _)) | None => tr("Automatique (langue de Windows)").to_string(),
+        Some((_, n, _)) => n.to_string(),
+    };
+    for (code, c) in &it.lang {
+        c.set_text(lang_name(code));
+        c.set_checked(*code == cfg.language);
+    }
+    it.s_lang.set_text(format!("{} · {}", tr("Langue"), lang_name(&cfg.language)));
     let mut c = cfg.clone();
     for (i, m) in it.keys.iter().enumerate() {
         let (name, _) = crate::gallery::keywin::HOTKEYS[i];
@@ -612,6 +624,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "tog_autostart" => Cmd::TogAutostart,
         "set_dir" => Cmd::SetDir,
         s if s.starts_with("hk:") => Cmd::Hotkey(s[3..].parse().ok()?),
+        s if s.starts_with("lang:") => Cmd::Lang(LANGUAGES.iter().position(|l| l.0 == &s[5..])?),
         _ => return None,
     })
 }
@@ -666,6 +679,8 @@ pub fn run() {
         autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
         setdir: mi(&mut cmds, "", Cmd::SetDir),
         keys: (0..7).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
+        lang: LANGUAGES.iter().enumerate().map(|(i, (code, _, _))| (*code, ck(&mut cmds, "", false, Cmd::Lang(i)))).collect(),
+        s_lang: Submenu::new("", true),
         s_fmt: Submenu::new("", true),
         s_res: Submenu::new("", true),
         s_mon: Submenu::new("", true),
@@ -722,6 +737,9 @@ pub fn run() {
     for (_, c) in &it.style {
         it.s_style.append(c).unwrap();
     }
+    for (_, c) in &it.lang {
+        it.s_lang.append(c).unwrap();
+    }
     let quick = Submenu::new(tr("Réglages"), true);
     quick
         .append_items(&[
@@ -738,6 +756,7 @@ pub fn run() {
             &PredefinedMenuItem::separator(),
             &it.setdir,
             &it.autostart,
+            &it.s_lang,
             &it.s_style,
         ])
         .unwrap();
@@ -1000,6 +1019,7 @@ pub fn run() {
                 | Cmd::Mon(_)
                 | Cmd::Delay(_)
                 | Cmd::Every(_)
+                | Cmd::Lang(_)
                 | Cmd::Native(_) => {
                     match cmd {
                         Cmd::TogClip => cfg.clipboard = !cfg.clipboard,
@@ -1015,6 +1035,12 @@ pub fn run() {
                             if auto_on {
                                 auto_next = Some(now + Duration::from_secs(i.max(1) as u64));
                             }
+                        }
+                        Cmd::Lang(i) => {
+                            cfg.language = LANGUAGES[i].0.into();
+                            set_lang(&cfg.language);
+                            relabel(&statics);
+                            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on)));
                         }
                         Cmd::Native(n) => {
                             cfg.tray_menu = if n { "native" } else { "modern" }.into();
