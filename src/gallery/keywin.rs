@@ -34,6 +34,7 @@ struct KeyWin {
     rec: Option<usize>,
     hwnd: isize,
     looked: bool,
+    fronted: u8,
 }
 
 pub fn run(idx: usize) {
@@ -63,7 +64,7 @@ pub fn run(idx: usize) {
             apply_style(&cc.egui_ctx, &cfg);
             let val = hotkey_of(&mut cfg, idx).clone();
             // on a cliqué pour changer ce raccourci : on écoute tout de suite les touches
-            Ok(Box::new(KeyWin { cfg, idx, val, rec: Some(idx), hwnd, looked: false }))
+            Ok(Box::new(KeyWin { cfg, idx, val, rec: Some(idx), hwnd, looked: false, fronted: 0 }))
         }),
     );
 }
@@ -74,6 +75,12 @@ impl eframe::App for KeyWin {
             self.looked = true;
             let pal = palette(&self.cfg.theme);
             title_bar_look(self.hwnd, pal.dark, pal.win);
+        }
+        // devant les autres fenêtres : sur quelques images (elle n'est visible qu'après la première)
+        if self.fronted < 4 {
+            self.fronted += 1;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            ctx.request_repaint();
         }
         if self.rec.is_some() {
             ctx.request_repaint(); // on lit le clavier en continu pendant l'enregistrement

@@ -125,6 +125,7 @@ struct App {
     zoom: crate::zoom::Zoom,
     autostart: bool,
     cfg_mtime: Option<std::time::SystemTime>, // date de config.toml lue en dernier (réglages changés depuis le tray)
+    fronted: u8, // premières images : on demande le premier plan
     focused: bool,
     status: String,
     stat: (usize, u64),
@@ -242,6 +243,7 @@ impl App {
             zoom: Default::default(),
             autostart: autostart_enabled(),
             cfg_mtime: config_mtime(),
+            fronted: 0,
             focused: true,
             status: String::new(),
             stat: (0, 0),
@@ -367,6 +369,12 @@ impl App {
         }
         self.full = None;
         save_favs(&self.favs);
+    }
+
+    /// Met la fenêtre au premier plan (réduite : elle revient).
+    fn bring_to_front(&self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
     /// Reprend les réglages enregistrés par un autre processus (menu du tray). Seuls les réglages qui ont
@@ -593,6 +601,14 @@ impl eframe::App for App {
                 }
                 self.tab = Tab::Settings;
             }
+            self.bring_to_front(ctx);
+        }
+        // à l'ouverture : passer devant les autres fenêtres (ouverte depuis le tray, elle restait derrière) ;
+        // sur quelques images, car la fenêtre n'est visible (et donc activable) qu'après la première
+        if self.fronted < 4 {
+            self.fronted += 1;
+            self.bring_to_front(ctx);
+            ctx.request_repaint();
         }
 
         // F11 : plein écran depuis n'importe quel écran ; Échap en sort (hors visionneuse, qui gère son propre Échap)

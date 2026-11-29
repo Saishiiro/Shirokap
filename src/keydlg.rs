@@ -122,7 +122,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             let id = wp & 0xFFFF;
             let code = (wp >> 16) as u32 & 0xFFFF;
             STATE.with(|s| {
-                let mut s = s.borrow_mut();
+                // pas d'emprunt en double : changer le texte du champ renvoie aussitôt un WM_COMMAND
+                // (EN_CHANGE) à cette fonction, qu'on ignore alors (on revérifie le champ juste après)
+                let Ok(mut s) = s.try_borrow_mut() else { return };
                 let Some(st) = s.as_mut() else { return };
                 match id {
                     ID_REC if code == BN_CLICKED => {
@@ -163,7 +165,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         WM_TIMER => {
             STATE.with(|s| {
-                let mut s = s.borrow_mut();
+                // pas d'emprunt en double : changer le texte du champ renvoie aussitôt un WM_COMMAND
+                // (EN_CHANGE) à cette fonction, qu'on ignore alors (on revérifie le champ juste après)
+                let Ok(mut s) = s.try_borrow_mut() else { return };
                 let Some(st) = s.as_mut() else { return };
                 if !st.recording {
                     return;
@@ -180,7 +184,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         WM_CTLCOLORSTATIC => {
             // textes sur le fond de la fenêtre ; le message sous le champ dans sa couleur
             let dc = wp as HDC;
-            let color = STATE.with(|s| s.borrow().as_ref().filter(|st| st.msg == lp as HWND).map(|st| st.msg_color));
+            let color = STATE.with(|s| s.try_borrow().ok().and_then(|s| s.as_ref().filter(|st| st.msg == lp as HWND).map(|st| st.msg_color)));
             SetBkMode(dc, TRANSPARENT as i32);
             SetTextColor(dc, color.unwrap_or(rgb(30, 30, 30)));
             GetSysColorBrush(COLOR_WINDOW) as LRESULT
@@ -251,13 +255,16 @@ pub fn run(idx: usize) {
         start_recording(hwnd, &mut st);
         STATE.with(|s| *s.borrow_mut() = Some(st));
         ShowWindow(hwnd, SW_SHOW);
+        // au premier plan : même si Windows refuse de lui donner le focus, elle passe devant les autres
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
         SetForegroundWindow(hwnd);
         SetFocus(rec_btn);
 
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, std::ptr::null_mut(), 0, 0) > 0 {
             // pendant l'enregistrement, Échap et Entrée sont lus par l'enregistreur, pas par la fenêtre
-            let recording = STATE.with(|s| s.borrow().as_ref().map(|st| st.recording).unwrap_or(false));
+            let recording = STATE.with(|s| s.try_borrow().ok().and_then(|s| s.as_ref().map(|st| st.recording)).unwrap_or(false));
             if recording || IsDialogMessageW(hwnd, &m) == 0 {
                 TranslateMessage(&m);
                 DispatchMessageW(&m);

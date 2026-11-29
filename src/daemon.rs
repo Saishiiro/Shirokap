@@ -473,6 +473,7 @@ fn running(child: &mut Option<Child>) -> bool {
 
 fn focus_gallery() {
     let t: Vec<u16> = "Shirokap".encode_utf16().chain([0]).collect();
+    allow_foreground();
     unsafe {
         let h = FindWindowW(std::ptr::null(), t.as_ptr());
         if !h.is_null() {
@@ -485,10 +486,8 @@ fn focus_gallery() {
 
 fn open_gallery(child: &mut Option<Child>, settings: bool) {
     if running(child) {
-        if settings {
-            // la galerie déjà ouverte passe sur les paramètres en lisant ce fichier
-            let _ = std::fs::write(gallery_cmd_path(), "settings");
-        }
+        // la galerie déjà ouverte lit ce fichier : elle passe au premier plan (et sur les paramètres)
+        let _ = std::fs::write(gallery_cmd_path(), if settings { "settings" } else { "show" });
         focus_gallery();
         return;
     }
@@ -989,6 +988,7 @@ pub fn run() {
                         // déjà ouverte
                     } else if cfg.tray_menu == "native" {
                         // style système : simple fenêtre Windows dans un fil, sans moteur graphique
+                        allow_foreground();
                         let flag = key_dlg.clone();
                         flag.store(true, Ordering::Relaxed);
                         std::thread::spawn(move || {

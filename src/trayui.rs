@@ -649,6 +649,7 @@ impl eframe::App for Popup {
             }
 
             if let Some(id) = out.chosen.take() {
+                allow_foreground(); // la fenêtre que la commande va ouvrir pourra passer devant
                 let _ = std::fs::write(popup_cmd_path(), id);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             } else if click {

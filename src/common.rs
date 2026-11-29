@@ -220,7 +220,18 @@ impl Config {
 pub fn dpi_aware() {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
+/// Autorise n'importe quel processus de Shirokap à passer sa fenêtre au premier plan. Windows ne le
+/// permet qu'au programme qui a la main (celui où l'on vient de cliquer) : le menu du tray et le démon
+/// le donnent avant d'ouvrir une fenêtre, sinon elle s'ouvrirait derrière les autres.
+pub fn allow_foreground() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+    unsafe {
+        AllowSetForegroundWindow(ASFW_ANY);
+    }
+}
+
 pub fn spawn_self(args: &[&str]) -> Option<Child> {
+    allow_foreground();
     match Command::new(std::env::current_exe().ok()?).args(args).spawn() {
         Ok(c) => Some(c),
         Err(e) => {
