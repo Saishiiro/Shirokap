@@ -18,6 +18,16 @@ Global hotkeys · animated gallery · annotation editor · 18 themes · command 
 
 ## English
 
+A lightweight screenshot tool for Windows, written in Rust. It runs quietly in the notification area (the "tray"), captures with a keyboard shortcut, and offers a gallery, an annotation editor and detailed settings.
+
+### Why Shirokap
+
+- **Light.** The resident process only handles the tray icon and the hotkeys. The gallery opens in its own process and frees its memory when closed; pinned screenshots and the gallery in the background run in Windows' efficiency mode.
+- **Everything from the tray.** Capturing, the latest screenshot, folders, everyday settings and hotkeys are all in the tray menu. The gallery is only needed to browse, annotate or fine-tune.
+- **Stays on your PC.** No account, no internet connection, no telemetry. Screenshots are plain PNG or JPEG files in a folder you choose, and nothing is captured while a window from your blocklist (password manager, banking…) is active.
+- **Careful with your files.** A confirmation is asked before anything goes to the Recycle Bin, and "Undo" in the notification brings the files back.
+- **Open and verifiable.** GPL-3.0 source code; releases are built by GitHub from this code and list the SHA-256 of their files; version tags are signed.
+
 ### Download
 
 Go to the [**Releases**](../../releases/latest) page and pick one:
@@ -29,9 +39,7 @@ Windows may show a SmartScreen warning because the executable is not signed: cli
 
 Some browsers or antivirus programs may also warn when downloading an unsigned file from a new project: it is a false positive (Windows Defender finds nothing). The installer, which is a compressed package, is the file most often flagged by a few antivirus engines; the portable version is not. If you are worried, use the portable version. The full source code is in this repository and you can build it yourself with `build.bat`.
 
-> Light by design: the resident process only handles the tray icon and the hotkeys. The gallery opens in a separate process that frees its memory when closed.
-
-A lightweight screenshot tool for Windows, written in Rust. It runs quietly in the notification area (the "tray"), captures with a keyboard shortcut, and offers a gallery, an annotation editor and detailed settings.
+To check a download, compare its SHA-256 (PowerShell: `Get-FileHash <file>`) with the one listed in the release notes.
 
 ### Features
 
@@ -58,7 +66,7 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 
 **Languages**
 - English and French, plus Spanish, German and Chinese (unreviewed translations).
-- Set in Settings > System > Language; "Automatic" follows the Windows language (English by default).
+- Set from the tray (Settings > Language) or in Settings > System > Language; "Automatic" follows the Windows language (English by default).
 - Chinese uses the Windows font (Microsoft YaHei), loaded only when needed.
 
 **Other**
@@ -67,7 +75,9 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 - Launch with Windows, export/import of the configuration.
 - Light on resources: pinned screenshots and the gallery in the background run in Windows' efficiency mode (Task Manager leaf) and get full speed back when clicked; the tray process uses power saving (EcoQoS) but keeps normal priority so shortcuts stay instant.
 
-### Default hotkeys (editable in Settings > Shortcuts)
+### Default hotkeys
+
+Editable from the tray (Shortcuts submenu) or in Settings > Shortcuts. A combination or a single key (F7, Pause…) both work.
 
 | Action | Hotkey |
 |---|---|
@@ -132,6 +142,14 @@ Replace the files in `assets/` (same names), then run `build.bat` again: `logo.p
 
 Open **Settings > System > Troubleshooting > Open the log**. It contains errors and crashes (capture failed, hotkey already in use, unreadable file…). Attach it when you report a bug.
 
+**A hotkey does nothing while an app running as administrator is in front** (Task Manager, some games or launchers). Windows blocks the keyboard shortcuts of normal apps over administrator windows, for security; every screenshot tool is affected, Microsoft's included. Two workarounds:
+- use *Screen in N s* or *Active window in N s* from the tray menu, then click the window before the delay ends;
+- for a gaming session, run Shirokap as administrator too (quit it from the tray, right-click the exe > *Run as administrator*). Drag and drop from Explorer into the gallery does not work meanwhile; start it normally afterwards.
+
+**A hotkey does nothing anywhere.** Another program probably uses it (the log then says "hotkey unavailable"): choose another one from the tray (Shortcuts) or in Settings > Shortcuts.
+
+**Portable version:** settings are stored in your user folder (see the table above), not next to the exe.
+
 ### Code layout
 
 ```
@@ -142,6 +160,7 @@ src/
   region.rs      region capture (fullscreen window on the chosen screen)
   pin.rs         screenshot pinned on top
   trayui.rs      modern tray menu (window drawn by the app)
+  keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
   zoom.rs        zoom and move in an image (viewer and editor)
   icons.rs       icons (Lucide font)
@@ -158,6 +177,7 @@ src/
     hotkeys.rs   hotkey recorder
     form.rs      settings rows, switches, fields, buttons
     welcome.rs   welcome screen
+    keywin.rs    "Shortcut" window opened from the tray (modern style)
 tools/
   build-icons.py rebuilds the icon font (assets/fonts/Lucide-subset.ttf)
 ```
@@ -186,6 +206,17 @@ See `CHANGELOG.md`.
 
 ## Français
 
+Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrètement dans la zone de notification
+(le « tray »), capture au raccourci clavier, et propose une galerie, un éditeur d'annotations et des réglages détaillés.
+
+### Pourquoi Shirokap
+
+- **Léger.** Le processus résident ne fait que l'icône du tray et les raccourcis. La galerie s'ouvre dans son propre processus et libère sa mémoire à la fermeture ; les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows.
+- **Tout depuis le tray.** Capturer, la dernière capture, les dossiers, les réglages du quotidien et les raccourcis sont dans le menu du tray. La galerie ne sert qu'à parcourir, annoter ou peaufiner.
+- **Reste sur ton PC.** Pas de compte, pas de connexion à Internet, pas de télémétrie. Les captures sont de simples fichiers PNG ou JPEG dans le dossier de ton choix, et rien n'est capturé tant qu'une fenêtre de ta liste noire (gestionnaire de mots de passe, banque…) est active.
+- **Prudent avec tes fichiers.** Une confirmation est demandée avant toute mise à la corbeille, et « Annuler » dans la notification fait revenir les fichiers.
+- **Ouvert et vérifiable.** Code source sous GPL-3.0 ; les releases sont compilées par GitHub à partir de ce code et donnent le SHA-256 de leurs fichiers ; les tags de version sont signés.
+
 ### Télécharger
 
 Va sur la page [**Releases**](../../releases/latest) et choisis :
@@ -197,10 +228,7 @@ Windows peut afficher un avertissement SmartScreen car l'exécutable n'est pas s
 
 Certains navigateurs ou antivirus peuvent aussi signaler le téléchargement d'un fichier non signé issu d'un nouveau projet : c'est un faux positif (Windows Defender ne trouve rien). L'installateur, qui est un paquet compressé, est le fichier le plus souvent signalé par quelques antivirus ; la version portable ne l'est pas. Si tu as un doute, utilise la version portable. Tout le code source est dans ce dépôt et tu peux le compiler toi-même avec `build.bat`.
 
-> Légère par conception : le processus résident ne fait que l'icône du tray et les raccourcis ; la galerie s'ouvre dans un processus séparé qui libère sa mémoire à la fermeture.
-
-Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrètement dans la zone de notification
-(le « tray »), capture au raccourci clavier, et propose une galerie, un éditeur d'annotations et des réglages détaillés.
+Pour vérifier un téléchargement, compare son SHA-256 (PowerShell : `Get-FileHash <fichier>`) avec celui indiqué dans les notes de la release.
 
 ### Fonctionnalités
 
@@ -227,7 +255,7 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 
 **Langues**
 - Français et anglais, plus espagnol, allemand et chinois (traductions non vérifiées).
-- Réglage dans Paramètres > Système > Langue ; « Automatique » suit la langue de Windows (anglais par défaut).
+- Réglage depuis le tray (Réglages > Langue) ou dans Paramètres > Système > Langue ; « Automatique » suit la langue de Windows (anglais par défaut).
 - Le chinois utilise la police de Windows (Microsoft YaHei), chargée seulement quand elle est nécessaire.
 
 **Autres**
@@ -236,7 +264,9 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 - Lancement automatique avec Windows, export/import de la configuration.
 - Léger : les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows (la feuille du gestionnaire des tâches) et retrouvent leur vitesse au clic ; le processus du tray économise l'énergie (EcoQoS) mais garde sa priorité normale pour que les raccourcis restent instantanés.
 
-### Raccourcis par défaut (modifiables dans Paramètres > Raccourcis)
+### Raccourcis par défaut
+
+Modifiables depuis le tray (sous-menu Raccourcis) ou dans Paramètres > Raccourcis. Une combinaison ou une touche seule (F7, Pause…) conviennent.
 
 | Action | Raccourci |
 |---|---|
@@ -307,6 +337,14 @@ Voir `assets/README.txt`.
 Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient les erreurs et les plantages
 (capture impossible, raccourci déjà utilisé, fichier illisible…). Joins-le quand tu signales un bug.
 
+**Un raccourci ne fait rien quand une appli lancée en administrateur est au premier plan** (gestionnaire des tâches, certains jeux ou launchers). Windows bloque les raccourcis des applis normales au-dessus des fenêtres administrateur, par sécurité ; tous les outils de capture sont concernés, celui de Microsoft compris. Deux solutions :
+- utiliser *Écran dans N s* ou *Fenêtre active dans N s* depuis le menu du tray, puis cliquer sur la fenêtre avant la fin du délai ;
+- pour une session de jeu, lancer Shirokap lui aussi en administrateur (le quitter depuis le tray, clic droit sur l'exe > *Exécuter en tant qu'administrateur*). Le glisser-déposer depuis l'Explorateur vers la galerie ne marche pas pendant ce temps ; relance-le normalement ensuite.
+
+**Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement (le journal indique alors « hotkey unavailable ») : choisis-en un autre depuis le tray (Raccourcis) ou dans Paramètres > Raccourcis.
+
+**Version portable :** les réglages sont rangés dans ton dossier utilisateur (voir le tableau ci-dessus), pas à côté de l'exe.
+
 ### Organisation du code
 
 ```
@@ -317,6 +355,7 @@ src/
   region.rs      capture de zone (fenêtre plein écran sur l'écran choisi)
   pin.rs         capture épinglée au premier plan
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
+  keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations
   zoom.rs        zoom et déplacement dans une image (visionneuse et éditeur)
   icons.rs       icônes (police Lucide)
@@ -333,6 +372,7 @@ src/
     hotkeys.rs   enregistreur de raccourci
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil
+    keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
 tools/
   build-icons.py reconstruit la police d'icônes (assets/fonts/Lucide-subset.ttf)
 ```
