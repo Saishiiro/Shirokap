@@ -4,6 +4,16 @@
 
 ## English
 
+### 1.3.2 — November 2026
+
+The tray now works on its own, without opening the gallery.
+
+- "Quick settings" becomes "Settings": format, resolution, screen, delay and timelapse interval as one-row choices, the after-capture switches, change the screenshots folder, start with Windows, language and menu style (modern or system).
+- New "Shortcuts" submenu: click a shortcut to change it in a small window that listens for keys right away (a plain Windows window when the menu uses the system style).
+- The delayed captures of the menu use the chosen delay.
+- Windows opened from the tray (gallery, settings, shortcut) now come up in front of the others; "Open gallery" goes back to the Gallery tab of an open window.
+- An open gallery picks up the settings changed from the tray, without losing its own unsaved changes.
+
 ### 1.3.1 — November 2026
 
 - Real efficiency mode: pinned screenshots and the gallery in the background now show the Task Manager leaf (low priority + power saving), and get full speed back as soon as you click them. The tray process stays at normal priority so hotkeys remain instant during games.
@@ -157,6 +167,16 @@ First stable release.
 ---
 
 ## Français
+
+### 1.3.2 — novembre 2026
+
+Le tray fonctionne maintenant tout seul, sans ouvrir la galerie.
+
+- « Réglages rapides » devient « Réglages » : format, résolution, écran, délai et intervalle du timelapse en choix sur une ligne, les interrupteurs d'après capture, changement du dossier des captures, lancement avec Windows, langue et style du menu (moderne ou système).
+- Nouveau sous-menu « Raccourcis » : un clic sur un raccourci le change dans une petite fenêtre qui écoute les touches tout de suite (simple fenêtre Windows quand le menu est en style système).
+- Les captures différées du menu utilisent le délai choisi.
+- Les fenêtres ouvertes depuis le tray (galerie, paramètres, raccourci) s'ouvrent maintenant devant les autres ; « Ouvrir la galerie » revient sur l'onglet Galerie d'une fenêtre déjà ouverte.
+- Une galerie ouverte reprend les réglages changés depuis le tray, sans perdre ses propres modifications non enregistrées.
 
 ### 1.3.1 — novembre 2026
 

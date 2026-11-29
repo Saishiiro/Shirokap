@@ -63,9 +63,9 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 
 **Other**
 - Screenshot pinned on top of the screen, copy files to the clipboard, export the selection.
-- Tray menu with quick tiles (screen, region, gallery, color picker), switches for the quick settings and today's count.
+- Self-sufficient tray menu: quick tiles (screen, region, gallery, color picker), today's count, a Settings submenu (format, resolution, screen, delay, timelapse, after-capture options, folder, start with Windows, language, menu style) and a Shortcuts submenu to change any hotkey without opening the gallery.
 - Launch with Windows, export/import of the configuration.
-- Light on resources: the tray process and the gallery in the background ask Windows 11 to run them in its power-saving mode (EcoQoS). They keep their normal priority so that shortcuts stay instant, so Task Manager does not show its "Efficiency mode" leaf.
+- Light on resources: pinned screenshots and the gallery in the background run in Windows' efficiency mode (Task Manager leaf) and get full speed back when clicked; the tray process uses power saving (EcoQoS) but keeps normal priority so shortcuts stay instant.
 
 ### Default hotkeys (editable in Settings > Shortcuts)
 
@@ -79,7 +79,7 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 | Region to clipboard | `Shift+F11` |
 | Color picker | `Alt+F11` |
 
-Tray icon: left click = gallery, middle click = capture, right click = menu (modern style matching the app, or the native Windows menu: choose it in Settings > Appearance).
+Tray icon: left click = gallery, middle click = capture, right click = menu (modern style matching the app, or the native Windows menu: choose it in the tray's Settings submenu or in Settings > Appearance).
 
 ### Build
 
@@ -232,9 +232,9 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 
 **Autres**
 - Capture épinglée au premier plan de l'écran, copie des fichiers dans le presse-papiers, export de la sélection.
-- Menu du tray avec des tuiles rapides (écran, zone, galerie, pipette), des interrupteurs pour les réglages rapides et le nombre de captures du jour.
+- Menu du tray autonome : tuiles rapides (écran, zone, galerie, pipette), nombre de captures du jour, sous-menu Réglages (format, résolution, écran, délai, timelapse, options après une capture, dossier, lancement avec Windows, langue, style du menu) et sous-menu Raccourcis pour changer n'importe quel raccourci sans ouvrir la galerie.
 - Lancement automatique avec Windows, export/import de la configuration.
-- Léger : le processus du tray et la galerie en arrière-plan demandent à Windows 11 de les faire tourner en mode économie d'énergie (EcoQoS). Ils gardent leur priorité normale pour que les raccourcis restent instantanés : le gestionnaire des tâches n'affiche donc pas sa feuille « Mode efficacité ».
+- Léger : les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows (la feuille du gestionnaire des tâches) et retrouvent leur vitesse au clic ; le processus du tray économise l'énergie (EcoQoS) mais garde sa priorité normale pour que les raccourcis restent instantanés.
 
 ### Raccourcis par défaut (modifiables dans Paramètres > Raccourcis)
 
@@ -248,7 +248,7 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 | Zone vers le presse-papiers | `Shift+F11` |
 | Pipette (couleur) | `Alt+F11` |
 
-Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = menu (style moderne aux couleurs de l'appli, ou menu natif de Windows : à choisir dans Paramètres > Apparence).
+Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = menu (style moderne aux couleurs de l'appli, ou menu natif de Windows : à choisir dans le sous-menu Réglages du tray ou dans Paramètres > Apparence).
 
 ### Compiler
 
