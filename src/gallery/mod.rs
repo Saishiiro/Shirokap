@@ -591,15 +591,20 @@ impl eframe::App for App {
             self.cfg_mtime = m;
             self.merge_disk_config();
         }
-        // demande du tray quand la galerie est déjà ouverte (« Paramètres… ») : le démon dépose un
+        // demande du tray quand la galerie est déjà ouverte (« Ouvrir la galerie », « Paramètres… ») : le démon dépose un
         // fichier puis met la fenêtre au premier plan, ce qui la redessine
         if let Ok(c) = std::fs::read_to_string(gallery_cmd_path()) {
             let _ = std::fs::remove_file(gallery_cmd_path());
-            if c.trim() == "settings" {
-                if self.fullscreen && self.view.is_some() {
-                    self.toggle_fullscreen(ctx); // visionneuse en plein écran : on en sort d'abord
+            match c.trim() {
+                "settings" => {
+                    if self.fullscreen && self.view.is_some() {
+                        self.toggle_fullscreen(ctx); // visionneuse en plein écran : on en sort d'abord
+                    }
+                    self.tab = Tab::Settings;
                 }
-                self.tab = Tab::Settings;
+                // « Ouvrir la galerie » : retour à l'onglet Galerie (visionneuse ou éditeur ouverts y restent)
+                "show" => self.tab = Tab::Gallery,
+                _ => {}
             }
             self.bring_to_front(ctx);
         }
