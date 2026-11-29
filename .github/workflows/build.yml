@@ -60,11 +60,11 @@ jobs:
           }
           $sums | Set-Content -Encoding utf8 out\SHA256SUMS.txt
           $notes = @(
-            "**What's new / Nouveautés**"
+            "***What's new / Nouveautés***"
             "- (to fill in / à compléter)"
             ""
             "**Download / Téléchargement**"
-            "- ``Shirokap-$ver-portable.zip`` / ``.exe``: portable, no installation (recommended) / portable, sans installation (conseillé)"
+            "- ``Shirokap-$ver-portable.exe`` / ``.zip``: portable, no installation (recommended) / portable, sans installation (conseillé)"
             "- ``Shirokap-Setup-$ver.exe``: installer / installateur"
             ""
             "Windows 10/11 · The executables are not signed: SmartScreen or your browser may warn you, click ""More info"" > ""Run anyway"". The installer may be flagged by a few antivirus by mistake (false positive); the portable version is not. / Les exécutables ne sont pas signés : SmartScreen ou ton navigateur peut afficher un avertissement, clique sur « Informations complémentaires » > « Exécuter quand même ». L'installateur peut être signalé à tort par quelques antivirus (faux positif) ; la version portable ne l'est pas."
