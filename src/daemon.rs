@@ -80,6 +80,7 @@ enum Cmd {
     Native(bool),  // style du menu : natif (vrai) ou moderne
     TogAutostart,
     SetDir,        // changer le dossier des captures
+    Hotkey(usize), // changer un raccourci (petite fenêtre)
 }
 
 fn already_running() -> bool {
@@ -189,6 +190,7 @@ struct Items {
     style: Vec<(bool, CheckMenuItem)>,
     autostart: CheckMenuItem,
     setdir: MenuItem,
+    keys: Vec<MenuItem>,
     // sous-menus des choix : leur titre montre la valeur en cours (« Format · PNG »)
     s_fmt: Submenu,
     s_res: Submenu,
@@ -290,6 +292,12 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.s_style.set_text(format!("{} · {}", tr("Menu"), if native { tr("Système") } else { tr("Moderne") }));
     it.autostart.set_checked(autostart_enabled());
     it.setdir.set_text(tr("Changer le dossier des captures…"));
+    let mut c = cfg.clone();
+    for (i, m) in it.keys.iter().enumerate() {
+        let (name, _) = crate::gallery::keywin::HOTKEYS[i];
+        let k = crate::gallery::keywin::hotkey_of(&mut c, i).clone();
+        m.set_text(keyed(tr(name), if k.is_empty() { tr("désactivé") } else { &k }));
+    }
 }
 
 fn persist(cfg: &Config, mtime: &mut Option<SystemTime>) {
@@ -603,6 +611,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "menu:modern" => Cmd::Native(false),
         "tog_autostart" => Cmd::TogAutostart,
         "set_dir" => Cmd::SetDir,
+        s if s.starts_with("hk:") => Cmd::Hotkey(s[3..].parse().ok()?),
         _ => return None,
     })
 }
@@ -656,6 +665,7 @@ pub fn run() {
         style: vec![(false, ck(&mut cmds, tr("Moderne"), false, Cmd::Native(false))), (true, ck(&mut cmds, tr("Système"), false, Cmd::Native(true)))],
         autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
         setdir: mi(&mut cmds, "", Cmd::SetDir),
+        keys: (0..7).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
         s_fmt: Submenu::new("", true),
         s_res: Submenu::new("", true),
         s_mon: Submenu::new("", true),
@@ -732,6 +742,10 @@ pub fn run() {
         ])
         .unwrap();
 
+    let shortcuts = Submenu::new(tr("Raccourcis"), true);
+    for m in &it.keys {
+        shortcuts.append(m).unwrap();
+    }
     let settings = mi(&mut cmds, tr("Paramètres…"), Cmd::Settings);
     let quit = mi(&mut cmds, tr("Quitter"), Cmd::Quit);
     // textes fixes du menu natif, remis à jour quand la langue change
@@ -752,6 +766,7 @@ pub fn run() {
         (Lbl::M(f_conf.clone()), "Dossier de configuration"),
         (Lbl::S(dirs.clone()), "Dossiers"),
         (Lbl::S(quick.clone()), "Réglages"),
+        (Lbl::S(shortcuts.clone()), "Raccourcis"),
         (Lbl::C(it.autostart.clone()), "Lancer avec Windows"),
         (Lbl::C(it.style[0].1.clone()), "Moderne"),
         (Lbl::C(it.style[1].1.clone()), "Système"),
@@ -780,6 +795,7 @@ pub fn run() {
         &dirs,
         &PredefinedMenuItem::separator(),
         &quick,
+        &shortcuts,
         &it.pause,
         &settings,
         &PredefinedMenuItem::separator(),
@@ -818,6 +834,7 @@ pub fn run() {
     let mut gallery: Option<Child> = None;
     let mut region: Option<Child> = None;
     let mut popup: Option<Child> = None;
+    let mut keywin: Option<Child> = None; // fenêtre « Raccourci » ouverte depuis le menu
     let mut native_menu = cfg.tray_menu == "native";
     let mut pending: Option<(Instant, Mode)> = None;
     let mut pick_at: Option<Instant> = None;
@@ -829,8 +846,10 @@ pub fn run() {
         // le démon dort entre deux réveils (~10 par seconde) : CPU ≈ 0 %
         *flow = ControlFlow::WaitUntil(now + Duration::from_millis(100));
 
+        // pendant qu'on change un raccourci, les raccourcis ne déclenchent rien
+        let editing_keys = running(&mut keywin);
         while let Ok(e) = GlobalHotKeyEvent::receiver().try_recv() {
-            if paused || e.state() != HotKeyState::Pressed {
+            if paused || editing_keys || e.state() != HotKeyState::Pressed {
                 continue;
             }
             match keys.iter().position(|k| k.map(|h| h.id()) == Some(e.id())) {
@@ -935,13 +954,18 @@ pub fn run() {
                     let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on)));
                 }
                 Cmd::Quit => {
-                    close_app_windows(&mut [&mut gallery, &mut region, &mut popup]);
+                    close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
                     log("quit from the tray menu");
                     *flow = ControlFlow::Exit;
                 }
                 Cmd::TogAutostart => {
                     set_autostart(!autostart_enabled());
                     sync(&it, &cfg, today);
+                }
+                Cmd::Hotkey(i) => {
+                    if !running(&mut keywin) {
+                        keywin = spawn_self(&["--hotkey", &i.to_string()]);
+                    }
                 }
                 Cmd::SetDir => {
                     // le choix du dossier ouvre une fenêtre : dans un fil à part, pour que les raccourcis

@@ -118,6 +118,16 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
     };
     let today = today_label(today_count(cfg));
     let later = delayed_secs(cfg);
+    // raccourcis : un clic ouvre une petite fenêtre pour changer celui-là
+    let mut cfg_keys = cfg.clone();
+    let keys: Vec<It> = crate::gallery::keywin::HOTKEYS
+        .iter()
+        .enumerate()
+        .map(|(i, (name, icon))| {
+            let k = crate::gallery::keywin::hotkey_of(&mut cfg_keys, i).clone();
+            act(&format!("hk:{i}"), icon, tr(name), if k.is_empty() { tr("désactivé") } else { &k })
+        })
+        .collect();
     let tile = |id: &str, icon: &'static str, label: &str| (id.to_string(), icon, label.to_string());
     // réglages : les plus utiles au quotidien, sans ouvrir la galerie (le reste est dans Paramètres)
     let choice = |icon: &'static str, label: &str, opts: Vec<(String, String, bool)>| It::Choice { icon, label: label.to_string(), opts };
@@ -221,6 +231,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         },
         It::Sep,
         It::Sub { icon: icons::SLIDERS, label: tr("Réglages").to_string(), kids: quick },
+        It::Sub { icon: icons::KEYBOARD, label: tr("Raccourcis").to_string(), kids: keys },
         chk("pause", icons::PAUSE, tr("Suspendre les raccourcis"), paused),
         act("settings", icons::SETTINGS, tr("Paramètres…"), ""),
         It::Sep,

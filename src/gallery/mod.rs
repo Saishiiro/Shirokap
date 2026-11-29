@@ -15,6 +15,7 @@ use std::{
 
 pub(crate) mod form;
 mod welcome;
+pub(crate) mod keywin;
 mod grid;
 mod palette;
 mod hotkeys;
@@ -157,6 +158,11 @@ struct App {
     sheet_rect: Rect,    // feuille de contenu (pour placer les éléments flottants)
     narrow: bool,                // fenêtre étroite : le menu latéral se replie tout seul
     nav_restore: Option<bool>,   // état du menu à rétablir quand la fenêtre redevient large
+}
+
+/// Fenêtre « Raccourci » ouverte depuis le menu du tray (voir keywin.rs).
+pub fn run_hotkey(idx: usize) {
+    keywin::run(idx);
 }
 
 pub fn run(settings: bool) {

@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 398] = [
+pub static TABLE: [[&str; 5]; 402] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -401,4 +401,8 @@ pub static TABLE: [[&str; 5]; 398] = [
     ["Dossier : {0}", "Folder: {0}", "Carpeta: {0}", "Ordner: {0}", "文件夹：{0}"],
     ["Native", "Native", "Nativa", "Nativ", "原生"],
     ["Tous", "All", "Todas", "Alle", "全部"],
+    ["Déjà utilisé par « {0} ».", "Already used by “{0}”.", "Ya lo usa «{0}».", "Wird bereits von „{0}“ verwendet.", "已被“{0}”使用。"],
+    ["Raccourci", "Shortcut", "Atajo", "Tastenkürzel", "快捷键"],
+    ["Une touche seule (F7, Pause…) ou une combinaison (Ctrl, Alt, Shift ou Win + une touche).", "A single key (F7, Pause…) or a combination (Ctrl, Alt, Shift or Win + a key).", "Una sola tecla (F7, Pausa…) o una combinación (Ctrl, Alt, Shift o Win + una tecla).", "Eine einzelne Taste (F7, Pause…) oder eine Kombination (Strg, Alt, Umschalt oder Win + eine Taste).", "单个按键（F7、Pause…）或组合键（Ctrl、Alt、Shift 或 Win + 一个键）。"],
+    ["Valider", "Confirm", "Confirmar", "Übernehmen", "确定"],
 ];

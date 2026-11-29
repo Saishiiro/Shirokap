@@ -30,8 +30,11 @@ fn main() {
     let pin_pos = a.iter().position(|x| x == "--pin");
     let gui = a.iter().any(|x| x == "--gui");
     let menu_pos = a.iter().position(|x| x == "--menu");
+    let hotkey_pos = a.iter().position(|x| x == "--hotkey");
     let mode = if menu_pos.is_some() {
         "menu"
+    } else if hotkey_pos.is_some() {
+        "hotkey"
     } else if region_pos.is_some() {
         "region"
     } else if pin_pos.is_some() {
@@ -49,6 +52,8 @@ fn main() {
     if let Some(i) = menu_pos {
         let n = |k: usize| a.get(i + k).and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
         trayui::run(n(1), n(2), n(3) == 1, n(4) == 1); // menu moderne du tray
+    } else if let Some(i) = hotkey_pos {
+        gallery::run_hotkey(arg(i).parse().unwrap_or(0)); // changer un raccourci depuis le tray
     } else if let Some(i) = region_pos {
         region::run(arg(i), a[i] == "--region-clip"); // overlay de capture de zone
     } else if let Some(i) = pin_pos {
