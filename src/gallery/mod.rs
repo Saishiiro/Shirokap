@@ -145,6 +145,7 @@ struct App {
     sidebar_open: bool,
     set_cat: SetCat,
     show_welcome: bool,
+    confirm_log: bool, // « Vider le journal » (Paramètres > Système), en attente de confirmation
     show_licenses: bool, // fenêtre « Licences » (Paramètres > Système > À propos)
     license_tab: usize,  // licence affichée : 0 Shirokap, 1 Inter, 2 Lucide
     shown_tab: Tab,      // onglet affiché à l'image précédente
@@ -263,6 +264,7 @@ impl App {
             sidebar_open: ui_state.sidebar,
             set_cat: SetCat::Shortcuts,
             show_welcome: !ui_state.welcomed,
+            confirm_log: false,
             show_licenses: false,
             license_tab: 0,
             shown_tab: Tab::Gallery,
@@ -758,6 +760,21 @@ impl eframe::App for App {
                     self.trash(v);
                 }
                 Some(false) => self.confirm_trash = None,
+                None => {}
+            }
+        }
+        // « Vider le journal » : on demande confirmation (Entrée confirme, Échap annule)
+        if self.confirm_log {
+            let lines = [tr("Le journal et son ancienne copie seront définitivement effacés."), tr("Ils servent à comprendre un problème : garde-les si tu comptes signaler un bug.")];
+            match confirm_dialog(ctx, "clear_log", icons::ERASER, tr("Vider le journal ?"), &lines, tr("Vider le journal"), true) {
+                Some(true) => {
+                    self.confirm_log = false;
+                    for f in [log_path(), log_dir().join("shirokap.old.log")] {
+                        let _ = std::fs::remove_file(f);
+                    }
+                    self.status = ic(icons::CHECK, tr("Journal vidé"));
+                }
+                Some(false) => self.confirm_log = false,
                 None => {}
             }
         }

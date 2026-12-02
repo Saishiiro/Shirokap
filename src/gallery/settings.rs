@@ -582,16 +582,15 @@ impl App {
                         // le journal et son ancienne version (gardée quand il dépasse 512 Ko)
                         let files = [log_path(), log_dir().join("shirokap.old.log")];
                         let size: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
-                        let label = format!("{} ({})", tr("Vider le journal"), human(size));
-                        let clear = ui
-                            .add_enabled_ui(size > 0, |ui| ghost(ui, icons::ERASER, &label))
-                            .inner
-                            .on_hover_text(tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version."));
-                        if clear.clicked() {
-                            for f in &files {
-                                let _ = std::fs::remove_file(f);
+                        let label = if size > 0 { format!("{} ({})", tr("Vider le journal"), human(size)) } else { tr("Vider le journal").to_string() };
+                        // en rouge quand il y a de quoi effacer (avec une confirmation), grisé sinon
+                        let tip = tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version.");
+                        if size > 0 {
+                            if tinted_pill(ui, icons::ERASER, &label, col(248, 113, 113)).on_hover_text(tip).clicked() {
+                                self.confirm_log = true;
                             }
-                            self.status = ic(icons::CHECK, tr("Journal vidé"));
+                        } else {
+                            ui.add_enabled_ui(false, |ui| ghost(ui, icons::ERASER, &label)).response.on_disabled_hover_text(tip);
                         }
                     });
                 },

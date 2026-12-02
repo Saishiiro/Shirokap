@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 415] = [
+pub static TABLE: [[&str; 5]; 418] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -418,4 +418,7 @@ pub static TABLE: [[&str; 5]; 415] = [
     ["Vider le journal", "Clear the log", "Vaciar el registro", "Protokoll leeren", "清空日志"],
     ["Journal vidé", "Log cleared", "Registro vaciado", "Protokoll geleert", "日志已清空"],
     ["Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version.", "Deletes the log. It doesn't grow forever: past 512 KB it starts over, keeping a single older copy.", "Borra el registro. No crece sin límite: a partir de 512 KB vuelve a empezar y conserva una sola copia anterior.", "Löscht das Protokoll. Es wächst nicht endlos: Ab 512 KB beginnt es neu und behält nur eine ältere Kopie.", "删除日志。日志不会无限增长：超过 512 KB 后会重新开始，只保留一份旧副本。"],
+    ["Vider le journal ?", "Clear the log?", "¿Vaciar el registro?", "Protokoll leeren?", "清空日志？"],
+    ["Le journal et son ancienne copie seront définitivement effacés.", "The log and its older copy will be permanently deleted.", "El registro y su copia anterior se borrarán definitivamente.", "Das Protokoll und seine ältere Kopie werden endgültig gelöscht.", "日志及其旧副本将被永久删除。"],
+    ["Ils servent à comprendre un problème : garde-les si tu comptes signaler un bug.", "They help understand a problem: keep them if you plan to report a bug.", "Sirven para entender un problema: consérvalos si piensas informar de un error.", "Sie helfen, ein Problem zu verstehen: Behalte sie, wenn du einen Fehler melden willst.", "它们有助于排查问题：如果你打算报告错误，请先保留。"],
 ];
