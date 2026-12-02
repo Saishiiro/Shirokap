@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 403] = [
+pub static TABLE: [[&str; 5]; 412] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -406,4 +406,13 @@ pub static TABLE: [[&str; 5]; 403] = [
     ["Une touche seule (F7, Pause…) ou une combinaison (Ctrl, Alt, Shift ou Win + une touche).", "A single key (F7, Pause…) or a combination (Ctrl, Alt, Shift or Win + a key).", "Una sola tecla (F7, Pausa…) o una combinación (Ctrl, Alt, Shift o Win + una tecla).", "Eine einzelne Taste (F7, Pause…) oder eine Kombination (Strg, Alt, Umschalt oder Win + eine Taste).", "单个按键（F7、Pause…）或组合键（Ctrl、Alt、Shift 或 Win + 一个键）。"],
     ["Valider", "Confirm", "Confirmar", "Übernehmen", "确定"],
     ["Champ vide : le raccourci sera désactivé.", "Empty field: the shortcut will be turned off.", "Campo vacío: el atajo se desactivará.", "Leeres Feld: das Tastenkürzel wird deaktiviert.", "留空：将停用此快捷键。"],
+    ["Dernière capture : {0}", "Last screenshot: {0}", "Última captura: {0}", "Letzter Screenshot: {0}", "最近截图：{0}"],
+    ["déjà pris", "already in use", "ya en uso", "bereits belegt", "已被占用"],
+    ["hier", "yesterday", "ayer", "gestern", "昨天"],
+    ["il y a {0} h", "{0} h ago", "hace {0} h", "vor {0} Std.", "{0} 小时前"],
+    ["il y a {0} jours", "{0} days ago", "hace {0} días", "vor {0} Tagen", "{0} 天前"],
+    ["il y a {0} min", "{0} min ago", "hace {0} min", "vor {0} Min.", "{0} 分钟前"],
+    ["à l'instant", "just now", "ahora mismo", "gerade eben", "刚刚"],
+    ["Déjà pris par un autre programme : ce raccourci ne fonctionnera pas. Choisis-en un autre.", "Already used by another program: this shortcut won't work. Pick another one.", "Ya lo usa otro programa: este atajo no funcionará. Elige otro.", "Bereits von einem anderen Programm belegt: Dieses Tastenkürzel funktioniert nicht. Wähle ein anderes.", "已被其他程序占用：此快捷键将无法使用。请换一个。"],
+    ["Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou lance Shirokap en administrateur.", "Shortcuts don't work while an app running as administrator is in the foreground (Task Manager, some games): this is a Windows protection. Use the tray menu instead, or run Shirokap as administrator.", "Los atajos no funcionan cuando una aplicación ejecutada como administrador está en primer plano (Administrador de tareas, algunos juegos): es una protección de Windows. Usa entonces el menú de la bandeja o ejecuta Shirokap como administrador.", "Tastenkürzel funktionieren nicht, solange eine als Administrator gestartete App im Vordergrund ist (Task-Manager, manche Spiele): Das ist ein Schutz von Windows. Nutze dann das Menü im Infobereich oder starte Shirokap als Administrator.", "当以管理员身份运行的应用处于前台时（任务管理器、部分游戏），快捷键无法使用：这是 Windows 的保护机制。此时请使用托盘菜单，或以管理员身份运行 Shirokap。"],
 ];

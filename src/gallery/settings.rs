@@ -158,6 +158,13 @@ impl App {
             ui.label(egui::RichText::new(icons::INFO).color(ui.visuals().weak_text_color()));
             ui.label(egui::RichText::new(tr("Une touche seule fonctionne (F7, Pause, P…), tout comme une combinaison (Ctrl, Alt, Shift ou Win + une touche). Laisse un champ vide pour désactiver le raccourci.")).size(13.0).color(ui.visuals().weak_text_color()));
         });
+        // limite de Windows : un programme normal ne reçoit pas les touches tapées dans une appli
+        // lancée en administrateur (Gestionnaire des tâches, certains jeux ou anti-triche)
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(icons::SHIELD).color(ui.visuals().weak_text_color()));
+            ui.label(egui::RichText::new(tr("Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou lance Shirokap en administrateur.")).size(13.0).color(ui.visuals().weak_text_color()));
+        });
         ui.add_space(18.0);
         group(ui, tr("Dans la galerie"), |ui, rows| {
             for (icon, l) in [

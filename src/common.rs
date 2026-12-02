@@ -184,6 +184,76 @@ pub fn config_path() -> PathBuf {
 pub fn popup_cmd_path() -> PathBuf {
     proj().data_local_dir().join("popup_cmd.txt")
 }
+/// Raccourcis que le démon n'a pas pu enregistrer (déjà pris par un autre programme), un par ligne.
+pub fn hotkeys_taken_path() -> PathBuf {
+    proj().data_local_dir().join("hotkeys_taken.txt")
+}
+
+/// Les 7 raccourcis de la config, dans l'ordre des `Keys` du démon.
+pub fn hotkey_names(c: &Config) -> [&String; 7] {
+    [&c.hotkey, &c.hotkey_region, &c.hotkey_window, &c.hotkey_last_region, &c.hotkey_gallery, &c.hotkey_region_clip, &c.hotkey_picker]
+}
+
+struct TakenCache {
+    at: Option<std::time::Instant>,
+    taken: Vec<global_hotkey::hotkey::HotKey>,
+    own: Vec<global_hotkey::hotkey::HotKey>,
+    tested: std::collections::HashMap<u32, bool>,
+    mgr: Option<global_hotkey::GlobalHotKeyManager>,
+}
+
+thread_local! {
+    static TAKEN: std::cell::RefCell<TakenCache> =
+        std::cell::RefCell::new(TakenCache { at: None, taken: Vec::new(), own: Vec::new(), tested: Default::default(), mgr: None });
+}
+
+/// Ce raccourci est-il déjà pris par un autre programme ? Vrai s'il fait partie de ceux que le démon
+/// n'a pas pu enregistrer ; sinon, pour une combinaison qui n'est pas déjà à Shirokap, on essaie de
+/// l'enregistrer un instant (résultat gardé en mémoire : on peut l'appeler à chaque image).
+pub fn hotkey_taken_elsewhere(val: &str) -> bool {
+    use global_hotkey::hotkey::HotKey;
+    let Ok(h) = val.trim().parse::<HotKey>() else { return false };
+    TAKEN.with(|c| {
+        let Ok(mut c) = c.try_borrow_mut() else { return false };
+        // relu au plus une fois par seconde : la liste du démon et les raccourcis enregistrés
+        if c.at.is_none_or(|t| t.elapsed().as_secs() >= 1) {
+            c.at = Some(std::time::Instant::now());
+            c.taken = std::fs::read_to_string(hotkeys_taken_path())
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|l| l.trim().parse().ok())
+                .collect();
+            let cfg = Config::load();
+            c.own = hotkey_names(&cfg).iter().filter_map(|s| s.parse().ok()).collect();
+        }
+        if c.taken.contains(&h) {
+            return true;
+        }
+        if c.own.contains(&h) {
+            return false; // déjà à Shirokap (le démon l'a enregistré)
+        }
+        if let Some(&t) = c.tested.get(&h.id()) {
+            return t;
+        }
+        if c.mgr.is_none() {
+            c.mgr = global_hotkey::GlobalHotKeyManager::new().ok();
+        }
+        let t = match &c.mgr {
+            Some(m) => match m.register(h) {
+                Ok(()) => {
+                    let _ = m.unregister(h);
+                    false
+                }
+                Err(global_hotkey::Error::AlreadyRegistered(_)) => true,
+                Err(_) => false,
+            },
+            None => false,
+        };
+        c.tested.insert(h.id(), t);
+        t
+    })
+}
+
 /// Demande déposée pour la galerie déjà ouverte (« settings » : aller aux paramètres).
 pub fn gallery_cmd_path() -> PathBuf {
     proj().data_local_dir().join("gallery_cmd.txt")

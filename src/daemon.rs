@@ -110,26 +110,51 @@ fn icon(rgb: [u8; 3]) -> Icon {
     Icon::from_rgba(img.into_raw(), 32, 32).unwrap()
 }
 
-fn tooltip(cfg: &Config, keys: &Keys, paused: bool, auto: bool) -> String {
+fn tooltip(cfg: &Config, keys: &Keys, paused: bool, auto: bool, last: Option<SystemTime>) -> String {
     if paused {
         return tr("Shirokap (en pause)").into();
     }
-    let names = [
-        &cfg.hotkey,
-        &cfg.hotkey_region,
-        &cfg.hotkey_window,
-        &cfg.hotkey_last_region,
-        &cfg.hotkey_gallery,
-        &cfg.hotkey_region_clip,
-        &cfg.hotkey_picker,
-    ];
+    let names = hotkey_names(cfg);
     let bad = names.iter().zip(keys.iter()).any(|(n, k)| !n.is_empty() && k.is_none());
-    format!(
+    let mut t = format!(
         "Shirokap : {}{}{}",
         trf("{0} capture, {1} zone", &[&cfg.hotkey, &cfg.hotkey_region]),
         if auto { tr(" · timelapse actif") } else { "" },
         if bad { tr(" (un raccourci est indisponible)") } else { "" }
-    )
+    );
+    // seconde ligne : quand a été prise la dernière capture
+    if let Some(l) = last {
+        t.push('\n');
+        t.push_str(&trf("Dernière capture : {0}", &[&ago(l)]));
+    }
+    // Windows coupe l'infobulle au-delà de 127 caractères
+    if t.chars().count() > 127 {
+        t = t.chars().take(126).collect::<String>() + "…";
+    }
+    t
+}
+
+/// « à l'instant », « il y a 5 min », « il y a 2 h », « hier », « il y a 3 jours ».
+fn ago(t: SystemTime) -> String {
+    let s = SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
+    let day = |t: SystemTime| chrono::DateTime::<chrono::Local>::from(t).date_naive();
+    let days = (day(SystemTime::now()) - day(t)).num_days();
+    if s < 60 {
+        tr("à l'instant").to_string()
+    } else if s < 3600 {
+        trf("il y a {0} min", &[&(s / 60)])
+    } else if days == 0 {
+        trf("il y a {0} h", &[&(s / 3600)])
+    } else if days == 1 {
+        tr("hier").to_string()
+    } else {
+        trf("il y a {0} jours", &[&days])
+    }
+}
+
+/// Date de la capture la plus récente du dossier.
+fn last_capture(cfg: &Config) -> Option<SystemTime> {
+    list_items(&cfg.save_dir).iter().map(|i| i.modified).max()
 }
 
 fn rebind(m: &GlobalHotKeyManager, keys: &mut Keys, cfg: &Config) {
@@ -138,30 +163,29 @@ fn rebind(m: &GlobalHotKeyManager, keys: &mut Keys, cfg: &Config) {
             let _ = m.unregister(h);
         }
     }
-    let names = [
-        &cfg.hotkey,
-        &cfg.hotkey_region,
-        &cfg.hotkey_window,
-        &cfg.hotkey_last_region,
-        &cfg.hotkey_gallery,
-        &cfg.hotkey_region_clip,
-        &cfg.hotkey_picker,
-    ];
-    for (k, s) in keys.iter_mut().zip(names) {
+    // ceux qu'on n'a pas pu enregistrer : notés pour la galerie, le menu et la fenêtre « Raccourci »
+    let mut taken: Vec<String> = Vec::new();
+    for (k, s) in keys.iter_mut().zip(hotkey_names(cfg)) {
         match s.parse::<HotKey>() {
-            Ok(h) => {
-                if m.register(h).is_ok() {
-                    *k = Some(h);
-                } else {
-                    log(&format!("hotkey unavailable (already used by another program?): {s}"));
+            Ok(h) => match m.register(h) {
+                Ok(()) => *k = Some(h),
+                Err(global_hotkey::Error::AlreadyRegistered(_)) => {
+                    log(&format!("hotkey already used by another program: {s}"));
+                    taken.push(s.clone());
                 }
-            }
+                Err(e) => log(&format!("hotkey unavailable: {s} ({e})")),
+            },
             Err(_) => {
                 if !s.is_empty() {
                     log(&format!("invalid hotkey: {s}"));
                 }
             }
         }
+    }
+    if taken.is_empty() {
+        let _ = std::fs::remove_file(hotkeys_taken_path());
+    } else {
+        let _ = std::fs::write(hotkeys_taken_path(), taken.join("\n"));
     }
 }
 
@@ -305,10 +329,19 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     }
     it.s_lang.set_text(format!("{} · {}", tr("Langue"), lang_name(&cfg.language)));
     let mut c = cfg.clone();
+    // raccourcis refusés au dernier enregistrement (pris par un autre programme)
+    let taken = std::fs::read_to_string(hotkeys_taken_path()).unwrap_or_default();
     for (i, m) in it.keys.iter().enumerate() {
         let (name, _) = crate::gallery::keywin::HOTKEYS[i];
         let k = crate::gallery::keywin::hotkey_of(&mut c, i).clone();
-        m.set_text(keyed(tr(name), if k.is_empty() { tr("désactivé") } else { &k }));
+        let hint = if k.is_empty() {
+            tr("désactivé").to_string()
+        } else if taken.lines().any(|l| l.trim() == k) {
+            format!("⚠ {} · {}", k, tr("déjà pris"))
+        } else {
+            k
+        };
+        m.set_text(keyed(tr(name), &hint));
     }
 }
 
@@ -688,6 +721,8 @@ pub fn run() {
         s_style: Submenu::new("", true),
     };
     let mut today = today_count(&cfg);
+    let mut last_shot = last_capture(&cfg);
+    let mut tip_at = Instant::now() + Duration::from_secs(30);
     sync(&it, &cfg, today);
 
     let capture = Submenu::new(tr("Capturer"), true);
@@ -827,7 +862,7 @@ pub fn run() {
         let mut b = TrayIconBuilder::new()
             .with_menu_on_left_click(false)
             .with_icon(icon(cfg.accent_rgb()))
-            .with_tooltip(tooltip(&cfg, &keys, false, false));
+            .with_tooltip(tooltip(&cfg, &keys, false, false, last_shot));
         if cfg.tray_menu == "native" {
             b = b.with_menu(Box::new(menu.clone())); // menu natif de Windows
         }
@@ -946,13 +981,14 @@ pub fn run() {
                         }
                     }
                     today = today_count(&cfg);
+                    last_shot = last_capture(&cfg);
                     sync(&it, &cfg, today);
                 }
                 Cmd::Auto => {
                     auto_on = !auto_on;
                     it.auto.set_checked(auto_on);
                     auto_next = if auto_on { Some(now + Duration::from_secs(cfg.interval_secs.max(1) as u64)) } else { None };
-                    let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on)));
+                    let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
                 }
                 Cmd::Last => {
                     if let Some(i) = list_items(&cfg.save_dir).first() {
@@ -972,7 +1008,7 @@ pub fn run() {
                     paused = !paused;
                     it.pause.set_checked(paused);
                     let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() })));
-                    let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on)));
+                    let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
                 }
                 Cmd::Quit => {
                     close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
@@ -1041,7 +1077,7 @@ pub fn run() {
                             cfg.language = LANGUAGES[i].0.into();
                             set_lang(&cfg.language);
                             relabel(&statics);
-                            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on)));
+                            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
                         }
                         Cmd::Native(n) => {
                             cfg.tray_menu = if n { "native" } else { "modern" }.into();
@@ -1063,6 +1099,7 @@ pub fn run() {
             cfg.save_dir = d;
             persist(&cfg, &mut mtime);
             today = today_count(&cfg);
+            last_shot = last_capture(&cfg);
             sync(&it, &cfg, today);
         }
         // minuteur (délai avant capture)
@@ -1094,7 +1131,9 @@ pub fn run() {
         // capture terminée : compteur du menu + clignotement vert
         while let Ok(flash) = rx.try_recv() {
             today = today_count(&cfg);
+            last_shot = last_capture(&cfg);
             sync(&it, &cfg, today);
+            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
             if flash && cfg.flash && !paused {
                 let _ = tray.set_icon(Some(icon(GREEN)));
                 flash_until = Some(now + Duration::from_millis(600));
@@ -1105,6 +1144,11 @@ pub fn run() {
                 flash_until = None;
                 let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() })));
             }
+        }
+        // l'infobulle dit « il y a 5 min » : remise à jour de temps en temps
+        if now >= tip_at {
+            tip_at = now + Duration::from_secs(30);
+            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
         }
         // nettoyage automatique des vieilles captures (si activé), toutes les 6 h
         if now >= next_cleanup {
@@ -1127,9 +1171,10 @@ pub fn run() {
                 tray.set_menu(m);
             }
             today = today_count(&cfg);
+            last_shot = last_capture(&cfg);
             sync(&it, &cfg, today);
             let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() })));
-            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on)));
+            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
         }
     });
 }

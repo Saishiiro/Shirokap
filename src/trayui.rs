@@ -4,7 +4,7 @@
 use crate::common::*;
 use crate::i18n::*;
 use crate::gallery::ease_out;
-use crate::gallery::ui_kit::{accent, apply_style, install_fonts, palette, Pal};
+use crate::gallery::ui_kit::{accent, apply_style, install_fonts, lerp_col, palette, slide, Pal};
 use crate::picker::on_accent;
 use crate::icons;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke, TextureHandle};
@@ -97,33 +97,6 @@ fn card_need_w(ctx: &egui::Context, items: &[It]) -> f32 {
     (row + 2.0 * PAD + 6.0).ceil()
 }
 
-/// Position animée de la pastille d'un choix : elle glisse (≈ 0,2 s, freinée à la fin) de son ancienne
-/// place vers `target`. À l'ouverture du menu (`alpha` < 1, fondu) elle est directement à sa place.
-fn slide(ctx: &egui::Context, id: egui::Id, target: Rect, alpha: f32) -> Rect {
-    const DUR: f64 = 0.2;
-    let now = ctx.input(|i| i.time);
-    // (départ, arrivée, début de l'animation)
-    let (from, to, t0) = ctx.data(|d| d.get_temp::<(Rect, Rect, f64)>(id)).unwrap_or((target, target, -DUR));
-    let k = ease_out((((now - t0) / DUR) as f32).clamp(0.0, 1.0));
-    let cur = from.lerp_towards(&to, k);
-    if to != target {
-        // nouveau choix : on repart de là où la pastille se trouve
-        let start = if alpha < 1.0 { target } else { cur };
-        ctx.data_mut(|d| d.insert_temp(id, (start, target, now)));
-        ctx.request_repaint();
-        return start;
-    }
-    if k < 1.0 {
-        ctx.request_repaint();
-    }
-    cur
-}
-
-fn lerp_col(a: Color32, b: Color32, k: f32) -> Color32 {
-    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * k).round() as u8;
-    Color32::from_rgba_unmultiplied(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()), m(a.a(), b.a()))
-}
-
 fn card_h(items: &[It]) -> f32 {
     items.iter().map(item_h).sum::<f32>() + 2.0 * PAD
 }
@@ -153,7 +126,15 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         .enumerate()
         .map(|(i, (name, icon))| {
             let k = crate::gallery::keywin::hotkey_of(&mut cfg_keys, i).clone();
-            act(&format!("hk:{i}"), icon, tr(name), if k.is_empty() { tr("désactivé") } else { &k })
+            // pris par un autre programme : signalé dans l'étiquette (icône d'alerte, en orange)
+            let hint = if k.is_empty() {
+                tr("désactivé").to_string()
+            } else if hotkey_taken_elsewhere(&k) {
+                format!("{} {} · {}", icons::ALERT, k, tr("déjà pris"))
+            } else {
+                k
+            };
+            act(&format!("hk:{i}"), icon, tr(name), &hint)
         })
         .collect();
     let tile = |id: &str, icon: &'static str, label: &str| (id.to_string(), icon, label.to_string());
@@ -420,10 +401,12 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                 let mut right = row.max.x - 12.0;
                 if !hint.is_empty() {
                     // raccourci dans une petite étiquette
-                    let g = p.layout_no_wrap(hint.clone(), FontId::proportional(11.5), weak);
+                    let warn = hint.starts_with(icons::ALERT);
+                    let hc = if warn { Color32::from_rgb(245, 158, 11) } else { weak };
+                    let g = p.layout_no_wrap(hint.clone(), FontId::proportional(11.5), hc);
                     let chip = Rect::from_min_size(pos2(row.max.x - 10.0 - g.size().x - 14.0, row.center().y - 10.0), vec2(g.size().x + 14.0, 20.0));
-                    p.rect_filled(chip, 10.0, pal.button);
-                    p.galley(chip.center() - g.size() / 2.0, g, weak);
+                    p.rect_filled(chip, 10.0, if warn { Color32::from_rgba_unmultiplied(245, 158, 11, 38) } else { pal.button });
+                    p.galley(chip.center() - g.size() / 2.0, g, hc);
                     right = chip.min.x - 12.0;
                 } else if checked.is_some() && !radio {
                     switch(p, pos2(row.max.x - 26.0, row.center().y), on, pal, acc);

@@ -204,17 +204,18 @@ pub(crate) fn segmented<T: PartialEq + Clone>(ui: &mut egui::Ui, value: &mut T, 
             p.rect_filled(*r, h / 2.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(0.7 * hk));
         }
     }
-    if let Some(s) = sel {
-        // la pastille glisse d'une option à l'autre (position relative au sélecteur, pour ne pas glisser au défilement)
-        let ctx = ui.ctx();
-        let dx = ctx.animate_value_with_time(id.with("x"), cells[s].0.min.x - rect.min.x, 0.25);
-        let w = ctx.animate_value_with_time(id.with("w"), cells[s].0.width(), 0.25);
-        p.rect_filled(Rect::from_min_size(pos2(rect.min.x + dx, rect.min.y + 4.0), vec2(w, h)), h / 2.0, acc);
+    // la pastille glisse d'une option à l'autre, freinée à la fin (position relative au sélecteur,
+    // pour ne pas glisser au défilement) ; le texte passe en clair quand elle passe dessous
+    let origin = rect.min.to_vec2();
+    let mark = sel.map(|s| slide(ui.ctx(), id.with("mark"), cells[s].0.translate(-origin), 1.0).translate(origin));
+    if let Some(m) = mark {
+        p.rect_filled(m, h / 2.0, acc);
     }
     for (i, g) in galleys.into_iter().enumerate() {
         let (r, hk) = cells[i];
-        let color = if Some(i) == sel { on_accent(acc) } else { v.weak_text_color().lerp_to_gamma(v.text_color(), hk) };
-        p.galley(r.center() - g.size() / 2.0, g, color);
+        let cover = mark.map(|m| ((m.max.x.min(r.max.x) - m.min.x.max(r.min.x)) / r.width()).clamp(0.0, 1.0)).unwrap_or(0.0);
+        let base = v.weak_text_color().lerp_to_gamma(v.text_color(), hk);
+        p.galley(r.center() - g.size() / 2.0, g, lerp_col(base, on_accent(acc), cover));
     }
     changed
 }
@@ -414,6 +415,8 @@ pub(crate) fn hotkey_row(ui: &mut egui::Ui, rows: &mut Rows, label: &str, val: &
             line(ui, icons::INFO, tr("Échap : annuler · Retour arrière : vider"), v.weak_text_color());
         } else if !val.is_empty() && val.parse::<global_hotkey::hotkey::HotKey>().is_err() {
             line(ui, icons::ALERT, tr("Touche non reconnue. Exemples : F7, Pause, Ctrl+Shift+S, Alt+F12."), col(248, 113, 113));
+        } else if hotkey_taken_elsewhere(&normalize_hotkey(val)) {
+            line(ui, icons::ALERT, tr("Déjà pris par un autre programme : ce raccourci ne fonctionnera pas. Choisis-en un autre."), col(251, 191, 36));
         } else if lone_typing_key(val) {
             line(ui, icons::ALERT, tr("Touche seule : elle ne pourra plus être tapée dans les autres applications."), col(251, 191, 36));
         }

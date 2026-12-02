@@ -85,7 +85,7 @@ Open **Settings > System > Troubleshooting > Open the log**. It contains errors 
 - use *Screen in N s* or *Active window in N s* from the tray menu, then click the window before the delay ends;
 - for a gaming session, run Shirokap as administrator too (quit it from the tray, right-click the exe > *Run as administrator*). Drag and drop from Explorer into the gallery does not work meanwhile; start it normally afterwards.
 
-**A hotkey does nothing anywhere.** Another program probably uses it (the log then says "hotkey unavailable"): choose another one from the tray (Shortcuts) or in Settings > Shortcuts.
+**A hotkey does nothing anywhere.** Another program probably uses it: Shirokap marks it "already in use" in the tray (Shortcuts) and in Settings > Shortcuts, where you can choose another one.
 
 **Portable version:** settings are stored in your user folder (see the table above), not next to the exe.
 
@@ -177,7 +177,7 @@ Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient l
 - utiliser *Écran dans N s* ou *Fenêtre active dans N s* depuis le menu du tray, puis cliquer sur la fenêtre avant la fin du délai ;
 - pour une session de jeu, lancer Shirokap lui aussi en administrateur (le quitter depuis le tray, clic droit sur l'exe > *Exécuter en tant qu'administrateur*). Le glisser-déposer depuis l'Explorateur vers la galerie ne marche pas pendant ce temps ; relance-le normalement ensuite.
 
-**Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement (le journal indique alors « hotkey unavailable ») : choisis-en un autre depuis le tray (Raccourcis) ou dans Paramètres > Raccourcis.
+**Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement : Shirokap le marque « déjà pris » dans le tray (Raccourcis) et dans Paramètres > Raccourcis, où tu peux en choisir un autre.
 
 **Version portable :** les réglages sont rangés dans ton dossier utilisateur (voir le tableau ci-dessus), pas à côté de l'exe.
 

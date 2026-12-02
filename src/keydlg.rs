@@ -76,6 +76,8 @@ fn validate(st: &mut State) {
         (tr("Touche non reconnue. Exemples : F7, Pause, Ctrl+Shift+S, Alt+F12.").to_string(), rgb(200, 40, 40))
     } else if let Some(i) = taken {
         (trf("Déjà utilisé par « {0} ».", &[&tr(HOTKEYS[i].0)]), rgb(170, 100, 0))
+    } else if hotkey_taken_elsewhere(&val) {
+        (tr("Déjà pris par un autre programme : ce raccourci ne fonctionnera pas. Choisis-en un autre.").to_string(), rgb(170, 100, 0))
     } else if lone_typing_key(&val) {
         (tr("Touche seule : elle ne pourra plus être tapée dans les autres applications.").to_string(), rgb(170, 100, 0))
     } else if val.is_empty() {
