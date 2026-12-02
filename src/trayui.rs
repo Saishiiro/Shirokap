@@ -1,5 +1,6 @@
 //! Menu « moderne » de l'icône du tray : une petite fenêtre dessinée aux couleurs de l'appli
-//! (police Inter, coins arrondis, thème). La commande choisie est déposée dans un fichier que le démon lit.
+//! (police Inter, coins arrondis, thème). Les commandes sont déposées dans un fichier que le démon lit ;
+//! les réglages (format, résolution, délai…) laissent le menu ouvert pour en changer plusieurs.
 use crate::common::*;
 use crate::i18n::*;
 use crate::gallery::ease_out;
@@ -486,6 +487,46 @@ struct Popup {
     sub_at: Instant, // ouverture du sous-menu (il apparaît en fondu)
     fly_rect: Option<Rect>,
     logo: Option<TextureHandle>,
+    /// commandes en attente que le démon prenne la précédente (on peut cliquer plusieurs réglages vite)
+    queue: std::collections::VecDeque<String>,
+    /// relit la config un peu après un réglage (textes qui en dépendent, comme « Écran dans 5 s »)
+    reload_at: Option<Instant>,
+    paused: bool,
+    auto: bool,
+}
+
+/// Réglages qu'on change sans fermer le menu : on peut en changer plusieurs d'affilée.
+/// La langue et le style du menu le ferment (tout le menu change), comme les actions.
+fn keeps_open(id: &str) -> bool {
+    ["fmt:", "res:", "mon:", "delay:", "every:"].iter().any(|p| id.starts_with(p))
+        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_folder" | "tog_autostart")
+}
+
+/// Montre tout de suite le nouveau choix, sans attendre le démon.
+fn show_choice(items: &mut [It], id: &str) {
+    for it in items.iter_mut() {
+        match it {
+            It::Sub { kids, .. } => show_choice(kids, id),
+            It::Choice { opts, .. } if opts.iter().any(|o| o.0 == id) => {
+                for o in opts.iter_mut() {
+                    o.2 = o.0 == id;
+                }
+            }
+            It::Act { id: i, checked: Some(on), .. } if i == id => *on = !*on,
+            _ => {}
+        }
+    }
+}
+
+/// Dépose une commande pour le démon, si celui-ci a pris la précédente. Écrite à côté puis renommée :
+/// le démon ne lit jamais un fichier à moitié écrit.
+fn post(id: &str) -> bool {
+    let path = popup_cmd_path();
+    if path.exists() {
+        return false;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, id).is_ok() && std::fs::rename(&tmp, &path).is_ok()
 }
 
 pub fn run(x: i32, y: i32, paused: bool, auto: bool) {
@@ -533,6 +574,10 @@ pub fn run(x: i32, y: i32, paused: bool, auto: bool) {
                 sub_at: Instant::now(),
                 fly_rect: None,
                 logo,
+                queue: Default::default(),
+                reload_at: None,
+                paused,
+                auto,
             }))
         }),
     );
@@ -575,6 +620,23 @@ impl Popup {
     }
 }
 
+impl Popup {
+    /// Ferme le menu après avoir passé au démon les commandes encore en attente (2 s au plus).
+    fn close(&mut self, ctx: &egui::Context) {
+        let end = Instant::now() + Duration::from_secs(2);
+        while let Some(id) = self.queue.front() {
+            if post(id) {
+                self.queue.pop_front();
+            } else if Instant::now() >= end {
+                break;
+            } else {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+}
+
 impl eframe::App for Popup {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         [0.0, 0.0, 0.0, 0.0] // fenêtre transparente : seules les cartes arrondies sont visibles
@@ -608,9 +670,21 @@ impl eframe::App for Popup {
         if k < 1.0 || sk < 1.0 {
             ctx.request_repaint();
         }
+        // réglages changés : on les passe au démon un par un, puis on relit la config
+        if let Some(id) = self.queue.front() {
+            if post(id) {
+                self.queue.pop_front();
+                self.reload_at = Some(Instant::now() + Duration::from_millis(400));
+            }
+            ctx.request_repaint_after(Duration::from_millis(30));
+        }
+        if self.reload_at.is_some_and(|t| Instant::now() >= t) && self.queue.is_empty() && !popup_cmd_path().exists() {
+            self.reload_at = None;
+            self.items = model(&Config::load(), self.paused, self.auto);
+        }
         // fermeture : Échap, clic ailleurs (perte du focus), ou jamais activé
         if esc || (self.had_focus && !focused && age > 250) || (!self.had_focus && age > 2500) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.close(ctx);
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(100));
@@ -649,14 +723,20 @@ impl eframe::App for Popup {
             }
 
             if let Some(id) = out.chosen.take() {
-                allow_foreground(); // la fenêtre que la commande va ouvrir pourra passer devant
-                let _ = std::fs::write(popup_cmd_path(), id);
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                if keeps_open(&id) {
+                    // réglage : le menu reste ouvert, le choix s'affiche tout de suite
+                    show_choice(&mut self.items, &id);
+                    self.queue.push_back(id);
+                } else {
+                    allow_foreground(); // la fenêtre que la commande va ouvrir pourra passer devant
+                    self.queue.push_back(id);
+                    self.close(ctx);
+                }
             } else if click {
                 if let Some(p) = pos {
                     let inside = main.contains(p) || self.fly_rect.map(|r| r.contains(p)).unwrap_or(false);
                     if !inside {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        self.close(ctx);
                     }
                 }
             }

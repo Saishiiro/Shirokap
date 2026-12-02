@@ -910,14 +910,15 @@ pub fn run() {
                 todo.push(c);
             }
         }
-        // résultat du menu moderne : il se ferme, puis dépose la commande choisie dans un fichier
+        // commandes du menu moderne : il les dépose une par une dans un fichier, même quand il reste
+        // ouvert (réglages) ; il attend qu'on ait pris la précédente avant d'écrire la suivante
         if popup.as_mut().map(|c| matches!(c.try_wait(), Ok(Some(_)))).unwrap_or(false) {
             popup = None;
-            if let Ok(t) = std::fs::read_to_string(popup_cmd_path()) {
-                let _ = std::fs::remove_file(popup_cmd_path());
-                if let Some(c) = parse_cmd(&t) {
-                    todo.push(c);
-                }
+        }
+        if let Ok(t) = std::fs::read_to_string(popup_cmd_path()) {
+            let _ = std::fs::remove_file(popup_cmd_path());
+            if let Some(c) = parse_cmd(&t) {
+                todo.push(c);
             }
         }
         for cmd in todo {

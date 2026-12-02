@@ -4,6 +4,10 @@
 
 ## English
 
+### 1.3.3 — in progress
+
+- Modern tray menu: changing a setting (format, resolution, screen, delay, timelapse, after-capture switches, start with Windows) no longer closes the menu, so several can be changed in a row. Language and menu style still close it, like actions.
+
 ### 1.3.2 — November 2026
 
 The tray now works on its own, without opening the gallery.
@@ -167,6 +171,10 @@ First stable release.
 ---
 
 ## Français
+
+### 1.3.3 — en cours
+
+- Menu moderne du tray : changer un réglage (format, résolution, écran, délai, timelapse, interrupteurs après capture, lancement avec Windows) ne ferme plus le menu, on peut en changer plusieurs d'affilée. La langue et le style du menu le ferment toujours, comme les actions.
 
 ### 1.3.2 — novembre 2026
 
