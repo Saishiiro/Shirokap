@@ -79,7 +79,7 @@ Tray icon: left click = gallery, middle click = capture, right click = menu (mod
 
 ### Troubleshooting
 
-Open **Settings > System > Troubleshooting > Open the log**. It contains errors and crashes (capture failed, hotkey already in use, unreadable file…). Attach it when you report a bug.
+Open **Settings > System > Troubleshooting > Open the log**. It contains errors and crashes (capture failed, hotkey already in use, unreadable file…). Attach it when you report a bug; right after a problem, **Back up the log** keeps those lines aside in a dated copy (also reachable from the tray: Folders > Logs folder).
 
 **A hotkey does nothing while an app running as administrator is in front** (Task Manager, some games or launchers). Windows blocks the keyboard shortcuts of normal apps over administrator windows, for security; every screenshot tool is affected, Microsoft's included. Two workarounds:
 - use *Screen in N s* or *Active window in N s* from the tray menu, then click the window before the delay ends;
@@ -171,7 +171,8 @@ Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = men
 ### En cas de problème
 
 Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient les erreurs et les plantages
-(capture impossible, raccourci déjà utilisé, fichier illisible…). Joins-le quand tu signales un bug.
+(capture impossible, raccourci déjà utilisé, fichier illisible…). Joins-le quand tu signales un bug ; juste après un problème,
+**Sauvegarder le journal** met ces lignes de côté dans une copie datée (aussi accessible depuis le tray : Dossiers > Dossier des journaux).
 
 **Un raccourci ne fait rien quand une appli lancée en administrateur est au premier plan** (gestionnaire des tâches, certains jeux ou launchers). Windows bloque les raccourcis des applis normales au-dessus des fenêtres administrateur, par sécurité ; tous les outils de capture sont concernés, celui de Microsoft compris. Deux solutions :
 - utiliser *Écran dans N s* ou *Fenêtre active dans N s* depuis le menu du tray, puis cliquer sur la fenêtre avant la fin du délai ;

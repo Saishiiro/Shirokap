@@ -4,16 +4,16 @@
 
 ## English
 
-### 1.3.3 — in progress
+### 1.3.3 — December 2026
 
+- A hotkey taken by another program is now flagged: "already in use" in the tray Shortcuts submenu (both menu styles), a warning in Settings > Shortcuts and in the shortcut window, checked as you type. The log gives the exact reason.
+- Settings > Shortcuts explains why hotkeys don't work while an app running as administrator is in front.
 - Modern tray menu: changing a setting (format, resolution, screen, delay, timelapse interval, after-capture switches, start with Windows, pause shortcuts, timelapse on/off) no longer closes the menu, so several can be changed in a row. Language and menu style still close it, like actions.
 - The highlight of one-row choices (tray menu and Settings) slides to the new choice with a smooth ease, and the text color follows it. Tray menu switches now slide too.
+- The tray icon tooltip shows when the last screenshot was taken ("Last screenshot: 5 min ago").
 - Settings > System > Troubleshooting: "Back up the log" moves the current log into a dated copy in the same folder (only one kept) and starts a fresh one, handy for bug reports; "Clear the log" (red, with a confirmation) shows its current size.
 - Tray menu > Folders: new "Logs folder" entry (both menu styles).
 - Settings > Capture: the timelapse interval − / + buttons now go 1 s at a time (Shift: 10 s) instead of 5 s; any value from 5 s to 1 h can still be typed.
-- A hotkey taken by another program is now flagged: "already in use" in the tray Shortcuts submenu (both menu styles), a warning in Settings > Shortcuts and in the shortcut window, checked as you type. The log gives the exact reason.
-- Settings > Shortcuts explains why hotkeys don't work while an app running as administrator is in front.
-- The tray icon tooltip shows when the last screenshot was taken ("Last screenshot: 5 min ago").
 
 ### 1.3.2 — November 2026
 
@@ -179,16 +179,16 @@ First stable release.
 
 ## Français
 
-### 1.3.3 — en cours
+### 1.3.3 — décembre 2026
 
+- Un raccourci pris par un autre programme est maintenant signalé : « déjà pris » dans le sous-menu Raccourcis du tray (les deux styles de menu), un avertissement dans Paramètres > Raccourcis et dans la fenêtre de raccourci, vérifié pendant la saisie. Le journal donne la raison exacte.
+- Paramètres > Raccourcis explique pourquoi les raccourcis ne marchent pas quand une appli lancée en administrateur est au premier plan.
 - Menu moderne du tray : changer un réglage (format, résolution, écran, délai, intervalle du timelapse, interrupteurs après capture, lancement avec Windows, suspendre les raccourcis, timelapse marche/arrêt) ne ferme plus le menu, on peut en changer plusieurs d'affilée. La langue et le style du menu le ferment toujours, comme les actions.
 - La pastille des choix en ligne (menu du tray et Paramètres) glisse jusqu'au nouveau choix en douceur, et la couleur du texte la suit. Les interrupteurs du menu du tray glissent aussi.
+- L'infobulle de l'icône du tray indique quand la dernière capture a été prise (« Dernière capture : il y a 5 min »).
 - Paramètres > Système > Dépannage : « Sauvegarder le journal » range le journal actuel dans une copie datée du même dossier (une seule gardée) et repart d'un journal vide, pratique pour signaler un bug ; « Vider le journal » (en rouge, avec confirmation) indique sa taille actuelle.
 - Menu du tray > Dossiers : nouvelle entrée « Dossier des journaux » (les deux styles de menu).
 - Paramètres > Capture : les boutons − / + de l'intervalle du timelapse avancent de 1 s (Maj : 10 s) au lieu de 5 s ; on peut toujours taper n'importe quelle valeur de 5 s à 1 h.
-- Un raccourci pris par un autre programme est maintenant signalé : « déjà pris » dans le sous-menu Raccourcis du tray (les deux styles de menu), un avertissement dans Paramètres > Raccourcis et dans la fenêtre de raccourci, vérifié pendant la saisie. Le journal donne la raison exacte.
-- Paramètres > Raccourcis explique pourquoi les raccourcis ne marchent pas quand une appli lancée en administrateur est au premier plan.
-- L'infobulle de l'icône du tray indique quand la dernière capture a été prise (« Dernière capture : il y a 5 min »).
 
 ### 1.3.2 — novembre 2026
 
