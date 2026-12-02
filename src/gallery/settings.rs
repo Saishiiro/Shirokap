@@ -222,7 +222,7 @@ impl App {
         });
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {
-                stepper(ui, "interval", &mut c.interval_secs, 5..=3600, 5, "s");
+                stepper(ui, "interval", &mut c.interval_secs, 5..=3600, 1, "s");
             });
         });
         group(ui, tr("Après la capture"), |ui, rows| {
