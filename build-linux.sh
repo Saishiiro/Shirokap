@@ -8,7 +8,7 @@
 #
 # Prérequis (Arch) : sudo pacman -S rustup mingw-w64-gcc zip
 #                    rustup default stable && rustup target add x86_64-pc-windows-gnu
-# Installateur     : sudo pacman -S wine, puis installer Inno Setup 6 dans Wine (voir README).
+# Installateur     : sudo pacman -S wine, puis installer Inno Setup 6 dans Wine (voir CONTRIBUTING.md).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -67,7 +67,7 @@ if [[ $INSTALLER == 1 ]]; then
         && ISCC="$PREFIX/drive_c/users/${USER:-$(id -un)}/AppData/Local/Programs/Inno Setup 6/ISCC.exe"
     if ! command -v wine >/dev/null 2>&1 || [[ -z "$ISCC" ]]; then
         echo "Installateur ignoré : Wine ou Inno Setup 6 (dans Wine) est introuvable."
-        echo "  Voir la section « Compiler sous Linux » du README, ou relance avec --no-installer."
+        echo "  Voir la section « Compiler sous Linux » de CONTRIBUTING.md, ou relance avec --no-installer."
     else
         echo "== Installateur (Inno Setup via Wine) =="
         rm -f "dist/Shirokap-Setup-$VERSION.exe"
