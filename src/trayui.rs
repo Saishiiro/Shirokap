@@ -495,11 +495,11 @@ struct Popup {
     auto: bool,
 }
 
-/// Réglages qu'on change sans fermer le menu : on peut en changer plusieurs d'affilée.
+/// Réglages et interrupteurs qu'on change sans fermer le menu : on peut en changer plusieurs d'affilée.
 /// La langue et le style du menu le ferment (tout le menu change), comme les actions.
 fn keeps_open(id: &str) -> bool {
     ["fmt:", "res:", "mon:", "delay:", "every:"].iter().any(|p| id.starts_with(p))
-        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_folder" | "tog_autostart")
+        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_folder" | "tog_autostart" | "pause" | "auto")
 }
 
 /// Montre tout de suite le nouveau choix, sans attendre le démon.
@@ -726,6 +726,15 @@ impl eframe::App for Popup {
                 if keeps_open(&id) {
                     // réglage : le menu reste ouvert, le choix s'affiche tout de suite
                     show_choice(&mut self.items, &id);
+                    // pause et timelapse ne sont pas dans la config : le menu tient leur état lui-même
+                    match id.as_str() {
+                        "pause" => self.paused = !self.paused,
+                        "auto" => self.auto = !self.auto,
+                        _ => {}
+                    }
+                    if let Some(It::Header { paused, .. }) = self.items.first_mut() {
+                        *paused = self.paused;
+                    }
                     self.queue.push_back(id);
                 } else {
                     allow_foreground(); // la fenêtre que la commande va ouvrir pourra passer devant
