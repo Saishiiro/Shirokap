@@ -66,6 +66,7 @@ enum Cmd {
     CopyLast,
     Folder,
     ConfigDir,
+    LogsDir,
     Pause,
     Quit,
     TogClip,
@@ -639,6 +640,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "copy_last" => Cmd::CopyLast,
         "folder" => Cmd::Folder,
         "config_dir" => Cmd::ConfigDir,
+        "logs_dir" => Cmd::LogsDir,
         "pause" => Cmd::Pause,
         "quit" => Cmd::Quit,
         "tog_clip" => Cmd::TogClip,
@@ -749,8 +751,9 @@ pub fn run() {
 
     let f_caps = mi(&mut cmds, tr("Dossier des captures"), Cmd::Folder);
     let f_conf = mi(&mut cmds, tr("Dossier de configuration"), Cmd::ConfigDir);
+    let f_logs = mi(&mut cmds, tr("Dossier des journaux"), Cmd::LogsDir);
     let dirs = Submenu::new(tr("Dossiers"), true);
-    dirs.append_items(&[&f_caps, &f_conf]).unwrap();
+    dirs.append_items(&[&f_caps, &f_conf, &f_logs]).unwrap();
 
     // réglages : choix en sous-menus (le titre montre la valeur en cours), puis les interrupteurs
     for (_, c) in &it.fmt {
@@ -817,6 +820,7 @@ pub fn run() {
         (Lbl::M(r_trash.clone()), "Mettre à la corbeille"),
         (Lbl::M(f_caps.clone()), "Dossier des captures"),
         (Lbl::M(f_conf.clone()), "Dossier de configuration"),
+        (Lbl::M(f_logs.clone()), "Dossier des journaux"),
         (Lbl::S(dirs.clone()), "Dossiers"),
         (Lbl::S(quick.clone()), "Réglages"),
         (Lbl::S(shortcuts.clone()), "Raccourcis"),
@@ -1003,6 +1007,10 @@ pub fn run() {
                     if let Some(d) = config_path().parent() {
                         let _ = Command::new("explorer").arg(d).spawn();
                     }
+                }
+                Cmd::LogsDir => {
+                    let _ = std::fs::create_dir_all(log_dir());
+                    let _ = Command::new("explorer").arg(log_dir()).spawn();
                 }
                 Cmd::Pause => {
                     paused = !paused;

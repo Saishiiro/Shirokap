@@ -248,6 +248,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
             kids: vec![
                 act("folder", icons::FOLDER_OPEN, tr("Dossier des captures"), ""),
                 act("config_dir", icons::FOLDER_COG, tr("Dossier de configuration"), ""),
+                act("logs_dir", icons::BUG, tr("Dossier des journaux"), ""),
             ],
         },
         It::Sep,
