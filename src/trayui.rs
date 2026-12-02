@@ -288,14 +288,15 @@ fn gutter_of(items: &[It]) -> f32 {
 }
 
 /// Petit interrupteur (option activée / désactivée), centré sur `c`.
-fn switch(p: &egui::Painter, c: egui::Pos2, on: bool, pal: &Pal, acc: Color32) {
+/// Interrupteur : `k` va de 0 (éteint) à 1 (allumé), animé ; la pastille glisse et le fond se colore.
+fn switch(p: &egui::Painter, c: egui::Pos2, k: f32, pal: &Pal, acc: Color32) {
     let track = Rect::from_center_size(c, vec2(32.0, 18.0));
-    p.rect_filled(track, 9.0, if on { acc } else { pal.button });
-    if !on {
-        p.rect_stroke(track, 9.0, Stroke::new(1.0_f32, pal.stroke_in));
+    p.rect_filled(track, 9.0, pal.button.lerp_to_gamma(acc, k));
+    if k < 0.99 {
+        p.rect_stroke(track, 9.0, Stroke::new(1.0_f32, pal.stroke_in.gamma_multiply(1.0 - k)));
     }
-    let x = if on { track.max.x - 9.0 } else { track.min.x + 9.0 };
-    let knob = if on { on_accent(acc) } else { pal.text.gamma_multiply(0.75) };
+    let x = track.min.x + 9.0 + (track.width() - 18.0) * k;
+    let knob = pal.text.gamma_multiply(0.75).lerp_to_gamma(on_accent(acc), k);
     p.circle_filled(pos2(x, c.y), 6.0, knob);
 }
 
@@ -409,7 +410,8 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                     p.galley(chip.center() - g.size() / 2.0, g, hc);
                     right = chip.min.x - 12.0;
                 } else if checked.is_some() && !radio {
-                    switch(p, pos2(row.max.x - 26.0, row.center().y), on, pal, acc);
+                    let k = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sw"), on, 0.2, egui::emath::easing::cubic_out);
+                    switch(p, pos2(row.max.x - 26.0, row.center().y), k, pal, acc);
                     right = row.max.x - 52.0;
                 } else if radio && !icon.is_empty() {
                     right = row.max.x - 34.0;

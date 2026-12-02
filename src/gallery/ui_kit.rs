@@ -847,8 +847,11 @@ pub(crate) fn empty_view(ui: &mut egui::Ui, since: Instant, acc: Color32, icon: 
 pub(crate) fn slide(ctx: &egui::Context, id: egui::Id, target: Rect, alpha: f32) -> Rect {
     const DUR: f64 = 0.2;
     let now = ctx.input(|i| i.time);
-    // (départ, arrivée, début de l'animation)
-    let (from, to, t0) = ctx.data(|d| d.get_temp::<(Rect, Rect, f64)>(id)).unwrap_or((target, target, -DUR));
+    // (départ, arrivée, début de l'animation) ; la première fois, on retient juste sa place
+    let Some((from, to, t0)) = ctx.data(|d| d.get_temp::<(Rect, Rect, f64)>(id)) else {
+        ctx.data_mut(|d| d.insert_temp(id, (target, target, now - DUR)));
+        return target;
+    };
     let k = crate::gallery::ease_out((((now - t0) / DUR) as f32).clamp(0.0, 1.0));
     let cur = from.lerp_towards(&to, k);
     if to != target {

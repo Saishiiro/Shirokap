@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 412] = [
+pub static TABLE: [[&str; 5]; 415] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -415,4 +415,7 @@ pub static TABLE: [[&str; 5]; 412] = [
     ["à l'instant", "just now", "ahora mismo", "gerade eben", "刚刚"],
     ["Déjà pris par un autre programme : ce raccourci ne fonctionnera pas. Choisis-en un autre.", "Already used by another program: this shortcut won't work. Pick another one.", "Ya lo usa otro programa: este atajo no funcionará. Elige otro.", "Bereits von einem anderen Programm belegt: Dieses Tastenkürzel funktioniert nicht. Wähle ein anderes.", "已被其他程序占用：此快捷键将无法使用。请换一个。"],
     ["Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou lance Shirokap en administrateur.", "Shortcuts don't work while an app running as administrator is in the foreground (Task Manager, some games): this is a Windows protection. Use the tray menu instead, or run Shirokap as administrator.", "Los atajos no funcionan cuando una aplicación ejecutada como administrador está en primer plano (Administrador de tareas, algunos juegos): es una protección de Windows. Usa entonces el menú de la bandeja o ejecuta Shirokap como administrador.", "Tastenkürzel funktionieren nicht, solange eine als Administrator gestartete App im Vordergrund ist (Task-Manager, manche Spiele): Das ist ein Schutz von Windows. Nutze dann das Menü im Infobereich oder starte Shirokap als Administrator.", "当以管理员身份运行的应用处于前台时（任务管理器、部分游戏），快捷键无法使用：这是 Windows 的保护机制。此时请使用托盘菜单，或以管理员身份运行 Shirokap。"],
+    ["Vider le journal", "Clear the log", "Vaciar el registro", "Protokoll leeren", "清空日志"],
+    ["Journal vidé", "Log cleared", "Registro vaciado", "Protokoll geleert", "日志已清空"],
+    ["Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version.", "Deletes the log. It doesn't grow forever: past 512 KB it starts over, keeping a single older copy.", "Borra el registro. No crece sin límite: a partir de 512 KB vuelve a empezar y conserva una sola copia anterior.", "Löscht das Protokoll. Es wächst nicht endlos: Ab 512 KB beginnt es neu und behält nur eine ältere Kopie.", "删除日志。日志不会无限增长：超过 512 KB 后会重新开始，只保留一份旧副本。"],
 ];

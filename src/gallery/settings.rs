@@ -579,6 +579,20 @@ impl App {
                             let _ = std::fs::create_dir_all(log_dir());
                             let _ = Command::new("explorer").arg(log_dir()).spawn();
                         }
+                        // le journal et son ancienne version (gardée quand il dépasse 512 Ko)
+                        let files = [log_path(), log_dir().join("shirokap.old.log")];
+                        let size: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
+                        let label = format!("{} ({})", tr("Vider le journal"), human(size));
+                        let clear = ui
+                            .add_enabled_ui(size > 0, |ui| ghost(ui, icons::ERASER, &label))
+                            .inner
+                            .on_hover_text(tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version."));
+                        if clear.clicked() {
+                            for f in &files {
+                                let _ = std::fs::remove_file(f);
+                            }
+                            self.status = ic(icons::CHECK, tr("Journal vidé"));
+                        }
                     });
                 },
             );
