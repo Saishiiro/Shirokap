@@ -765,13 +765,15 @@ impl eframe::App for App {
         }
         // « Vider le journal » : on demande confirmation (Entrée confirme, Échap annule)
         if self.confirm_log {
-            let lines = [tr("Le journal et son ancienne copie seront définitivement effacés."), tr("Ils servent à comprendre un problème : garde-les si tu comptes signaler un bug.")];
+            let lines = [
+                tr("Le journal et son ancienne copie seront définitivement effacés."),
+                tr("Ils servent à comprendre un problème : garde-les si tu comptes signaler un bug."),
+                tr("La sauvegarde du journal, s'il y en a une, est gardée."),
+            ];
             match confirm_dialog(ctx, "clear_log", icons::ERASER, tr("Vider le journal ?"), &lines, tr("Vider le journal"), true) {
                 Some(true) => {
                     self.confirm_log = false;
-                    for f in [log_path(), log_dir().join("shirokap.old.log")] {
-                        let _ = std::fs::remove_file(f);
-                    }
+                    clear_log();
                     self.status = ic(icons::CHECK, tr("Journal vidé"));
                 }
                 Some(false) => self.confirm_log = false,

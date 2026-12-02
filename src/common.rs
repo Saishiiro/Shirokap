@@ -319,6 +319,51 @@ pub fn log_path() -> PathBuf {
     log_dir().join("shirokap.log")
 }
 
+/// Le journal : son ancienne partie (gardée quand il dépasse 512 Ko), puis l'actuelle.
+pub fn log_files() -> [PathBuf; 2] {
+    [log_dir().join("shirokap.old.log"), log_path()]
+}
+
+/// Taille du journal (les deux parties).
+pub fn log_size() -> u64 {
+    log_files().iter().filter_map(|f| fs::metadata(f).ok()).map(|m| m.len()).sum()
+}
+
+/// Efface le journal (les deux parties). La sauvegarde, s'il y en a une, est gardée.
+pub fn clear_log() {
+    for f in log_files() {
+        let _ = fs::remove_file(f);
+    }
+}
+
+/// Range tout le journal dans une copie datée du même dossier (`shirokap-backup-<date>.log`), puis repart
+/// d'un journal vide : pratique pour garder les lignes d'un bug précis. Une seule sauvegarde est gardée,
+/// la précédente est remplacée. Renvoie le nom du fichier créé.
+pub fn backup_log() -> Option<String> {
+    let mut all = Vec::new();
+    for f in log_files() {
+        if let Ok(b) = fs::read(f) {
+            all.extend_from_slice(&b);
+        }
+    }
+    if all.is_empty() {
+        return None;
+    }
+    let dir = log_dir();
+    if let Ok(rd) = fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("shirokap-backup-") && n.ends_with(".log") {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+    let name = format!("shirokap-backup-{}.log", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"));
+    fs::write(dir.join(&name), all).ok()?;
+    clear_log();
+    Some(name)
+}
+
 /// Ajoute une ligne au journal (%LOCALAPPDATA%\Shirokap\data\logs). Ne bloque jamais : toute erreur d'écriture est ignorée.
 pub fn log(msg: &str) {
     use std::io::Write;

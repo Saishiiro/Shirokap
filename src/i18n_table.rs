@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 418] = [
+pub static TABLE: [[&str; 5]; 422] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -421,4 +421,8 @@ pub static TABLE: [[&str; 5]; 418] = [
     ["Vider le journal ?", "Clear the log?", "¿Vaciar el registro?", "Protokoll leeren?", "清空日志？"],
     ["Le journal et son ancienne copie seront définitivement effacés.", "The log and its older copy will be permanently deleted.", "El registro y su copia anterior se borrarán definitivamente.", "Das Protokoll und seine ältere Kopie werden endgültig gelöscht.", "日志及其旧副本将被永久删除。"],
     ["Ils servent à comprendre un problème : garde-les si tu comptes signaler un bug.", "They help understand a problem: keep them if you plan to report a bug.", "Sirven para entender un problema: consérvalos si piensas informar de un error.", "Sie helfen, ein Problem zu verstehen: Behalte sie, wenn du einen Fehler melden willst.", "它们有助于排查问题：如果你打算报告错误，请先保留。"],
+    ["Sauvegarder le journal", "Back up the log", "Guardar copia del registro", "Protokoll sichern", "备份日志"],
+    ["Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée.", "Moves the current log into a dated copy (shirokap-backup-date.log) in the same folder, then starts a fresh log. Handy to keep the lines of a specific bug and attach them to a report. Only one backup is kept: the previous one is replaced.", "Guarda el registro actual en una copia con fecha (shirokap-backup-fecha.log) en la misma carpeta y empieza un registro nuevo. Útil para conservar las líneas de un error concreto y adjuntarlas a un informe. Solo se guarda una copia: la anterior se reemplaza.", "Verschiebt das aktuelle Protokoll in eine datierte Kopie (shirokap-backup-datum.log) im selben Ordner und beginnt ein neues. Praktisch, um die Zeilen eines bestimmten Fehlers aufzubewahren und einer Meldung beizufügen. Es wird nur eine Sicherung behalten: Die vorherige wird ersetzt.", "将当前日志移入同一文件夹中带日期的副本（shirokap-backup-日期.log），然后开始新的日志。便于保留某个错误的记录并附在报告中。只保留一份备份：之前的备份会被替换。"],
+    ["Journal sauvegardé dans « {0} »", "Log backed up to \"{0}\"", "Registro guardado en «{0}»", "Protokoll gesichert in „{0}“", "日志已备份到“{0}”"],
+    ["La sauvegarde du journal, s'il y en a une, est gardée.", "The log backup, if there is one, is kept.", "La copia del registro, si existe, se conserva.", "Die Protokollsicherung, falls vorhanden, bleibt erhalten.", "日志备份（如有）会被保留。"],
 ];

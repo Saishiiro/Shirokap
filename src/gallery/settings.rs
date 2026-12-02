@@ -571,28 +571,71 @@ impl App {
                 tr("Journal"),
                 tr("En cas de problème (plantage, capture qui échoue, raccourci indisponible), le journal contient les détails. Joins-le quand tu signales un bug."),
                 |ui| {
-                    ui.horizontal_wrapped(|ui| {
+                    // à gauche : ouvrir ; tout à droite : vider, et juste avant, sauvegarder
+                    let has = log_size() > 0;
+                    let clear_label = if has { format!("{} ({})", tr("Vider le journal"), human(log_size())) } else { tr("Vider le journal").to_string() };
+                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    let pad = 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
+                    let w = |icon: &str, l: &str| ui.painter().layout_no_wrap(ic(icon, l), font.clone(), Color32::WHITE).size().x + pad;
+                    let need = w(icons::BUG, tr("Ouvrir le journal"))
+                        + w(icons::FOLDER_OPEN, tr("Ouvrir le dossier des journaux"))
+                        + w(icons::SAVE, tr("Sauvegarder le journal"))
+                        + w(icons::ERASER, &clear_label)
+                        + 24.0;
+                    let mut act = None;
+                    let left = |ui: &mut egui::Ui, act: &mut Option<u8>| {
                         if pill(ui, icons::BUG, tr("Ouvrir le journal")).clicked() {
-                            let _ = Command::new("notepad").arg(log_path()).spawn();
+                            *act = Some(0);
                         }
                         if ghost(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier des journaux")).clicked() {
+                            *act = Some(1);
+                        }
+                    };
+                    // de droite à gauche : vider (en rouge quand il y a de quoi), puis sauvegarder ; grisés sinon
+                    let right = |ui: &mut egui::Ui, act: &mut Option<u8>| {
+                        let tip = tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version.");
+                        let btip = tr("Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée.");
+                        if has {
+                            if tinted_pill(ui, icons::ERASER, &clear_label, col(248, 113, 113)).on_hover_text(tip).clicked() {
+                                *act = Some(3);
+                            }
+                            if pill(ui, icons::SAVE, tr("Sauvegarder le journal")).on_hover_text(btip).clicked() {
+                                *act = Some(2);
+                            }
+                        } else {
+                            ui.add_enabled_ui(false, |ui| ghost(ui, icons::ERASER, &clear_label)).response.on_disabled_hover_text(tip);
+                            ui.add_enabled_ui(false, |ui| pill(ui, icons::SAVE, tr("Sauvegarder le journal"))).response.on_disabled_hover_text(btip);
+                        }
+                    };
+                    if need <= ui.available_width() {
+                        ui.horizontal(|ui| {
+                            left(ui, &mut act);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| right(ui, &mut act));
+                        });
+                    } else {
+                        // fenêtre étroite : sauvegarder et vider passent à la ligne, toujours à droite
+                        ui.horizontal_wrapped(|ui| left(ui, &mut act));
+                        ui.allocate_ui_with_layout(vec2(ui.available_width(), 36.0), egui::Layout::right_to_left(egui::Align::Center), |ui| right(ui, &mut act));
+                    }
+                    match act {
+                        Some(0) => {
+                            // journal absent (vidé ou sauvegardé) : on le crée vide, sinon le Bloc-notes demande
+                            let _ = std::fs::create_dir_all(log_dir());
+                            let _ = std::fs::OpenOptions::new().create(true).append(true).open(log_path());
+                            let _ = Command::new("notepad").arg(log_path()).spawn();
+                        }
+                        Some(1) => {
                             let _ = std::fs::create_dir_all(log_dir());
                             let _ = Command::new("explorer").arg(log_dir()).spawn();
                         }
-                        // le journal et son ancienne version (gardée quand il dépasse 512 Ko)
-                        let files = [log_path(), log_dir().join("shirokap.old.log")];
-                        let size: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
-                        let label = if size > 0 { format!("{} ({})", tr("Vider le journal"), human(size)) } else { tr("Vider le journal").to_string() };
-                        // en rouge quand il y a de quoi effacer (avec une confirmation), grisé sinon
-                        let tip = tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version.");
-                        if size > 0 {
-                            if tinted_pill(ui, icons::ERASER, &label, col(248, 113, 113)).on_hover_text(tip).clicked() {
-                                self.confirm_log = true;
+                        Some(2) => {
+                            if let Some(name) = backup_log() {
+                                self.status = ic(icons::CHECK, &trf("Journal sauvegardé dans « {0} »", &[&name]));
                             }
-                        } else {
-                            ui.add_enabled_ui(false, |ui| ghost(ui, icons::ERASER, &label)).response.on_disabled_hover_text(tip);
                         }
-                    });
+                        Some(3) => self.confirm_log = true,
+                        _ => {}
+                    }
                 },
             );
         });
