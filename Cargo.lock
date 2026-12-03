@@ -3174,7 +3174,7 @@ dependencies = [
 
 [[package]]
 name = "shirokap"
-version = "1.3.3"
+version = "1.3.4"
 dependencies = [
  "ab_glyph",
  "arboard",
@@ -3190,6 +3190,7 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "trash",
  "tray-icon",
+ "windows",
  "windows-sys 0.61.2",
  "winresource",
  "xcap",

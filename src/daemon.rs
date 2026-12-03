@@ -359,7 +359,7 @@ fn active_title() -> String {
 }
 
 fn grab_at(x: i32, y: i32) -> Option<RgbaImage> {
-    xcap::Monitor::from_point(x, y).ok()?.capture_image().ok()
+    crate::capture::monitor(&xcap::Monitor::from_point(x, y).ok()?)
 }
 
 fn grab_last_zone() -> Option<RgbaImage> {
@@ -374,7 +374,7 @@ fn grab_last_zone() -> Option<RgbaImage> {
 fn grab_all() -> Option<RgbaImage> {
     let mut shots = Vec::new();
     for m in xcap::Monitor::all().ok()? {
-        if let (Ok(x), Ok(y), Ok(img)) = (m.x(), m.y(), m.capture_image()) {
+        if let (Ok(x), Ok(y), Some(img)) = (m.x(), m.y(), crate::capture::monitor(&m)) {
             shots.push((x, y, img));
         }
     }
@@ -408,7 +408,7 @@ fn grab_window() -> Option<RgbaImage> {
     }
     let mon = xcap::Monitor::from_point((r.left + r.right) / 2, (r.top + r.bottom) / 2).ok()?;
     let (mx, my) = (mon.x().ok()?, mon.y().ok()?);
-    let img = mon.capture_image().ok()?;
+    let img = crate::capture::monitor(&mon)?;
     let x = (r.left - mx).max(0) as u32;
     let y = (r.top - my).max(0) as u32;
     let w = ((r.right - r.left) as u32).min(img.width().saturating_sub(x));
@@ -465,7 +465,7 @@ fn do_pick(it: &Items) -> bool {
         unsafe { GetCursorPos(&mut p) };
         let mon = xcap::Monitor::from_point(p.x, p.y).ok()?;
         let (mx, my) = (mon.x().ok()?, mon.y().ok()?);
-        let img = mon.capture_image().ok()?;
+        let img = crate::capture::monitor(&mon)?;
         let (x, y) = ((p.x - mx).max(0) as u32, (p.y - my).max(0) as u32);
         if x >= img.width() || y >= img.height() {
             return None;

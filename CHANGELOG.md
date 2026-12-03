@@ -4,6 +4,10 @@
 
 ## English
 
+### 1.3.4 — in progress
+
+- Fix: screenshots of some fullscreen games (older engines, OpenGL) always showed the image from when you switched to the game. Shirokap now waits for an up-to-date image of the screen, and falls back to desktop duplication if needed.
+
 ### 1.3.3 — December 2026
 
 - A hotkey taken by another program is now flagged: "already in use" in the tray Shortcuts submenu (both menu styles), a warning in Settings > Shortcuts and in the shortcut window, checked as you type. The log gives the exact reason.
@@ -178,6 +182,10 @@ First stable release.
 ---
 
 ## Français
+
+### 1.3.4 — en cours
+
+- Correctif : les captures de certains jeux en plein écran (anciens moteurs, OpenGL) montraient toujours l'image du moment où on était arrivé dans le jeu. Shirokap attend maintenant une image à jour de l'écran, et passe par la duplication du bureau si besoin.
 
 ### 1.3.3 — décembre 2026
 

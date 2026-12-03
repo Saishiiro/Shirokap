@@ -9,6 +9,7 @@
 
 #![windows_subsystem = "windows"] // pas de fenêtre de console
 
+mod capture;
 mod common;
 mod daemon;
 mod editor;

@@ -391,7 +391,7 @@ pub fn monitor_shot_at_cursor() -> Option<(RgbaImage, i32, i32)> {
     unsafe { GetCursorPos(&mut p) };
     let m = xcap::Monitor::from_point(p.x, p.y).ok()?;
     let (mx, my) = (m.x().ok()?, m.y().ok()?);
-    Some((opaque(m.capture_image().ok()?), mx, my))
+    Some((opaque(crate::capture::monitor(&m)?), mx, my))
 }
 pub fn opaque(mut img: RgbaImage) -> RgbaImage {
     for p in img.pixels_mut() {
