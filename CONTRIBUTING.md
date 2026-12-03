@@ -4,7 +4,7 @@
 
 ## English
 
-Shirokap is written in Rust and only runs on Windows 10/11. Bug reports and pull requests are welcome; please attach the log (Settings > System > Troubleshooting > Open the log) when reporting a bug.
+Shirokap is written in Rust and only runs on Windows 10/11. Bug reports and pull requests are welcome; please attach the log when reporting a bug (Settings > System > Troubleshooting > Open the log). Right after the problem, **Back up the log** sets those lines aside in a dated copy in the same folder (`shirokap-backup-<date>.log`), handy to attach.
 
 ### Build
 
@@ -49,7 +49,7 @@ Replace the files in `assets/` (same names), then run `build.bat` again: `logo.p
 src/
   main.rs        entry point: daemon, gallery, region or pin depending on the arguments
   daemon.rs      tray icon, global hotkeys, captures
-  common.rs      configuration, image saving, log
+  common.rs      configuration, image saving, log, hotkey availability check
   region.rs      region capture (fullscreen window on the chosen screen)
   pin.rs         screenshot pinned on top
   trayui.rs      modern tray menu (window drawn by the app)
@@ -75,6 +75,12 @@ tools/
   build-icons.py rebuilds the icon font (assets/fonts/Lucide-subset.ttf)
 ```
 
+### Texts and translations
+
+Texts are written in French in the code, through `tr("…")` (or `trf("… {0} …", &[&x])` with values). Every new text needs a row in `src/i18n_table.rs`: `[French, English, Spanish, German, Chinese]`, and the size of `TABLE` at the top of that file must be updated (the build fails otherwise). A text missing from the table shows in French; an empty translation falls back to English. French and English are proofread, the other three languages are unchecked translations: corrections are welcome.
+
+Before a pull request, `cargo clippy` should give no warning.
+
 ### Adding an icon
 
 The icon font only holds the Lucide icons listed in `src/icons.rs`. Add a line at the end of that file (next character, icon name from [lucide.dev/icons](https://lucide.dev/icons) as a comment), then rebuild the font with Python 3 and `fonttools`:
@@ -92,7 +98,7 @@ Releases are built by GitHub Actions (`.github/workflows/build.yml`): pushing a 
 
 ## Français
 
-Shirokap est écrit en Rust et ne fonctionne que sous Windows 10/11. Les signalements de bugs et les pull requests sont les bienvenus ; joins le journal (Paramètres > Système > Dépannage > Ouvrir le journal) quand tu signales un bug.
+Shirokap est écrit en Rust et ne fonctionne que sous Windows 10/11. Les signalements de bugs et les pull requests sont les bienvenus ; joins le journal quand tu signales un bug (Paramètres > Système > Dépannage > Ouvrir le journal). Juste après le problème, **Sauvegarder le journal** met ces lignes de côté dans une copie datée du même dossier (`shirokap-backup-<date>.log`), pratique à joindre.
 
 ### Compiler
 
@@ -142,7 +148,7 @@ Voir `assets/README.txt`.
 src/
   main.rs        point d'entrée : démon, galerie, zone ou épingle selon les arguments
   daemon.rs      icône du tray, raccourcis globaux, captures
-  common.rs      configuration, enregistrement des images, journal
+  common.rs      configuration, enregistrement des images, journal, vérification des raccourcis
   region.rs      capture de zone (fenêtre plein écran sur l'écran choisi)
   pin.rs         capture épinglée au premier plan
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
@@ -167,6 +173,12 @@ src/
 tools/
   build-icons.py reconstruit la police d'icônes (assets/fonts/Lucide-subset.ttf)
 ```
+
+### Textes et traductions
+
+Les textes sont écrits en français dans le code, via `tr("…")` (ou `trf("… {0} …", &[&x])` avec des valeurs). Chaque nouveau texte demande une ligne dans `src/i18n_table.rs` : `[français, anglais, espagnol, allemand, chinois]`, et la taille de `TABLE` en haut de ce fichier doit être mise à jour (sinon la compilation échoue). Un texte absent du tableau s'affiche en français ; une traduction vide se replie sur l'anglais. Le français et l'anglais sont relus, les trois autres langues sont des traductions non vérifiées : les corrections sont les bienvenues.
+
+Avant une pull request, `cargo clippy` ne doit donner aucun avertissement.
 
 ### Ajouter une icône
 
