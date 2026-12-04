@@ -6,7 +6,9 @@
 
 ### 1.3.4 — in progress
 
-- Fix: screenshots of some fullscreen games (older engines, OpenGL) always showed the image from when you switched to the game. Shirokap now waits for an up-to-date image of the screen, and falls back to desktop duplication if needed.
+- Fix: screenshots of some fullscreen games (older engines, OpenGL) always showed the image from when you switched to the game. Shirokap now waits for an up-to-date image of the screen, and falls back to desktop duplication if needed. This also covers the second or two right after an Alt+Tab.
+- Fix: a screenshot could appear in the gallery with a grey thumbnail if the gallery read it while it was still being written. Images are now written under a temporary name, then renamed once complete, after their thumbnail.
+- The background program gives the memory used by a capture back to Windows right after it, instead of keeping that peak.
 
 ### 1.3.3 — December 2026
 
@@ -185,7 +187,9 @@ First stable release.
 
 ### 1.3.4 — en cours
 
-- Correctif : les captures de certains jeux en plein écran (anciens moteurs, OpenGL) montraient toujours l'image du moment où on était arrivé dans le jeu. Shirokap attend maintenant une image à jour de l'écran, et passe par la duplication du bureau si besoin.
+- Correctif : les captures de certains jeux en plein écran (anciens moteurs, OpenGL) montraient toujours l'image du moment où on était arrivé dans le jeu. Shirokap attend maintenant une image à jour de l'écran, et passe par la duplication du bureau si besoin. Cela couvre aussi la seconde ou deux juste après un Alt+Tab.
+- Correctif : une capture pouvait apparaître dans la galerie avec une miniature grise si la galerie la lisait pendant son écriture. Les images sont maintenant écrites sous un nom provisoire, puis renommées une fois complètes, après leur miniature.
+- Le programme de fond rend à Windows la mémoire utilisée par une capture juste après, au lieu de garder ce pic.
 
 ### 1.3.3 — décembre 2026
 

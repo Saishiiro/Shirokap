@@ -447,6 +447,7 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
     let Some(img) = grab(cfg, mode) else {
         log("capture failed: the screen could not be read");
         set_efficiency(true);
+        trim_memory();
         return;
     };
     let (cfg, tx) = (cfg.clone(), tx.clone());
@@ -455,6 +456,7 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
             let _ = tx.send(!quiet);
         }
         set_efficiency(true);
+        trim_memory(); // l'image et l'encodage sont finis : on rend la mémoire
     });
 }
 
@@ -473,6 +475,7 @@ fn do_pick(it: &Items) -> bool {
         let c = img.get_pixel(x, y).0;
         Some(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]))
     })();
+    trim_memory(); // la capture de l'écran n'a servi qu'à lire un pixel
     match hex {
         Some(h) => {
             copy_text(&h);

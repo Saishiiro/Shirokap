@@ -104,35 +104,40 @@ fn fresh_shot(hmon: HMONITOR) -> R<RgbaImage> {
     let start = now_ticks();
     let full = fullscreen_on(hmon);
     let (dev, ctx) = device(None)?;
-    let (img, age, frames) = wgc(&dev, &ctx, hmon, start, full)?;
+    let (img, age, frames, first) = wgc(&dev, &ctx, hmon, start, full)?;
+    // une première image ancienne trahit aussi une appli qui court-circuite la composition, même si
+    // on ne l'a pas reconnue comme plein écran (juste après un Alt+Tab, pendant un changement de mode…)
+    let suspect = full || first > FRESH;
     // en plein écran, une seule image reçue ne prouve rien (elle peut être resservie) : on vérifie
     if age <= FRESH && (!full || frames >= 2) {
-        if full {
-            log(&format!("capture: fullscreen app, fresh image after {frames} frame(s) ({} ms old)", age / 10_000));
+        if suspect {
+            log(&format!(
+                "capture: {} fresh image after {frames} frame(s) ({} ms old, first one {} ms old)",
+                if full { "fullscreen app," } else { "outdated first image," },
+                age / 10_000,
+                first / 10_000
+            ));
         }
         return Ok(img);
     }
-    // pas d'image récente sans appli en plein écran : l'écran n'a simplement pas bougé, l'image est juste
-    if !full {
-        return Ok(img);
-    }
-    // appli en plein écran qui court-circuite la composition : on essaie la duplication du bureau
+    // pas d'image récente : on essaie la duplication du bureau
+    drop((dev, ctx));
     match dda(hmon, start) {
         Ok((dimg, dage)) if dimg.dimensions() == img.dimensions() => {
             log(&format!(
-                "capture: fullscreen app, graphics capture image {} ms old after {frames} frame(s), using desktop duplication ({} ms old)",
+                "capture: no fresh image (fullscreen: {full}), graphics capture {} ms old after {frames} frame(s), using desktop duplication ({} ms old)",
                 age / 10_000,
                 dage / 10_000
             ));
             Ok(dimg)
         }
         Ok(_) => {
-            log("capture: fullscreen app, desktop duplication size differs, keeping graphics capture image");
+            log("capture: desktop duplication size differs, keeping graphics capture image");
             Ok(img)
         }
         Err(e) => {
             log(&format!(
-                "capture: fullscreen app, graphics capture image {} ms old after {frames} frame(s), desktop duplication failed ({e}): the image may be outdated",
+                "capture: no fresh image (fullscreen: {full}), graphics capture {} ms old after {frames} frame(s), desktop duplication failed ({e}): the image may be outdated",
                 age / 10_000
             ));
             Ok(img)
@@ -163,10 +168,10 @@ fn device(adapter: Option<&IDXGIAdapter>) -> R<(ID3D11Device, ID3D11DeviceContex
     }
 }
 
-/// Windows.Graphics.Capture : renvoie l'image, son âge (100 ns) et le nombre d'images reçues.
+/// Windows.Graphics.Capture : renvoie l'image, son âge (100 ns), le nombre d'images reçues et l'âge de la première.
 /// Avec `full` (appli en plein écran au premier plan), la première image est toujours écartée : Windows
 /// peut la resservir telle qu'au moment où on est arrivé dans l'appli, même avec une heure récente.
-fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64, full: bool) -> R<(RgbaImage, i64, u32)> {
+fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64, full: bool) -> R<(RgbaImage, i64, u32, i64)> {
     let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
     let item: GraphicsCaptureItem = unsafe { interop.CreateForMonitor(hmon)? };
     let dxgi: IDXGIDevice = dev.cast()?;
@@ -181,11 +186,15 @@ fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64
     let t0 = Instant::now();
     let mut best: Option<(Direct3D11CaptureFrame, i64)> = None;
     let mut frames = 0u32;
+    let mut first = 0i64;
     loop {
         // on garde la plus récente des images arrivées
         while let Ok(f) = pool.TryGetNextFrame() {
             frames += 1;
             let t = f.SystemRelativeTime().map(|d| d.Duration).unwrap_or(0);
+            if frames == 1 {
+                first = (start - t).max(0);
+            }
             if let Some((old, _)) = best.replace((f, t)) {
                 let _ = old.Close();
             }
@@ -201,7 +210,7 @@ fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64
     let result = match &best {
         Some((f, t)) => {
             let tex: ID3D11Texture2D = unsafe { f.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()? };
-            read(dev, ctx, &tex).map(|img| (img, (start - t).max(0), frames))
+            read(dev, ctx, &tex).map(|img| (img, (start - t).max(0), frames, first))
         }
         None => Err(E_FAIL.into()),
     };

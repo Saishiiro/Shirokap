@@ -80,6 +80,13 @@ pub fn set_background_mode(on: bool) {
 /// qu'on évite pour le tray afin qu'il réagisse tout de suite aux raccourcis même quand un jeu occupe
 /// le processeur.
 /// Idéal pour ce qui travaille en arrière-plan ; sans effet (et sans erreur) sur les anciennes versions de Windows.
+/// Rend au système la mémoire utilisée pendant une capture (image, encodage, carte graphique) :
+/// le programme de fond redescend à sa taille de repos au lieu de garder ce pic.
+pub fn trim_memory() {
+    use windows_sys::Win32::System::{ProcessStatus::K32EmptyWorkingSet, Threading::GetCurrentProcess};
+    unsafe { K32EmptyWorkingSet(GetCurrentProcess()) };
+}
+
 pub fn set_efficiency(on: bool) {
     use windows_sys::Win32::System::Threading::{
         GetCurrentProcess, ProcessPowerThrottling, SetProcessInformation, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
@@ -434,26 +441,39 @@ fn rgb_bytes(img: &RgbaImage) -> Vec<u8> {
     v
 }
 
+/// Écrit un fichier d'un coup : d'abord sous un nom provisoire (`….part`, ignoré par la galerie),
+/// puis renommé. La galerie ne voit jamais une image à moitié écrite (sinon sa miniature reste grise).
+fn write_whole(path: &Path, write: impl FnOnce(std::io::BufWriter<fs::File>) -> Option<()>) -> Option<()> {
+    let tmp = path.with_file_name(format!("{}.part", path.file_name()?.to_string_lossy()));
+    let ok = write(std::io::BufWriter::new(fs::File::create(&tmp).ok()?)).and_then(|_| fs::rename(&tmp, path).ok());
+    if ok.is_none() {
+        let _ = fs::remove_file(&tmp);
+    }
+    ok
+}
+
 pub fn save_jpeg(img: &RgbaImage, path: &Path, quality: u8) -> Option<()> {
     if let Some(d) = path.parent() {
         fs::create_dir_all(d).ok()?;
     }
-    let f = std::io::BufWriter::new(fs::File::create(path).ok()?);
-    JpegEncoder::new_with_quality(f, quality)
-        .write_image(&rgb_bytes(img), img.width(), img.height(), ExtendedColorType::Rgb8)
-        .ok()
+    write_whole(path, |f| {
+        JpegEncoder::new_with_quality(f, quality)
+            .write_image(&rgb_bytes(img), img.width(), img.height(), ExtendedColorType::Rgb8)
+            .ok()
+    })
 }
 
 pub fn save_png(img: &RgbaImage, path: &Path, level: u8) -> Option<()> {
-    let f = std::io::BufWriter::new(fs::File::create(path).ok()?);
     let c = match level {
         0 => CompressionType::Fast,
         1 => CompressionType::Default,
         _ => CompressionType::Best,
     };
-    PngEncoder::new_with_quality(f, c, PngFilter::Adaptive)
-        .write_image(&rgb_bytes(img), img.width(), img.height(), ExtendedColorType::Rgb8)
-        .ok()
+    write_whole(path, |f| {
+        PngEncoder::new_with_quality(f, c, PngFilter::Adaptive)
+            .write_image(&rgb_bytes(img), img.width(), img.height(), ExtendedColorType::Rgb8)
+            .ok()
+    })
 }
 
 pub fn thumb_path(img: &Path) -> PathBuf {
@@ -514,12 +534,14 @@ pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str) -> Option<PathBuf> 
         path = dir.join(format!("{name}_{n}.{ext}"));
         n += 1;
     }
+    // la miniature d'abord : quand l'image apparaît dans la galerie, sa miniature est déjà prête
+    make_thumb(&img, &thumb_path(&path));
     let ok = if jpg { save_jpeg(&img, &path, cfg.jpg_quality) } else { save_png(&img, &path, cfg.png_level) };
     if ok.is_none() {
         log(&format!("failed to write file: {}", path.display()));
+        let _ = fs::remove_file(thumb_path(&path));
         return None;
     }
-    make_thumb(&img, &thumb_path(&path));
     if cfg.clipboard {
         copy_to_clipboard(&img);
     }
