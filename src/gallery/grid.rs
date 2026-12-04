@@ -233,7 +233,14 @@ impl App {
                                         acts.push(Act::Fav(p));
                                     }
                                 }
-                                if btn(ui, icons::TRASH, tr("Corbeille")).clicked() {
+                                // en rouge : la seule action qui supprime
+                                let red = col(248, 113, 113);
+                                let trash = egui::Button::new(egui::RichText::new(ic(icons::TRASH, tr("Corbeille"))).color(red))
+                                    .fill(red.gamma_multiply(0.16))
+                                    .stroke(Stroke::NONE)
+                                    .rounding(18.0)
+                                    .min_size(vec2(0.0, 36.0));
+                                if ui.add(trash).clicked() {
                                     acts.push(Act::AskTrash(self.sel.iter().cloned().collect()));
                                 }
                                 if btn(ui, icons::CLOSE, tr("Désélectionner")).clicked() {
@@ -430,7 +437,7 @@ impl App {
                             }
                             let glyph = FontId::proportional(15.0);
                             p.circle_filled(r_trash.center(), bs / 2.0, if rt.hovered() { col(185, 45, 45) } else { bg_n });
-                            p.text(r_trash.center(), Align2::CENTER_CENTER, icons::TRASH, glyph.clone(), Color32::WHITE);
+                            p.text(r_trash.center(), Align2::CENTER_CENTER, icons::TRASH, glyph.clone(), if rt.hovered() { Color32::WHITE } else { col(248, 113, 113) });
                             p.circle_filled(r_copy.center(), bs / 2.0, if rc.hovered() { bg_h } else { bg_n });
                             p.text(r_copy.center(), Align2::CENTER_CENTER, icons::COPY, glyph, Color32::WHITE);
                             p.circle_filled(r_fav.center(), bs / 2.0, if rf.hovered() { bg_h } else { bg_n });

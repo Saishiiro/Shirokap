@@ -6,9 +6,10 @@
 
 ### 1.3.4 — in progress
 
-- Fix: screenshots of some fullscreen games (older engines, OpenGL) always showed the image from when you switched to the game, as these games display themselves without going through Windows' screen composition. During the capture, Shirokap now places an invisible window in front of the fullscreen app (no focus, click-through, left out of the screenshot), which makes Windows compose the screen again, like an Alt+Tab does.
+- Screenshots over fullscreen games: Shirokap uses its own screen capture, which skips the first image Windows hands over when a fullscreen app is in front and falls back to desktop duplication if needed. Some fullscreen OpenGL games (Geometry Dash…) can still show a frozen image: switch them to borderless or windowed mode.
 - Fix: a screenshot could appear in the gallery with a grey thumbnail if the gallery read it while it was still being written. Images are now written under a temporary name, then renamed once complete, after their thumbnail.
 - The background program gives the memory used by a capture back to Windows right after it, instead of keeping that peak.
+- Everything that deletes (Recycle Bin in the selection bar, on thumbnails and in the tray menu) is now shown in red.
 
 ### 1.3.3 — December 2026
 
@@ -187,9 +188,10 @@ First stable release.
 
 ### 1.3.4 — en cours
 
-- Correctif : les captures de certains jeux en plein écran (anciens moteurs, OpenGL) montraient toujours l'image du moment où on était arrivé dans le jeu, car ces jeux s'affichent sans passer par la composition de l'écran de Windows. Pendant la capture, Shirokap pose maintenant une fenêtre invisible devant l'appli en plein écran (sans focus, traversée par la souris, absente de la capture), ce qui oblige Windows à recomposer l'écran, comme un Alt+Tab.
+- Captures au-dessus des jeux en plein écran : Shirokap utilise sa propre capture d'écran, qui écarte la première image fournie par Windows quand une appli en plein écran est au premier plan et passe par la duplication du bureau si besoin. Certains jeux OpenGL en plein écran (Geometry Dash…) peuvent encore donner une image figée : passe-les en mode sans bordure ou fenêtré.
 - Correctif : une capture pouvait apparaître dans la galerie avec une miniature grise si la galerie la lisait pendant son écriture. Les images sont maintenant écrites sous un nom provisoire, puis renommées une fois complètes, après leur miniature.
 - Le programme de fond rend à Windows la mémoire utilisée par une capture juste après, au lieu de garder ce pic.
+- Tout ce qui supprime (corbeille dans la barre de sélection, sur les miniatures et dans le menu du tray) est maintenant en rouge.
 
 ### 1.3.3 — décembre 2026
 
