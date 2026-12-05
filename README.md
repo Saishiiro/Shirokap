@@ -87,7 +87,7 @@ Open **Settings > System > Troubleshooting > Open the log**. It contains errors 
 
 **A hotkey does nothing anywhere.** Another program probably uses it: Shirokap marks it "already in use" in the tray (Shortcuts) and in Settings > Shortcuts, where you can choose another one.
 
-**A fullscreen game looks frozen in screenshots** (always the image from when you switched to it). Some games, often older engines or OpenGL ones, draw straight to the screen in fullscreen without going through Windows' screen composition, which every screen capture reads, so Windows has no fresh image to give. Only tools that inject themselves into the game (game recorders) can see it. The fix is in the game: turn on its compatibility option if it has one (Geometry Dash: Video Options > **Fix**), or use borderless or windowed mode.
+**A fullscreen game looks frozen in screenshots** (always the image from when you switched to it). Some games, often older engines or OpenGL ones, draw straight to the screen in fullscreen without going through Windows' screen composition, which every screen capture reads, so Windows has no fresh image to give. Only tools that inject themselves into the game (game recorders) can see it. The fix is in the game: turn on its compatibility option if it has one (often called "Fix" or "compatibility" in its video options), or use borderless or windowed mode.
 
 **Portable version:** settings are stored in your user folder (see the table above), not next to the exe.
 
@@ -182,7 +182,7 @@ Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient l
 
 **Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement : Shirokap le marque « déjà pris » dans le tray (Raccourcis) et dans Paramètres > Raccourcis, où tu peux en choisir un autre.
 
-**Un jeu en plein écran apparaît figé sur les captures** (toujours l'image du moment où tu es arrivé dessus). Certains jeux, souvent d'anciens moteurs ou en OpenGL, s'affichent en plein écran directement à l'écran, sans passer par la composition de Windows que lit toute capture d'écran : Windows n'a donc pas d'image à jour à donner. Seuls les outils qui s'injectent dans le jeu (logiciels d'enregistrement de jeux) la voient. La solution est dans le jeu : active son option de compatibilité s'il en a une (Geometry Dash : Video Options > **Fix**), ou passe en mode sans bordure ou fenêtré.
+**Un jeu en plein écran apparaît figé sur les captures** (toujours l'image du moment où tu es arrivé dessus). Certains jeux, souvent d'anciens moteurs ou en OpenGL, s'affichent en plein écran directement à l'écran, sans passer par la composition de Windows que lit toute capture d'écran : Windows n'a donc pas d'image à jour à donner. Seuls les outils qui s'injectent dans le jeu (logiciels d'enregistrement de jeux) la voient. La solution est dans le jeu : active son option de compatibilité s'il en a une (souvent appelée « Fix » ou « compatibilité » dans ses options d'affichage), ou passe en mode sans bordure ou fenêtré.
 
 **Version portable :** les réglages sont rangés dans ton dossier utilisateur (voir le tableau ci-dessus), pas à côté de l'exe.
 
