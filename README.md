@@ -53,7 +53,7 @@ To check a download, compare its SHA-256 (PowerShell: `Get-FileHash <file>`) wit
 
 ### Default hotkeys
 
-Editable from the tray (Shortcuts submenu) or in Settings > Shortcuts. A combination or a single key (F7, Pause…) both work.
+Editable from the tray (Shortcuts submenu) or in Settings > Shortcuts. Both combinations and single keys (F7, Pause…) work.
 
 | Action | Hotkey |
 |---|---|
