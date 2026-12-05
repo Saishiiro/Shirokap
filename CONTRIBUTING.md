@@ -50,6 +50,7 @@ src/
   main.rs        entry point: daemon, gallery, region or pin depending on the arguments
   daemon.rs      tray icon, global hotkeys, captures
   common.rs      configuration, image saving, log, hotkey availability check
+  capture.rs     screen capture (Windows.Graphics.Capture, desktop duplication as a fallback)
   region.rs      region capture (fullscreen window on the chosen screen)
   pin.rs         screenshot pinned on top
   trayui.rs      modern tray menu (window drawn by the app)
@@ -80,6 +81,10 @@ tools/
 Texts are written in French in the code, through `tr("…")` (or `trf("… {0} …", &[&x])` with values). Every new text needs a row in `src/i18n_table.rs`: `[French, English, Spanish, German, Chinese]`, and the size of `TABLE` at the top of that file must be updated (the build fails otherwise). A text missing from the table shows in French; an empty translation falls back to English. French and English are proofread, the other three languages are unchecked translations: corrections are welcome.
 
 Before a pull request, `cargo clippy` should give no warning.
+
+### Colors
+
+The app has light and dark themes. For a colored text or icon, use the helpers of `src/gallery/ui_kit.rs` rather than a fixed color: `danger(ui)` for what deletes, `warn(ui)` for warnings (`warn_col(dark)` in the tray menu). They pick a shade that stays readable on both.
 
 ### Adding an icon
 
@@ -149,6 +154,7 @@ src/
   main.rs        point d'entrée : démon, galerie, zone ou épingle selon les arguments
   daemon.rs      icône du tray, raccourcis globaux, captures
   common.rs      configuration, enregistrement des images, journal, vérification des raccourcis
+  capture.rs     capture d'écran (Windows.Graphics.Capture, duplication du bureau en secours)
   region.rs      capture de zone (fenêtre plein écran sur l'écran choisi)
   pin.rs         capture épinglée au premier plan
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
@@ -179,6 +185,10 @@ tools/
 Les textes sont écrits en français dans le code, via `tr("…")` (ou `trf("… {0} …", &[&x])` avec des valeurs). Chaque nouveau texte demande une ligne dans `src/i18n_table.rs` : `[français, anglais, espagnol, allemand, chinois]`, et la taille de `TABLE` en haut de ce fichier doit être mise à jour (sinon la compilation échoue). Un texte absent du tableau s'affiche en français ; une traduction vide se replie sur l'anglais. Le français et l'anglais sont relus, les trois autres langues sont des traductions non vérifiées : les corrections sont les bienvenues.
 
 Avant une pull request, `cargo clippy` ne doit donner aucun avertissement.
+
+### Couleurs
+
+L'appli a des thèmes clairs et sombres. Pour un texte ou une icône en couleur, utilise les fonctions de `src/gallery/ui_kit.rs` plutôt qu'une couleur fixe : `danger(ui)` pour ce qui supprime, `warn(ui)` pour les avertissements (`warn_col(dark)` dans le menu du tray). Elles choisissent une teinte lisible sur les deux.
 
 ### Ajouter une icône
 
