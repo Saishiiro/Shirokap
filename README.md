@@ -22,10 +22,10 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 
 ### Why Shirokap
 
-- **Light.** The resident process only handles the tray icon and the hotkeys. The gallery opens in its own process and frees its memory when closed; pinned screenshots and the gallery in the background run in Windows' efficiency mode. Elements drawn by Shirokap itself use more resources than native Windows ones: for the lightest setup, choose the native tray menu (tray > Settings > Menu > System, or Settings > Appearance > Menu style). Windows then draws the menu and the *Shortcut* window opened from it, while in modern style each of them briefly starts a small window of its own (a few dozen MB while it is open, freed when it closes).
-- **Everything from the tray.** Capturing, the latest screenshot, folders, everyday settings and hotkeys are all in the tray menu. The gallery is only needed to browse, annotate or fine-tune.
+- **Light.** The resident process only handles the tray icon and the hotkeys. The gallery opens in its own process and frees its memory when closed; pinned screenshots and the gallery in the background run in Windows' efficiency mode. Elements drawn by Shirokap itself use more resources than native Windows ones: for the lightest setup, choose the native tray menu (tray > Settings > Menu > System, or Settings > Appearance > Menu style). Windows then draws the menu and the *Shortcut* window opened from it; in modern style, each of them briefly starts a small window of its own (a few dozen MB while it is open, freed when it closes).
+- **Everything from the tray.** Capture, the latest screenshot, folders, everyday settings and hotkeys: it is all in the tray menu. The gallery is only needed to browse, annotate or fine-tune.
 - **Stays on your PC.** No account, no internet connection, no telemetry. Screenshots are plain PNG or JPEG files in a folder you choose, and nothing is captured while a window from your blocklist (password manager, banking…) is active.
-- **Careful with your files.** A confirmation is asked before anything goes to the Recycle Bin, and "Undo" in the notification brings the files back.
+- **Careful with your files.** Shirokap asks for confirmation before anything goes to the Recycle Bin, and "Undo" in the notification brings the files back.
 - **Open and verifiable.** GPL-3.0 source code; releases are built by GitHub from this code and list the SHA-256 of their files; version tags are signed.
 
 ### Download
@@ -79,11 +79,11 @@ Tray icon: left click = gallery, middle click = capture, right click = menu (mod
 
 ### Troubleshooting
 
-Open **Settings > System > Troubleshooting > Open the log**. It contains errors and crashes (capture failed, hotkey already in use, unreadable file…). Attach it when you report a bug; right after a problem, **Back up the log** keeps those lines aside in a dated copy (also reachable from the tray: Folders > Logs folder).
+Open **Settings > System > Troubleshooting > Open the log**. It contains errors and crashes (capture failed, hotkey already in use, unreadable file…). Attach it when you report a bug; right after a problem, **Back up the log** keeps those lines aside in a dated copy (the folder is also reachable from the tray: Folders > Logs folder).
 
 **A hotkey does nothing while an app running as administrator is in front** (Task Manager, some games or launchers). Windows blocks the keyboard shortcuts of normal apps over administrator windows, for security; every screenshot tool is affected, Microsoft's included. Two workarounds:
 - use *Screen in N s* or *Active window in N s* from the tray menu, then click the window before the delay ends;
-- for a gaming session, run Shirokap as administrator too (quit it from the tray, right-click the exe > *Run as administrator*). Drag and drop from Explorer into the gallery does not work meanwhile; start it normally afterwards.
+- for a gaming session, run Shirokap as administrator too (quit it from the tray, right-click the exe > *Run as administrator*). Drag and drop from Explorer into the gallery does not work meanwhile; start Shirokap normally afterwards.
 
 **A hotkey does nothing anywhere.** Another program probably uses it: Shirokap marks it "already in use" in the tray (Shortcuts) and in Settings > Shortcuts, where you can choose another one.
 
@@ -110,13 +110,12 @@ See `CHANGELOG.md`.
 
 ## Français
 
-Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrètement dans la zone de notification
-(le « tray »), capture au raccourci clavier, et propose une galerie, un éditeur d'annotations et des réglages détaillés.
+Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrètement dans la zone de notification (le « tray »), capture l'écran d'un simple raccourci clavier, et propose une galerie, un éditeur d'annotations et des réglages détaillés.
 
 ### Pourquoi Shirokap
 
-- **Léger.** Le processus résident ne fait que l'icône du tray et les raccourcis. La galerie s'ouvre dans son propre processus et libère sa mémoire à la fermeture ; les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows. Les éléments dessinés par Shirokap lui-même consomment plus que ceux, natifs, de Windows : pour le plus léger possible, choisis le menu du tray natif (tray > Réglages > Menu > Système, ou Paramètres > Apparence > Style du menu). C'est alors Windows qui dessine le menu et la fenêtre *Raccourci* ouverte depuis lui, alors qu'en style moderne chacun lance brièvement sa propre petite fenêtre (quelques dizaines de Mo tant qu'elle est ouverte, libérés à sa fermeture).
-- **Tout depuis le tray.** Capturer, la dernière capture, les dossiers, les réglages du quotidien et les raccourcis sont dans le menu du tray. La galerie ne sert qu'à parcourir, annoter ou peaufiner.
+- **Léger.** Le processus résident ne gère que l'icône du tray et les raccourcis. La galerie s'ouvre dans son propre processus et libère sa mémoire à la fermeture ; les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows. Les éléments dessinés par Shirokap lui-même consomment plus que les éléments natifs de Windows : pour le plus léger possible, choisis le menu du tray natif (tray > Réglages > Menu > Système, ou Paramètres > Apparence > Style du menu). C'est alors Windows qui dessine le menu et la fenêtre *Raccourci* ouverte depuis celui-ci ; en style moderne, chacun lance brièvement sa propre petite fenêtre (quelques dizaines de Mo tant qu'elle est ouverte, libérés à sa fermeture).
+- **Tout depuis le tray.** La capture, la dernière capture, les dossiers, les réglages du quotidien et les raccourcis : tout est dans le menu du tray. La galerie ne sert qu'à parcourir, annoter ou peaufiner.
 - **Reste sur ton PC.** Pas de compte, pas de connexion à Internet, pas de télémétrie. Les captures sont de simples fichiers PNG ou JPEG dans le dossier de ton choix, et rien n'est capturé tant qu'une fenêtre de ta liste noire (gestionnaire de mots de passe, banque…) est active.
 - **Prudent avec tes fichiers.** Une confirmation est demandée avant toute mise à la corbeille, et « Annuler » dans la notification fait revenir les fichiers.
 - **Ouvert et vérifiable.** Code source sous GPL-3.0 ; les releases sont compilées par GitHub à partir de ce code et donnent le SHA-256 de leurs fichiers ; les tags de version sont signés.
@@ -125,7 +124,7 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 
 Va sur la page [**Releases**](../../releases/latest) et choisis :
 
-- `Shirokap-Setup-x.y.z.exe` : installateur (sans droits administrateur, lancement automatique avec Windows en option) ;
+- `Shirokap-Setup-x.y.z.exe` : installateur (aucun droit administrateur requis, lancement avec Windows en option) ;
 - `Shirokap-x.y.z-portable.exe` (ou `.zip`) : version portable, un seul fichier, aucune installation.
 
 Windows peut afficher un avertissement SmartScreen car l'exécutable n'est pas signé : clique sur *Informations complémentaires* puis *Exécuter quand même*.
@@ -146,7 +145,7 @@ Pour vérifier un téléchargement, compare son SHA-256 (PowerShell : `Get-FileH
 
 ### Raccourcis par défaut
 
-Modifiables depuis le tray (sous-menu Raccourcis) ou dans Paramètres > Raccourcis. Une combinaison ou une touche seule (F7, Pause…) conviennent.
+Modifiables depuis le tray (sous-menu Raccourcis) ou dans Paramètres > Raccourcis. Une combinaison comme une touche seule (F7, Pause…) fonctionne.
 
 | Action | Raccourci |
 |---|---|
@@ -172,23 +171,21 @@ Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = men
 
 ### En cas de problème
 
-Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient les erreurs et les plantages
-(capture impossible, raccourci déjà utilisé, fichier illisible…). Joins-le quand tu signales un bug ; juste après un problème,
-**Sauvegarder le journal** met ces lignes de côté dans une copie datée (aussi accessible depuis le tray : Dossiers > Dossier des journaux).
+Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient les erreurs et les plantages (capture impossible, raccourci déjà utilisé, fichier illisible…). Joins-le quand tu signales un bug ; juste après un problème, **Sauvegarder le journal** met ces lignes de côté dans une copie datée (le dossier est aussi accessible depuis le tray : Dossiers > Dossier des journaux).
 
-**Un raccourci ne fait rien quand une appli lancée en administrateur est au premier plan** (gestionnaire des tâches, certains jeux ou launchers). Windows bloque les raccourcis des applis normales au-dessus des fenêtres administrateur, par sécurité ; tous les outils de capture sont concernés, celui de Microsoft compris. Deux solutions :
+**Un raccourci ne fait rien quand une appli lancée en administrateur est au premier plan** (Gestionnaire des tâches, certains jeux ou lanceurs). Windows bloque les raccourcis des applis normales au-dessus des fenêtres lancées en administrateur, par sécurité ; tous les outils de capture sont concernés, celui de Microsoft compris. Deux solutions :
 - utiliser *Écran dans N s* ou *Fenêtre active dans N s* depuis le menu du tray, puis cliquer sur la fenêtre avant la fin du délai ;
-- pour une session de jeu, lancer Shirokap lui aussi en administrateur (le quitter depuis le tray, clic droit sur l'exe > *Exécuter en tant qu'administrateur*). Le glisser-déposer depuis l'Explorateur vers la galerie ne marche pas pendant ce temps ; relance-le normalement ensuite.
+- pour une session de jeu, lancer Shirokap lui aussi en administrateur (le quitter depuis le tray, clic droit sur l'exe > *Exécuter en tant qu'administrateur*). Le glisser-déposer depuis l'Explorateur vers la galerie ne marche pas pendant ce temps ; relance Shirokap normalement ensuite.
 
 **Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement : Shirokap le marque « déjà pris » dans le tray (Raccourcis) et dans Paramètres > Raccourcis, où tu peux en choisir un autre.
 
-**Un jeu en plein écran apparaît figé sur les captures** (toujours l'image du moment où tu es arrivé dessus). Certains jeux, souvent d'anciens moteurs ou en OpenGL, s'affichent en plein écran directement à l'écran, sans passer par la composition de Windows que lit toute capture d'écran : Windows n'a donc pas d'image à jour à donner. Seuls les outils qui s'injectent dans le jeu (logiciels d'enregistrement de jeux) la voient. La solution est dans le jeu : active son option de compatibilité s'il en a une (souvent appelée « Fix » ou « compatibilité » dans ses options d'affichage), ou passe en mode sans bordure ou fenêtré.
+**Un jeu en plein écran apparaît figé sur les captures** (toujours l'image du moment où tu es arrivé dessus). Certains jeux, souvent sur d'anciens moteurs ou en OpenGL, envoient en plein écran leur image directement à l'écran, sans passer par la composition de Windows, que lit toute capture d'écran : Windows n'a donc aucune image à jour à fournir. Seuls les outils qui s'injectent dans le jeu (logiciels d'enregistrement de jeux) la voient. La solution est dans le jeu : active son option de compatibilité s'il en a une (souvent appelée « Fix » ou « compatibilité » dans ses options d'affichage), ou passe en mode sans bordure ou fenêtré.
 
 **Version portable :** les réglages sont rangés dans ton dossier utilisateur (voir le tableau ci-dessus), pas à côté de l'exe.
 
-### Compiler et contribuer
+### Compiler le projet et y contribuer
 
-Compiler depuis le code source, l'organisation du code et l'ajout d'une icône sont expliqués dans [CONTRIBUTING.md](CONTRIBUTING.md#français).
+La compilation depuis le code source, l'organisation du code et l'ajout d'une icône sont expliqués dans [CONTRIBUTING.md](CONTRIBUTING.md#français).
 
 ### Historique
 
@@ -199,5 +196,4 @@ Voir `CHANGELOG.md`.
 - Shirokap est un logiciel libre publié sous licence **GNU General Public License v3.0** (`LICENSE`), © 2026 Saishiiro. Tu peux l'utiliser, le partager et le modifier librement ; toute version redistribuée, modifiée ou non, doit rester sous la même licence et être fournie avec son code source.
 - Police **Inter** © Rasmus Andersson, licence SIL Open Font License 1.1 (`assets/fonts/LICENSE-Inter.txt`).
 - Icônes **Lucide** © Lucide Icons and Contributors, licence ISC (en partie issues de Feather, MIT) (`assets/fonts/LICENSE-Lucide.txt`).
-- Les bibliothèques Rust utilisées (egui, xcap, tray-icon, global-hotkey, image, etc.) ont leurs propres licences,
-  principalement MIT et Apache-2.0.
+- Les bibliothèques Rust utilisées (egui, xcap, tray-icon, global-hotkey, image, etc.) ont leurs propres licences, principalement MIT et Apache-2.0.
