@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.3.4 — in progress
+### 1.3.4 — December 2026
 
 - Screenshots over fullscreen games: Shirokap uses its own screen capture, which skips the first image Windows hands over when a fullscreen app is in front and falls back to desktop duplication if needed. Some fullscreen OpenGL games can still show a frozen image: turn on their compatibility option if they have one, or switch them to borderless or windowed mode.
 - Fix: a screenshot could appear in the gallery with a grey thumbnail if the gallery read it while it was still being written. Images are now written under a temporary name, then renamed once complete, after their thumbnail.
@@ -186,7 +186,7 @@ First stable release.
 
 ## Français
 
-### 1.3.4 — en cours
+### 1.3.4 — décembre 2026
 
 - Captures au-dessus des jeux en plein écran : Shirokap utilise sa propre capture d'écran, qui écarte la première image fournie par Windows quand une appli en plein écran est au premier plan et passe par la duplication du bureau si besoin. Certains jeux OpenGL en plein écran peuvent encore donner une image figée : active leur option de compatibilité s'ils en ont une, ou passe-les en mode sans bordure ou fenêtré.
 - Correctif : une capture pouvait apparaître dans la galerie avec une miniature grise si la galerie la lisait pendant son écriture. Les images sont maintenant écrites sous un nom provisoire, puis renommées une fois complètes, après leur miniature.
