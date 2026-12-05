@@ -22,7 +22,7 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 
 ### Why Shirokap
 
-- **Light.** The resident process only handles the tray icon and the hotkeys. The gallery opens in its own process and frees its memory when closed; pinned screenshots and the gallery in the background run in Windows' efficiency mode. For the lightest setup, choose the native Windows tray menu (tray > Settings > Menu style): it is drawn by Windows, while the modern menu briefly starts a small window of its own each time it opens.
+- **Light.** The resident process only handles the tray icon and the hotkeys. The gallery opens in its own process and frees its memory when closed; pinned screenshots and the gallery in the background run in Windows' efficiency mode. For the lightest setup, choose the native Windows tray menu (tray > Settings > Menu > System, or Settings > Appearance > Menu style): it is drawn by Windows, while the modern menu briefly starts a small window of its own each time it opens.
 - **Everything from the tray.** Capturing, the latest screenshot, folders, everyday settings and hotkeys are all in the tray menu. The gallery is only needed to browse, annotate or fine-tune.
 - **Stays on your PC.** No account, no internet connection, no telemetry. Screenshots are plain PNG or JPEG files in a folder you choose, and nothing is captured while a window from your blocklist (password manager, banking…) is active.
 - **Careful with your files.** A confirmation is asked before anything goes to the Recycle Bin, and "Undo" in the notification brings the files back.
@@ -115,7 +115,7 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 
 ### Pourquoi Shirokap
 
-- **Léger.** Le processus résident ne fait que l'icône du tray et les raccourcis. La galerie s'ouvre dans son propre processus et libère sa mémoire à la fermeture ; les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows. Pour le plus léger possible, choisis le menu du tray natif de Windows (tray > Réglages > Style du menu) : c'est Windows qui le dessine, alors que le menu moderne lance brièvement sa propre petite fenêtre à chaque ouverture.
+- **Léger.** Le processus résident ne fait que l'icône du tray et les raccourcis. La galerie s'ouvre dans son propre processus et libère sa mémoire à la fermeture ; les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows. Pour le plus léger possible, choisis le menu du tray natif de Windows (tray > Réglages > Menu > Système, ou Paramètres > Apparence > Style du menu) : c'est Windows qui le dessine, alors que le menu moderne lance brièvement sa propre petite fenêtre à chaque ouverture.
 - **Tout depuis le tray.** Capturer, la dernière capture, les dossiers, les réglages du quotidien et les raccourcis sont dans le menu du tray. La galerie ne sert qu'à parcourir, annoter ou peaufiner.
 - **Reste sur ton PC.** Pas de compte, pas de connexion à Internet, pas de télémétrie. Les captures sont de simples fichiers PNG ou JPEG dans le dossier de ton choix, et rien n'est capturé tant qu'une fenêtre de ta liste noire (gestionnaire de mots de passe, banque…) est active.
 - **Prudent avec tes fichiers.** Une confirmation est demandée avant toute mise à la corbeille, et « Annuler » dans la notification fait revenir les fichiers.
