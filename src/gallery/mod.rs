@@ -669,12 +669,12 @@ impl eframe::App for App {
                             match chars.next() {
                                 Some(c) if ('\u{f700}'..='\u{f7ff}').contains(&c) => {
                                     let icon = c.to_string();
-                                    let color = if icon == icons::ALERT {
-                                        col(239, 68, 68)
-                                    } else if icon == icons::TRASH {
-                                        col(248, 113, 113)
+                                    // teintes lisibles sur le fond de la notification, thème clair ou sombre
+                                    let dark = ui.visuals().dark_mode;
+                                    let color = if icon == icons::ALERT || icon == icons::TRASH {
+                                        danger(ui)
                                     } else if icon == icons::SUCCESS {
-                                        col(34, 197, 94)
+                                        if dark { col(34, 197, 94) } else { col(21, 128, 61) }
                                     } else {
                                         self.shown_acc
                                     };

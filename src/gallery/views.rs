@@ -242,7 +242,8 @@ impl App {
         let slideshow = self.slideshow;
 
         let danger = if ctx.style().visuals.dark_mode { col(248, 113, 113) } else { col(185, 28, 28) };
-        let gold = col(251, 191, 36);
+        // étoile des favoris : or clair sur thème sombre, or foncé sur thème clair
+        let gold = if ctx.style().visuals.dark_mode { col(251, 191, 36) } else { col(161, 98, 7) };
         let dims = handle.as_ref().map(|t| format!("{}×{}", t.size()[0], t.size()[1])).unwrap_or_default();
         let when_fmt = format!("{} %H:%M", dfmt(true));
         let when = chrono::DateTime::<chrono::Local>::from(modified).format(&when_fmt).to_string();
