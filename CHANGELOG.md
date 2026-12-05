@@ -7,7 +7,7 @@
 ### 1.3.4 — December 2026
 
 - Screenshots over fullscreen games: Shirokap uses its own screen capture, which skips the first image Windows hands over when a fullscreen app is in front and falls back to desktop duplication if needed. Some fullscreen OpenGL games can still show a frozen image: turn on their compatibility option if they have one, or switch them to borderless or windowed mode.
-- Fix: a screenshot could appear in the gallery with a grey thumbnail if the gallery read it while it was still being written. Images are now written under a temporary name, then renamed once complete, after their thumbnail.
+- Fix: a screenshot could appear in the gallery with a grey thumbnail if the gallery read it while it was still being written. Images are now written under a temporary name and renamed once complete; their thumbnail is created first.
 - The background program gives the memory used by a capture back to Windows right after it, instead of keeping that peak.
 - Everything that deletes (Recycle Bin in the selection bar, on thumbnails and in the tray menu) is now shown in red, in a shade that stays readable on light and dark themes. Warnings (hotkey already in use, single key, "Paused"), notification icons and the viewer's favorite star get the same treatment.
 
@@ -16,7 +16,7 @@
 - A hotkey taken by another program is now flagged: "already in use" in the tray Shortcuts submenu (both menu styles), a warning in Settings > Shortcuts and in the shortcut window, checked as you type. The log gives the exact reason.
 - Settings > Shortcuts explains why hotkeys don't work while an app running as administrator is in front.
 - Modern tray menu: changing a setting (format, resolution, screen, delay, timelapse interval, after-capture switches, start with Windows, pause shortcuts, timelapse on/off) no longer closes the menu, so several can be changed in a row. Language and menu style still close it, like actions.
-- The highlight of one-row choices (tray menu and Settings) slides to the new choice with a smooth ease, and the text color follows it. Tray menu switches now slide too.
+- The highlight of one-row choices (tray menu and Settings) slides smoothly to the new choice, and the text color follows it. Tray menu switches now slide too.
 - The tray icon tooltip shows when the last screenshot was taken ("Last screenshot: 5 min ago").
 - Settings > System > Troubleshooting: "Back up the log" moves the current log into a dated copy in the same folder (only one kept) and starts a fresh one, handy for bug reports; "Clear the log" (red, with a confirmation) shows its current size.
 - Tray menu > Folders: new "Logs folder" entry (both menu styles).
@@ -26,7 +26,7 @@
 
 The tray now works on its own, without opening the gallery.
 
-- "Quick settings" becomes "Settings": format, resolution, screen, delay and timelapse interval as one-row choices, the after-capture switches, change the screenshots folder, start with Windows, language and menu style (modern or system).
+- "Quick settings" becomes "Settings": format, resolution, screen, delay and timelapse interval as one-row choices, the after-capture switches, changing the screenshots folder, start with Windows, language and menu style (modern or system).
 - New "Shortcuts" submenu: click a shortcut to change it in a small window that listens for keys right away (a plain Windows window when the menu uses the system style).
 - The delayed captures of the menu use the chosen delay.
 - Windows opened from the tray (gallery, settings, shortcut) now come up in front of the others; "Open gallery" goes back to the Gallery tab of an open window.
@@ -60,7 +60,7 @@ A redesign of the whole interface: floating panels, named buttons, more informat
 - Panels that fill the page: last 7 days, folders, an activity calendar with the current and best streaks, and capture hours.
 
 **Safer**
-- A confirmation is asked before anything goes to the Recycle Bin (selection, thumbnail button, right-click, viewer).
+- Shirokap asks for confirmation before anything goes to the Recycle Bin (selection, thumbnail button, right-click, viewer).
 - Notifications stay a little longer and offer "Undo" after a move to the Recycle Bin (the files come back from the Windows Recycle Bin), a rename or a settings reset.
 
 **Settings**
@@ -189,7 +189,7 @@ First stable release.
 ### 1.3.4 — décembre 2026
 
 - Captures au-dessus des jeux en plein écran : Shirokap utilise sa propre capture d'écran, qui écarte la première image fournie par Windows quand une appli en plein écran est au premier plan et passe par la duplication du bureau si besoin. Certains jeux OpenGL en plein écran peuvent encore donner une image figée : active leur option de compatibilité s'ils en ont une, ou passe-les en mode sans bordure ou fenêtré.
-- Correctif : une capture pouvait apparaître dans la galerie avec une miniature grise si la galerie la lisait pendant son écriture. Les images sont maintenant écrites sous un nom provisoire, puis renommées une fois complètes, après leur miniature.
+- Correctif : une capture pouvait apparaître dans la galerie avec une miniature grise si la galerie la lisait pendant son écriture. Les images sont maintenant écrites sous un nom provisoire, puis renommées une fois complètes ; leur miniature est créée avant.
 - Le programme de fond rend à Windows la mémoire utilisée par une capture juste après, au lieu de garder ce pic.
 - Tout ce qui supprime (corbeille dans la barre de sélection, sur les miniatures et dans le menu du tray) est maintenant en rouge, dans une teinte lisible sur les thèmes clairs comme sombres. Les avertissements (raccourci déjà pris, touche seule, « En pause »), les icônes des notifications et l'étoile des favoris de la visionneuse ont le même traitement.
 
@@ -197,7 +197,7 @@ First stable release.
 
 - Un raccourci pris par un autre programme est maintenant signalé : « déjà pris » dans le sous-menu Raccourcis du tray (les deux styles de menu), un avertissement dans Paramètres > Raccourcis et dans la fenêtre de raccourci, vérifié pendant la saisie. Le journal donne la raison exacte.
 - Paramètres > Raccourcis explique pourquoi les raccourcis ne marchent pas quand une appli lancée en administrateur est au premier plan.
-- Menu moderne du tray : changer un réglage (format, résolution, écran, délai, intervalle du timelapse, interrupteurs après capture, lancement avec Windows, suspendre les raccourcis, timelapse marche/arrêt) ne ferme plus le menu, on peut en changer plusieurs d'affilée. La langue et le style du menu le ferment toujours, comme les actions.
+- Menu moderne du tray : changer un réglage (format, résolution, écran, délai, intervalle du timelapse, interrupteurs après capture, lancement avec Windows, suspendre les raccourcis, timelapse marche/arrêt) ne ferme plus le menu : on peut en changer plusieurs d'affilée. La langue et le style du menu le ferment toujours, comme les actions.
 - La pastille des choix en ligne (menu du tray et Paramètres) glisse jusqu'au nouveau choix en douceur, et la couleur du texte la suit. Les interrupteurs du menu du tray glissent aussi.
 - L'infobulle de l'icône du tray indique quand la dernière capture a été prise (« Dernière capture : il y a 5 min »).
 - Paramètres > Système > Dépannage : « Sauvegarder le journal » range le journal actuel dans une copie datée du même dossier (une seule gardée) et repart d'un journal vide, pratique pour signaler un bug ; « Vider le journal » (en rouge, avec confirmation) indique sa taille actuelle.
@@ -208,7 +208,7 @@ First stable release.
 
 Le tray fonctionne maintenant tout seul, sans ouvrir la galerie.
 
-- « Réglages rapides » devient « Réglages » : format, résolution, écran, délai et intervalle du timelapse en choix sur une ligne, les interrupteurs d'après capture, changement du dossier des captures, lancement avec Windows, langue et style du menu (moderne ou système).
+- « Réglages rapides » devient « Réglages » : format, résolution, écran, délai et intervalle du timelapse en choix sur une ligne, les interrupteurs « Après une capture », changement du dossier des captures, lancement avec Windows, langue et style du menu (moderne ou système).
 - Nouveau sous-menu « Raccourcis » : un clic sur un raccourci le change dans une petite fenêtre qui écoute les touches tout de suite (simple fenêtre Windows quand le menu est en style système).
 - Les captures différées du menu utilisent le délai choisi.
 - Les fenêtres ouvertes depuis le tray (galerie, paramètres, raccourci) s'ouvrent maintenant devant les autres ; « Ouvrir la galerie » revient sur l'onglet Galerie d'une fenêtre déjà ouverte.
@@ -216,8 +216,8 @@ Le tray fonctionne maintenant tout seul, sans ouvrir la galerie.
 
 ### 1.3.1 — novembre 2026
 
-- Vrai mode efficacité : les captures épinglées et la galerie en arrière-plan affichent maintenant la feuille du gestionnaire des tâches (priorité basse + économie d'énergie), et retrouvent toute leur vitesse dès qu'on clique dessus. Le processus du tray reste en priorité normale pour que les raccourcis restent instantanés en jeu.
-- Le build sur GitHub crée maintenant l'exe portable, le zip et l'installateur avec leurs SHA-256, et prépare un brouillon de release quand un tag de version est envoyé.
+- Vrai mode efficacité : les captures épinglées et la galerie en arrière-plan affichent maintenant la feuille du Gestionnaire des tâches (priorité basse + économie d'énergie), et retrouvent toute leur vitesse dès qu'on clique dessus. Le processus du tray reste en priorité normale pour que les raccourcis restent instantanés en jeu.
+- Le build sur GitHub crée maintenant l'exe portable, le zip et l'installateur avec leurs SHA-256, et prépare un brouillon de release quand un tag de version est poussé.
 - `tools/build-icons.py` reconstruit la police d'icônes ; le README explique comment ajouter une icône.
 - Nettoyage du code (aucun changement visible).
 
@@ -252,7 +252,7 @@ Une refonte de toute l'interface : des panneaux flottants, des boutons qui disen
 
 **Éditeur**
 - Barre d'outils avec des outils nommés, menu Formes avec un petit dessin de chaque forme, réglages de l'outil sur leur propre ligne.
-- La barre de zoom ne cache plus la souris et on ne commence plus un trait sous elle.
+- La barre de zoom ne cache plus la souris, et un trait ne peut plus commencer sous elle.
 
 **Menus**
 - Palette de commandes avec des groupes, des icônes colorées, des aperçus de thèmes et des miniatures de captures.
@@ -292,7 +292,7 @@ Une grosse mise à jour visuelle de la galerie : plus moderne, animée, avec des
 - Reflet animé pendant le chargement des miniatures.
 
 **Performances**
-- Mode économie d'énergie de Windows 11 (EcoQoS) pour le processus du tray (sauf pendant une capture) et pour la galerie en arrière-plan. La priorité reste normale : le gestionnaire des tâches n'affiche donc pas sa feuille « Mode efficacité ».
+- Mode économie d'énergie de Windows 11 (EcoQoS) pour le processus du tray (sauf pendant une capture) et pour la galerie en arrière-plan. La priorité reste normale : le Gestionnaire des tâches n'affiche donc pas sa feuille « Mode efficacité ».
 - La liste des captures affichées est gardée en mémoire au lieu d'être recalculée à chaque image.
 
 ### 1.1.0 — novembre 2026
@@ -339,7 +339,7 @@ Première version stable.
 - Réinitialisation par rubrique ou complète.
 
 ### 0.9 — éditeur
-- Gomme, cercle de taille sous le curseur, barre de saisie clignotante pour le texte.
+- Gomme, cercle de taille sous le curseur, curseur de texte clignotant.
 - Menu « Formes » : rectangle, ellipse (vides ou pleins), ligne, flèche, flèche double.
 - Confirmation avant de remplacer l'original.
 
@@ -349,7 +349,7 @@ Première version stable.
 - Visionneuse : barre d'outils regroupée, plein écran sur l'image seule (F11).
 
 ### 0.5 — capture
-- Capture de zone sur n'importe quel écran, outil texte et étapes numérotées, enregistreur de raccourci.
+- Capture de zone sur n'importe quel écran, outil texte et étapes numérotées, enregistreur de raccourcis.
 - Capture des jeux en plein écran améliorée (méthode Windows Graphics Capture).
 
 ### 0.4 — outils
@@ -362,4 +362,4 @@ Première version stable.
 - Capture 4K, capture de zone et de fenêtre, favoris, recherche, tri, thèmes clair et sombre.
 
 ### 0.1 — première version
-- Capture au raccourci, icône dans la zone de notification, galerie et paramètres.
+- Capture par raccourci clavier, icône dans la zone de notification, galerie et paramètres.

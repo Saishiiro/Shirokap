@@ -14,9 +14,9 @@ Requirements: Windows 10/11, [Rust](https://rustup.rs) and the Visual Studio "Bu
 build.bat
 ```
 
-The script builds in release mode and places `shirokap.exe` at the project root. The executable is standalone: it needs no extra DLL. It also replaces the paths of your PC (your user folder, and so your Windows user name) that would otherwise be written into the executable.
+The script builds in release mode and places `shirokap.exe` at the project root. The executable is standalone: it needs no extra DLL. It also keeps the paths of your PC (your user folder, and so your Windows user name) out of the executable.
 
-Without installing Rust, the GitHub Actions workflow (`.github/workflows/build.yml`) builds the portable exe, the zip and the installer on GitHub's servers, with their SHA-256 (*Actions* tab, then *Artifacts*). Pushing a `vX.Y.Z` tag that matches `Cargo.toml` also creates a draft release with these files.
+Without installing Rust, the GitHub Actions workflow (`.github/workflows/build.yml`) builds the portable exe, the zip and the installer on GitHub's servers, with their SHA-256 (*Actions* tab, then *Artifacts*). Pushing a `vX.Y.Z` tag that matches the version in `Cargo.toml` also creates a draft release with these files.
 
 ### Build on Linux (Windows executables)
 
@@ -41,7 +41,7 @@ For the installer as well, install Wine (`sudo pacman -S wine`), download [Inno 
 
 ### Customize the logo and the sound
 
-Replace the files in `assets/` (same names), then run `build.bat` again: `logo.png`, `logo.ico`, `beep.wav`. See `assets/README.txt`.
+Replace `logo.png`, `logo.ico` or `beep.wav` in `assets/` (keep the same names), then run `build.bat` again. See `assets/README.txt`.
 
 ### Code layout
 
@@ -56,7 +56,7 @@ src/
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
-  zoom.rs        zoom and move in an image (viewer and editor)
+  zoom.rs        zoom and pan in an image (viewer and editor)
   icons.rs       icons (Lucide font)
   picker.rs      color picker
   i18n.rs        languages: choice, Windows detection, dates, plurals
@@ -113,17 +113,13 @@ Prérequis : Windows 10/11, [Rust](https://rustup.rs) et les « Build Tools » d
 build.bat
 ```
 
-Le script compile en mode release et dépose `shirokap.exe` à la racine du projet. L'exécutable est autonome :
-il n'a besoin d'aucune DLL supplémentaire. Il remplace aussi les chemins de ton PC (ton dossier utilisateur, et donc ton nom de session Windows) qui
-seraient sinon écrits dans l'exécutable.
+Le script compile en mode release et dépose `shirokap.exe` à la racine du projet. L'exécutable est autonome : il n'a besoin d'aucune DLL supplémentaire. Le script évite aussi que les chemins de ton PC (ton dossier utilisateur, et donc ton nom de session Windows) soient écrits dans l'exécutable.
 
-Sans installer Rust, le workflow GitHub Actions (`.github/workflows/build.yml`) compile l'exe portable, le zip et l'installateur
-sur les serveurs de GitHub, avec leurs SHA-256 (onglet *Actions*, puis *Artifacts*). Envoyer un tag `vX.Y.Z` qui correspond à `Cargo.toml`
-crée aussi un brouillon de release avec ces fichiers.
+Sans installer Rust, le workflow GitHub Actions (`.github/workflows/build.yml`) compile l'exe portable, le zip et l'installateur sur les serveurs de GitHub, avec leurs SHA-256 (onglet *Actions*, puis *Artifacts*). Pousser un tag `vX.Y.Z` qui correspond à la version de `Cargo.toml` crée aussi un brouillon de release avec ces fichiers.
 
 ### Compiler sous Linux (exécutables Windows)
 
-L'appli ne fonctionne que sous Windows, mais tu peux construire les fichiers Windows depuis Linux. Exemple sous Arch :
+L'appli ne fonctionne que sous Windows, mais tu peux compiler ses fichiers Windows depuis Linux. Exemple sous Arch :
 
 ```
 sudo pacman -S rustup mingw-w64-gcc zip
@@ -144,8 +140,7 @@ Pour avoir aussi l'installateur, installe Wine (`sudo pacman -S wine`), téléch
 
 ### Personnaliser le logo et le son
 
-Remplace les fichiers de `assets/` (mêmes noms), puis relance `build.bat` : `logo.png`, `logo.ico`, `beep.wav`.
-Voir `assets/README.txt`.
+Remplace `logo.png`, `logo.ico` ou `beep.wav` dans `assets/` (en gardant les mêmes noms), puis relance `build.bat`. Voir `assets/README.txt`.
 
 ### Organisation du code
 
@@ -172,7 +167,7 @@ src/
     settings.rs  page des paramètres
     ui_kit.rs    thèmes, palettes et composants d'interface
     palette.rs   palette de commandes (Ctrl+K)
-    hotkeys.rs   enregistreur de raccourci
+    hotkeys.rs   enregistreur de raccourcis
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil
     keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
@@ -188,7 +183,7 @@ Avant une pull request, `cargo clippy` ne doit donner aucun avertissement.
 
 ### Couleurs
 
-L'appli a des thèmes clairs et sombres. Pour un texte ou une icône en couleur, utilise les fonctions de `src/gallery/ui_kit.rs` plutôt qu'une couleur fixe : `danger(ui)` pour ce qui supprime, `warn(ui)` pour les avertissements (`warn_col(dark)` dans le menu du tray). Elles choisissent une teinte lisible sur les deux.
+L'appli a des thèmes clairs et sombres. Pour un texte ou une icône en couleur, utilise les fonctions de `src/gallery/ui_kit.rs` plutôt qu'une couleur fixe : `danger(ui)` pour ce qui supprime, `warn(ui)` pour les avertissements (`warn_col(dark)` dans le menu du tray). Elles choisissent une teinte lisible sur les deux types de thème.
 
 ### Ajouter une icône
 
@@ -201,4 +196,4 @@ python tools/build-icons.py package
 
 ### Releases
 
-Les releases sont compilées par GitHub Actions (`.github/workflows/build.yml`) : envoyer un tag signé `vX.Y.Z` qui correspond à la version de `Cargo.toml` compile l'exe portable, le zip et l'installateur, et crée un brouillon de release avec leurs SHA-256.
+Les releases sont compilées par GitHub Actions (`.github/workflows/build.yml`) : pousser un tag signé `vX.Y.Z` qui correspond à la version de `Cargo.toml` compile l'exe portable, le zip et l'installateur, et crée un brouillon de release avec leurs SHA-256.
