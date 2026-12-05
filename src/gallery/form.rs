@@ -414,11 +414,11 @@ pub(crate) fn hotkey_row(ui: &mut egui::Ui, rows: &mut Rows, label: &str, val: &
         if recording {
             line(ui, icons::INFO, tr("Échap : annuler · Retour arrière : vider"), v.weak_text_color());
         } else if !val.is_empty() && val.parse::<global_hotkey::hotkey::HotKey>().is_err() {
-            line(ui, icons::ALERT, tr("Touche non reconnue. Exemples : F7, Pause, Ctrl+Shift+S, Alt+F12."), col(248, 113, 113));
+            line(ui, icons::ALERT, tr("Touche non reconnue. Exemples : F7, Pause, Ctrl+Shift+S, Alt+F12."), danger(ui));
         } else if hotkey_taken_elsewhere(&normalize_hotkey(val)) {
-            line(ui, icons::ALERT, tr("Déjà pris par un autre programme : ce raccourci ne fonctionnera pas. Choisis-en un autre."), col(251, 191, 36));
+            line(ui, icons::ALERT, tr("Déjà pris par un autre programme : ce raccourci ne fonctionnera pas. Choisis-en un autre."), warn(ui));
         } else if lone_typing_key(val) {
-            line(ui, icons::ALERT, tr("Touche seule : elle ne pourra plus être tapée dans les autres applications."), col(251, 191, 36));
+            line(ui, icons::ALERT, tr("Touche seule : elle ne pourra plus être tapée dans les autres applications."), warn(ui));
         }
     });
     rows.bgs.push((bg, res.response.rect));

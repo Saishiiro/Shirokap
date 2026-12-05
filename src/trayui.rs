@@ -4,7 +4,7 @@
 use crate::common::*;
 use crate::i18n::*;
 use crate::gallery::ease_out;
-use crate::gallery::ui_kit::{accent, apply_style, install_fonts, lerp_col, palette, slide, Pal};
+use crate::gallery::ui_kit::{accent, apply_style, install_fonts, lerp_col, palette, slide, warn_col, Pal};
 use crate::picker::on_accent;
 use crate::icons;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke, TextureHandle};
@@ -345,10 +345,10 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                 p.text(pos2(x, row.center().y + 10.0), Align2::LEFT_CENTER, sub, FontId::proportional(12.5), weak);
                 if *paused {
                     // « En pause » : petite pastille ambrée à droite
-                    let amber = Color32::from_rgb(251, 191, 36);
+                    let amber = warn_col(pal.dark);
                     let g = p.layout_no_wrap(tr("En pause").to_owned(), bold(11.5), amber);
                     let chip = Rect::from_min_size(pos2(row.max.x - 10.0 - g.size().x - 20.0, row.center().y - 11.0), vec2(g.size().x + 20.0, 22.0));
-                    p.rect_filled(chip, 11.0, Color32::from_rgba_unmultiplied(251, 191, 36, 40));
+                    p.rect_filled(chip, 11.0, Color32::from_rgba_unmultiplied(amber.r(), amber.g(), amber.b(), 40));
                     p.galley(chip.center() - g.size() / 2.0, g, amber);
                 }
             }
@@ -412,10 +412,10 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                 if !hint.is_empty() {
                     // raccourci dans une petite étiquette
                     let warn = hint.starts_with(icons::ALERT);
-                    let hc = if warn { Color32::from_rgb(245, 158, 11) } else { weak };
+                    let hc = if warn { warn_col(pal.dark) } else { weak };
                     let g = p.layout_no_wrap(hint.clone(), FontId::proportional(11.5), hc);
                     let chip = Rect::from_min_size(pos2(row.max.x - 10.0 - g.size().x - 14.0, row.center().y - 10.0), vec2(g.size().x + 14.0, 20.0));
-                    p.rect_filled(chip, 10.0, if warn { Color32::from_rgba_unmultiplied(245, 158, 11, 38) } else { pal.button });
+                    p.rect_filled(chip, 10.0, if warn { Color32::from_rgba_unmultiplied(hc.r(), hc.g(), hc.b(), 38) } else { pal.button });
                     p.galley(chip.center() - g.size() / 2.0, g, hc);
                     right = chip.min.x - 12.0;
                 } else if checked.is_some() && !radio {

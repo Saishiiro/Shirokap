@@ -117,7 +117,7 @@ impl eframe::App for KeyWin {
             if let Some(i) = taken {
                 ui.horizontal_wrapped(|ui| {
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new(ic(icons::ALERT, &trf("Déjà utilisé par « {0} ».", &[&tr(HOTKEYS[i].0)]))).size(13.0).color(col(251, 191, 36)));
+                    ui.label(egui::RichText::new(ic(icons::ALERT, &trf("Déjà utilisé par « {0} ».", &[&tr(HOTKEYS[i].0)]))).size(13.0).color(warn(ui)));
                 });
             }
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {

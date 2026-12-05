@@ -881,3 +881,16 @@ pub(crate) fn danger(ui: &egui::Ui) -> Color32 {
         Color32::from_rgb(185, 28, 28)
     }
 }
+
+/// Ambre des avertissements, lisible sur le fond du thème (clair sur un thème sombre, foncé sur un clair).
+pub(crate) fn warn(ui: &egui::Ui) -> Color32 {
+    warn_col(ui.visuals().dark_mode)
+}
+
+pub(crate) fn warn_col(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgb(251, 191, 36)
+    } else {
+        Color32::from_rgb(180, 83, 9)
+    }
+}
