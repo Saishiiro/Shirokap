@@ -596,7 +596,7 @@ impl App {
                         let tip = tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version.");
                         let btip = tr("Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée.");
                         if has {
-                            if tinted_pill(ui, icons::ERASER, &clear_label, col(248, 113, 113)).on_hover_text(tip).clicked() {
+                            if tinted_pill(ui, icons::ERASER, &clear_label, danger(ui)).on_hover_text(tip).clicked() {
                                 *act = Some(3);
                             }
                             if pill(ui, icons::SAVE, tr("Sauvegarder le journal")).on_hover_text(btip).clicked() {

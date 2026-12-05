@@ -871,3 +871,13 @@ pub(crate) fn lerp_col(a: Color32, b: Color32, k: f32) -> Color32 {
     let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * k).round() as u8;
     Color32::from_rgba_unmultiplied(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()), m(a.a(), b.a()))
 }
+
+/// Rouge des actions qui suppriment, lisible sur le fond du thème : clair sur un thème sombre,
+/// foncé sur un thème clair.
+pub(crate) fn danger(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(248, 113, 113)
+    } else {
+        Color32::from_rgb(185, 28, 28)
+    }
+}

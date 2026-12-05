@@ -385,7 +385,13 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                 let on = *checked == Some(true);
                 let radio = is_radio(id);
                 // ce qui supprime (corbeille) : icône et libellé en rouge
-                let t = if id == "trash_last" { Color32::from_rgb(239, 68, 68) } else { t };
+                let t = if id != "trash_last" {
+                    t
+                } else if pal.dark {
+                    Color32::from_rgb(248, 113, 113)
+                } else {
+                    Color32::from_rgb(185, 28, 28)
+                };
                 if !icon.is_empty() {
                     p.text(pos2(row.min.x + 15.0, row.center().y), Align2::LEFT_CENTER, *icon, icon_font.clone(), if on { readable(acc, pal.bg, t) } else { t });
                     if on && radio {

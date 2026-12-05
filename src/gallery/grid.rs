@@ -233,10 +233,10 @@ impl App {
                                         acts.push(Act::Fav(p));
                                     }
                                 }
-                                // en rouge : la seule action qui supprime
-                                let red = col(248, 113, 113);
-                                let trash = egui::Button::new(egui::RichText::new(ic(icons::TRASH, tr("Corbeille"))).color(red))
-                                    .fill(red.gamma_multiply(0.16))
+                                // en rouge plein, texte blanc : la seule action qui supprime, lisible
+                                // quelle que soit la couleur d'accent de la barre
+                                let trash = egui::Button::new(egui::RichText::new(ic(icons::TRASH, tr("Corbeille"))).color(Color32::WHITE))
+                                    .fill(col(220, 38, 38))
                                     .stroke(Stroke::NONE)
                                     .rounding(18.0)
                                     .min_size(vec2(0.0, 36.0));
@@ -487,7 +487,7 @@ impl App {
                                 }
                             }
                             ui.separator();
-                            if menu_item_colored(ui, icons::TRASH, tr("Mettre à la corbeille"), false, "", Some(col(239, 68, 68))).clicked() {
+                            if menu_item_colored(ui, icons::TRASH, tr("Mettre à la corbeille"), false, "", Some(danger(ui))).clicked() {
                                 acts.push(Act::AskTrash(vec![path.clone()]));
                                 ui.close_menu();
                             }

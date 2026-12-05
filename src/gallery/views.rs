@@ -241,7 +241,7 @@ impl App {
         let mut new_first = self.slide_new_first;
         let slideshow = self.slideshow;
 
-        let danger = col(239, 68, 68);
+        let danger = if ctx.style().visuals.dark_mode { col(248, 113, 113) } else { col(185, 28, 28) };
         let gold = col(251, 191, 36);
         let dims = handle.as_ref().map(|t| format!("{}×{}", t.size()[0], t.size()[1])).unwrap_or_default();
         let when_fmt = format!("{} %H:%M", dfmt(true));
