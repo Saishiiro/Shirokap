@@ -715,17 +715,18 @@ impl App {
                             &[(0, "Shirokap · GPL-3.0"), (3, "Shirokap · NOTICE"), (1, "Inter · OFL 1.1"), (2, "Lucide · ISC")],
                         );
                         ui.add_space(4.0);
-                        ui.label(egui::RichText::new(tr("Textes officiels, en anglais.")).size(12.5).color(ui.visuals().weak_text_color()));
+                        let sub = if self.license_tab == 3 { tr("Conditions supplémentaires de Shirokap, en anglais puis en français.") } else { tr("Textes officiels, en anglais.") };
+                        ui.label(egui::RichText::new(sub).size(12.5).color(ui.visuals().weak_text_color()));
                         ui.add_space(6.0);
-                        let text = match self.license_tab {
-                            1 => include_str!("../../assets/fonts/LICENSE-Inter.txt"),
-                            2 => include_str!("../../assets/fonts/LICENSE-Lucide.txt"),
-                            3 => include_str!("../../NOTICE.md"),
-                            _ => include_str!("../../LICENSE"),
+                        let text: std::borrow::Cow<str> = match self.license_tab {
+                            1 => include_str!("../../assets/fonts/LICENSE-Inter.txt").into(),
+                            2 => include_str!("../../assets/fonts/LICENSE-Lucide.txt").into(),
+                            3 => notice_text().into(),
+                            _ => include_str!("../../LICENSE").into(),
                         };
                         egui::Frame::none().fill(ui.visuals().extreme_bg_color).rounding(12.0).inner_margin(egui::Margin::same(14.0)).show(ui, |ui| {
                             egui::ScrollArea::vertical().id_salt(("licenses_text", self.license_tab)).auto_shrink([false, false]).show(ui, |ui| {
-                                ui.label(egui::RichText::new(text).monospace().size(12.5));
+                                ui.label(egui::RichText::new(text.as_ref()).monospace().size(12.5));
                             });
                         });
                     });
@@ -741,3 +742,23 @@ impl App {
 
 /// Dépôt du code source.
 const REPO_URL: &str = "https://github.com/Saishiiro/Shirokap";
+
+/// NOTICE.md lisible dans l'appli : sans la mise en forme Markdown (titres, gras, code) ni le lien
+/// « English · Français » qui ne sert que sur GitHub.
+fn notice_text() -> String {
+    let mut out = String::new();
+    for line in include_str!("../../NOTICE.md").lines() {
+        let l = line.trim_end();
+        if l.starts_with("[English](") || l == "---" {
+            continue;
+        }
+        let l = l.trim_start_matches('#').trim_start();
+        out.push_str(&l.replace("**", "").replace('`', ""));
+        out.push('\n');
+    }
+    // pas plus d'une ligne vide d'affilée
+    while out.contains("\n\n\n") {
+        out = out.replace("\n\n\n", "\n\n");
+    }
+    out.trim().to_string()
+}

@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 423] = [
+pub static TABLE: [[&str; 5]; 424] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -426,4 +426,5 @@ pub static TABLE: [[&str; 5]; 423] = [
     ["Journal sauvegardé dans « {0} »", "Log backed up to \"{0}\"", "Registro guardado en «{0}»", "Protokoll gesichert in „{0}“", "日志已备份到“{0}”"],
     ["La sauvegarde du journal, s'il y en a une, est gardée.", "The log backup, if there is one, is kept.", "La copia del registro, si existe, se conserva.", "Die Protokollsicherung, falls vorhanden, bleibt erhalten.", "日志备份（如有）会被保留。"],
     ["Dossier des journaux", "Logs folder", "Carpeta de registros", "Protokollordner", "日志文件夹"],
+    ["Conditions supplémentaires de Shirokap, en anglais puis en français.", "Shirokap's additional terms, in English then French.", "Condiciones adicionales de Shirokap, en inglés y luego en francés.", "Zusätzliche Bedingungen von Shirokap, auf Englisch, dann auf Französisch.", "Shirokap 的附加条款，先英文后法文。"],
 ];
