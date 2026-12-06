@@ -147,7 +147,7 @@ struct App {
     show_welcome: bool,
     confirm_log: bool, // « Vider le journal » (Paramètres > Système), en attente de confirmation
     show_licenses: bool, // fenêtre « Licences » (Paramètres > Système > À propos)
-    license_tab: usize,  // licence affichée : 0 Shirokap, 1 Inter, 2 Lucide
+    license_tab: usize,  // licence affichée : 0 Shirokap, 1 Inter, 2 Lucide, 3 conditions de NOTICE.md
     shown_tab: Tab,      // onglet affiché à l'image précédente
     tab_at: Instant,     // moment du dernier changement d'onglet (pour le fondu)
     grid_sig: u64,       // filtres de la grille (dossier, recherche, tri…) à l'image précédente

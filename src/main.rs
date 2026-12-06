@@ -5,7 +5,8 @@
 // GNU General Public License as published by the Free Software Foundation, version 3.
 // This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
 // without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-// See the LICENSE file for details.
+// See the LICENSE file for details. Additional terms under section 7 of the license
+// (author attribution, origin, name and logo) apply: see the NOTICE.md file.
 
 #![windows_subsystem = "windows"] // pas de fenêtre de console
 

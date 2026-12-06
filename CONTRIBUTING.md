@@ -4,7 +4,7 @@
 
 ## English
 
-Shirokap is written in Rust and only runs on Windows 10/11. Bug reports and pull requests are welcome; please attach the log when reporting a bug (Settings > System > Troubleshooting > Open the log). Right after the problem, **Back up the log** sets those lines aside in a dated copy in the same folder (`shirokap-backup-<date>.log`), handy to attach.
+Shirokap is written in Rust and only runs on Windows 10/11. Bug reports and pull requests are welcome, and contributions are accepted under the same license (GPL-3.0 with the additional terms of [`NOTICE.md`](NOTICE.md)); please attach the log when reporting a bug (Settings > System > Troubleshooting > Open the log). Right after the problem, **Back up the log** sets those lines aside in a dated copy in the same folder (`shirokap-backup-<date>.log`), handy to attach.
 
 ### Build
 
@@ -103,7 +103,7 @@ Releases are built by GitHub Actions (`.github/workflows/build.yml`): pushing a 
 
 ## Français
 
-Shirokap est écrit en Rust et ne fonctionne que sous Windows 10/11. Les signalements de bugs et les pull requests sont les bienvenus ; joins le journal quand tu signales un bug (Paramètres > Système > Dépannage > Ouvrir le journal). Juste après le problème, **Sauvegarder le journal** met ces lignes de côté dans une copie datée du même dossier (`shirokap-backup-<date>.log`), pratique à joindre.
+Shirokap est écrit en Rust et ne fonctionne que sous Windows 10/11. Les signalements de bugs et les pull requests sont les bienvenus, et les contributions sont acceptées sous la même licence (GPL-3.0 avec les conditions supplémentaires de [`NOTICE.md`](NOTICE.md#français)) ; joins le journal quand tu signales un bug (Paramètres > Système > Dépannage > Ouvrir le journal). Juste après le problème, **Sauvegarder le journal** met ces lignes de côté dans une copie datée du même dossier (`shirokap-backup-<date>.log`), pratique à joindre.
 
 ### Compiler
 

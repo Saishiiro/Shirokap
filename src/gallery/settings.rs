@@ -641,7 +641,7 @@ impl App {
         });
         group(ui, tr("À propos"), |ui, rows| {
             let title = format!("Shirokap {}", env!("CARGO_PKG_VERSION"));
-            row(ui, rows, &title, tr("© 2026 Saishiiro · logiciel libre sous licence GPL-3.0, fourni sans aucune garantie."), |ui| {
+            row(ui, rows, &title, tr("© 2026 Saishiiro, auteur original · logiciel libre sous licence GPL-3.0 (avec les conditions de NOTICE.md), fourni sans aucune garantie."), |ui| {
                 if pill(ui, icons::SPARKLES, tr("Revoir l'écran d'accueil")).clicked() {
                     self.show_welcome = true;
                 }
@@ -712,7 +712,7 @@ impl App {
                         segmented(
                             ui,
                             &mut self.license_tab,
-                            &[(0, "Shirokap · GPL-3.0"), (1, "Inter · OFL 1.1"), (2, "Lucide · ISC")],
+                            &[(0, "Shirokap · GPL-3.0"), (3, "Shirokap · NOTICE"), (1, "Inter · OFL 1.1"), (2, "Lucide · ISC")],
                         );
                         ui.add_space(4.0);
                         ui.label(egui::RichText::new(tr("Textes officiels, en anglais.")).size(12.5).color(ui.visuals().weak_text_color()));
@@ -720,6 +720,7 @@ impl App {
                         let text = match self.license_tab {
                             1 => include_str!("../../assets/fonts/LICENSE-Inter.txt"),
                             2 => include_str!("../../assets/fonts/LICENSE-Lucide.txt"),
+                            3 => include_str!("../../NOTICE.md"),
                             _ => include_str!("../../LICENSE"),
                         };
                         egui::Frame::none().fill(ui.visuals().extreme_bg_color).rounding(12.0).inner_margin(egui::Margin::same(14.0)).show(ui, |ui| {

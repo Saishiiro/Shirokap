@@ -12,6 +12,9 @@ Simply replace these files (keep the same names), then run build.bat again:
 The files are embedded in the exe at build time:
 the final shirokap.exe stays a single file.
 
+If you share a modified version with others, give it another name and
+another logo, and keep the credit to the original project (see NOTICE.md).
+
 
 Personnaliser Shirokap
 ======================
@@ -26,3 +29,6 @@ Remplace simplement ces fichiers (garde les memes noms), puis relance build.bat 
 
 Les fichiers sont integres dans l'exe a la compilation :
 le shirokap.exe final reste un fichier unique.
+
+Si tu partages une version modifiee, donne-lui un autre nom et un autre
+logo, et garde la mention du projet original (voir NOTICE.md).
