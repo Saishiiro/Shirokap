@@ -102,7 +102,7 @@ See `CHANGELOG.md`.
 ### Licenses
 
 - Shirokap is free software released under the **GNU General Public License v3.0** (`LICENSE`), © 2026 Saishiiro. You can use, share and modify it freely; any redistributed version, modified or not, must stay under the same license and come with its source code.
-- **Additional terms** (GPL-3.0 section 7, see [`NOTICE.md`](NOTICE.md)): any copy keeps the credit "original author: Saishiiro" and the link to this repository; a modified version must say so and use another name and logo.
+- **Additional terms** (GPL-3.0 section 7, see [`NOTICE.md`](NOTICE.md)): any copy must keep the credit "original author: Saishiiro" and the link to this repository; a modified version must say so and use another name and logo.
 - **Inter** font © Rasmus Andersson, SIL Open Font License 1.1 (`assets/fonts/LICENSE-Inter.txt`).
 - **Lucide** icons © Lucide Icons and Contributors, ISC license (part derived from Feather, MIT) (`assets/fonts/LICENSE-Lucide.txt`).
 - The Rust libraries used (egui, xcap, tray-icon, global-hotkey, image, etc.) have their own licenses, mostly MIT and Apache-2.0.
@@ -195,7 +195,7 @@ Voir `CHANGELOG.md`.
 ### Licences
 
 - Shirokap est un logiciel libre publié sous licence **GNU General Public License v3.0** (`LICENSE`), © 2026 Saishiiro. Tu peux l'utiliser, le partager et le modifier librement ; toute version redistribuée, modifiée ou non, doit rester sous la même licence et être fournie avec son code source.
-- **Conditions supplémentaires** (section 7 de la GPL-3.0, voir [`NOTICE.md`](NOTICE.md#français)) : toute copie garde la mention « auteur original : Saishiiro » et le lien vers ce dépôt ; une version modifiée doit le signaler et utiliser un autre nom et un autre logo.
+- **Conditions supplémentaires** (section 7 de la GPL-3.0, voir [`NOTICE.md`](NOTICE.md#français)) : toute copie doit garder la mention « auteur original : Saishiiro » et le lien vers ce dépôt ; une version modifiée doit le signaler et utiliser un autre nom et un autre logo.
 - Police **Inter** © Rasmus Andersson, licence SIL Open Font License 1.1 (`assets/fonts/LICENSE-Inter.txt`).
 - Icônes **Lucide** © Lucide Icons and Contributors, licence ISC (en partie issues de Feather, MIT) (`assets/fonts/LICENSE-Lucide.txt`).
 - Les bibliothèques Rust utilisées (egui, xcap, tray-icon, global-hotkey, image, etc.) ont leurs propres licences, principalement MIT et Apache-2.0.

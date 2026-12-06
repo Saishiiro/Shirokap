@@ -6,7 +6,7 @@
 
 ### 1.3.5 — December 2026
 
-- New `NOTICE.md`: additional terms allowed by section 7 of the GPL-3.0. Copies keep the credit "original author: Saishiiro" and the link to the original project; modified versions must say so and use another name and logo. The license is still the GPL-3.0. The About section and the licenses window show it, and the installer includes it.
+- New `NOTICE.md`: additional terms allowed by section 7 of the GPL-3.0. Copies must keep the credit "original author: Saishiiro" and the link to the original project; modified versions must say so and use another name and logo. The license is still the GPL-3.0. The About section and the licenses window show it, and the installer includes it.
 
 ### 1.3.4 — December 2026
 
@@ -192,7 +192,7 @@ First stable release.
 
 ### 1.3.5 — décembre 2026
 
-- Nouveau `NOTICE.md` : conditions supplémentaires permises par la section 7 de la GPL-3.0. Les copies gardent la mention « auteur original : Saishiiro » et le lien vers le projet original ; les versions modifiées doivent le signaler et utiliser un autre nom et un autre logo. La licence reste la GPL-3.0. La rubrique À propos et la fenêtre des licences l'affichent, et l'installateur l'inclut.
+- Nouveau `NOTICE.md` : conditions supplémentaires permises par la section 7 de la GPL-3.0. Les copies doivent garder la mention « auteur original : Saishiiro » et le lien vers le projet original ; les versions modifiées doivent le signaler et utiliser un autre nom et un autre logo. La licence reste la GPL-3.0. La rubrique À propos et la fenêtre des licences l'affichent, et l'installateur l'inclut.
 
 ### 1.3.4 — décembre 2026
 
