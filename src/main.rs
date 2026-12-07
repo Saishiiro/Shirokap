@@ -19,8 +19,10 @@ mod i18n;
 mod icons;
 mod i18n_table;
 mod keydlg;
+mod ocr;
 mod picker;
 mod pin;
+mod preview;
 mod region;
 mod trayui;
 mod zoom;
@@ -29,11 +31,12 @@ fn main() {
     common::dpi_aware(); // indispensable pour capturer en vraie résolution (4K) avec la mise à l'échelle Windows
     let a: Vec<String> = std::env::args().collect();
     let arg = |i: usize| a.get(i + 1).cloned().unwrap_or_default();
-    let region_pos = a.iter().position(|x| x == "--region" || x == "--region-clip");
+    let region_pos = a.iter().position(|x| x == "--region" || x == "--region-clip" || x == "--region-text");
     let pin_pos = a.iter().position(|x| x == "--pin");
     let gui = a.iter().any(|x| x == "--gui");
     let menu_pos = a.iter().position(|x| x == "--menu");
     let hotkey_pos = a.iter().position(|x| x == "--hotkey");
+    let preview_pos = a.iter().position(|x| x == "--preview");
     let mode = if menu_pos.is_some() {
         "menu"
     } else if hotkey_pos.is_some() {
@@ -42,6 +45,8 @@ fn main() {
         "region"
     } else if pin_pos.is_some() {
         "pin"
+    } else if preview_pos.is_some() {
+        "preview"
     } else if gui {
         "gallery"
     } else {
@@ -58,11 +63,19 @@ fn main() {
     } else if let Some(i) = hotkey_pos {
         gallery::run_hotkey(arg(i).parse().unwrap_or(0)); // changer un raccourci depuis le tray
     } else if let Some(i) = region_pos {
-        region::run(arg(i), a[i] == "--region-clip"); // overlay de capture de zone
+        let kind = match a[i].as_str() {
+            "--region-clip" => region::Kind::Clip,
+            "--region-text" => region::Kind::Text,
+            _ => region::Kind::Save,
+        };
+        region::run(arg(i), kind); // overlay de capture de zone (capture, presse-papiers ou texte)
     } else if let Some(i) = pin_pos {
         pin::run(arg(i)); // capture épinglée à l'écran
+    } else if let Some(i) = preview_pos {
+        preview::run(arg(i)); // aperçu flottant après une capture
     } else if gui {
-        gallery::run(a.iter().any(|x| x == "--settings")); // galerie + paramètres
+        let edit = a.iter().position(|x| x == "--edit").map(arg);
+        gallery::run(a.iter().any(|x| x == "--settings"), edit); // galerie + paramètres (ou éditeur)
     } else {
         daemon::run(); // démon : tray + raccourcis + capture
     }

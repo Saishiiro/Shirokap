@@ -794,6 +794,7 @@ pub(crate) fn hotkeys_ok(c: &Config) -> bool {
         &c.hotkey_gallery,
         &c.hotkey_region_clip,
         &c.hotkey_picker,
+        &c.hotkey_ocr,
     ]
         .iter()
         .all(|s| s.is_empty() || s.parse::<global_hotkey::hotkey::HotKey>().is_ok())

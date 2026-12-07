@@ -94,6 +94,7 @@ impl App {
                 c.hotkey_gallery = d.hotkey_gallery;
                 c.hotkey_region_clip = d.hotkey_region_clip;
                 c.hotkey_picker = d.hotkey_picker;
+                c.hotkey_ocr = d.hotkey_ocr;
             }
             SetCat::Capture => {
                 c.monitor_mode = d.monitor_mode;
@@ -102,6 +103,7 @@ impl App {
                 c.interval_secs = d.interval_secs;
                 c.clipboard = d.clipboard;
                 c.flash = d.flash;
+                c.preview = d.preview;
                 c.sound = d.sound;
             }
             SetCat::Files => {
@@ -149,6 +151,7 @@ impl App {
             hotkey_row(ui, rows, tr("Dernière zone"), &mut c.hotkey_last_region, rec, 3);
             hotkey_row(ui, rows, tr("Zone → presse-papiers"), &mut c.hotkey_region_clip, rec, 5);
             hotkey_row(ui, rows, tr("Pipette (couleur)"), &mut c.hotkey_picker, rec, 6);
+            hotkey_row(ui, rows, tr("Zone → texte (OCR)"), &mut c.hotkey_ocr, rec, 7);
         });
         group(ui, tr("Application"), |ui, rows| {
             hotkey_row(ui, rows, tr("Ouvrir la galerie"), &mut c.hotkey_gallery, rec, 4);
@@ -229,6 +232,7 @@ impl App {
             toggle_row(ui, rows, tr("Copier dans le presse-papiers"), tr("L'image est prête à être collée (Ctrl+V) dans un message, un document…"), &mut c.clipboard);
             toggle_row(ui, rows, tr("Clignotement de l'icône"), tr("L'icône du tray devient verte un instant pour confirmer la capture."), &mut c.flash);
             toggle_row(ui, rows, tr("Bip sonore"), tr("Joue un petit son à chaque capture (assets/beep.wav)."), &mut c.sound);
+            toggle_row(ui, rows, tr("Aperçu flottant"), tr("Une vignette de la capture s'affiche quelques secondes dans un coin de l'écran : Copier, Annoter, Épingler ou Supprimer."), &mut c.preview);
         });
         self.reset_row(ui, SetCat::Capture);
     }

@@ -43,12 +43,12 @@ To check a download, compare its SHA-256 (PowerShell: `Get-FileHash <file>`) wit
 
 ### Features
 
-- **Capture**: full screen (main screen, screen under the mouse or all screens), active window or region, in true 4K or resized (1440p, 1080p, 720p). Region to clipboard, redo the last region, color picker, delay, timelapse, blocklist of sensitive windows, automatic cleanup of old screenshots.
+- **Capture**: full screen (main screen, screen under the mouse or all screens), active window or region, in true 4K or resized (1440p, 1080p, 720p). Region to clipboard, text from a region (OCR, offline), redo the last region, color picker, delay, timelapse, blocklist of sensitive windows, automatic cleanup of old screenshots.
 - **Tray menu**: quick tiles (screen, region, gallery, color picker), today's count, the latest screenshot, folders, and *Settings* and *Shortcuts* submenus for the everyday settings and every hotkey, without opening the gallery. Modern style matching the app, or the native Windows menu.
 - **Gallery**: thumbnails grouped by day with search, sorting, folder and favorite filters, multi-selection and drag and drop to import. Viewer with smooth zoom, slideshow and fullscreen, slider comparison, statistics (activity calendar, capture hours, folders), command palette (Ctrl+K).
-- **Annotation editor**: pen, shapes, arrows, highlighter, blur, text, numbered steps, eraser; unlimited undo, zoom, save as a copy or replace the original.
+- **Annotation editor**: pen, shapes, arrows, highlighter, blur, text, numbered steps, eraser, crop; unlimited undo, zoom, save as a copy or replace the original.
 - **Interface**: 18 themes (the first launch follows Windows, light or dark) with an accent color of your choice, smooth animations, notifications with *Undo*, confirmation before the Recycle Bin.
-- **Also**: screenshots pinned on top of the screen, launch with Windows, export/import of the configuration.
+- **Also**: optional floating preview after a capture (copy, annotate, pin, delete), screenshots pinned on top of the screen, launch with Windows, export/import of the configuration.
 - **Languages**: English and French, plus Spanish, German and Chinese (unreviewed translations). *Automatic* follows the Windows language.
 
 ### Default hotkeys
@@ -64,6 +64,7 @@ Editable from the tray (Shortcuts submenu) or in Settings > Shortcuts. Both comb
 | Open the gallery | `Ctrl+Shift+F12` |
 | Region to clipboard | `Shift+F11` |
 | Color picker | `Alt+F11` |
+| Region → text (OCR) | `Ctrl+F11` |
 
 Tray icon: left click = gallery, middle click = capture, right click = menu (modern style matching the app, or the native Windows menu: choose it in the tray's Settings submenu or in Settings > Appearance).
 
@@ -136,12 +137,12 @@ Pour vérifier un téléchargement, compare son SHA-256 (PowerShell : `Get-FileH
 
 ### Fonctionnalités
 
-- **Capture** : plein écran (écran principal, écran sous la souris ou tous les écrans), fenêtre active ou zone, en vraie 4K ou redimensionnée (1440p, 1080p, 720p). Zone vers le presse-papiers, refaire la dernière zone, pipette, délai, timelapse, liste noire de fenêtres sensibles, rangement automatique des vieilles captures.
+- **Capture** : plein écran (écran principal, écran sous la souris ou tous les écrans), fenêtre active ou zone, en vraie 4K ou redimensionnée (1440p, 1080p, 720p). Zone vers le presse-papiers, texte d'une zone (OCR, hors ligne), refaire la dernière zone, pipette, délai, timelapse, liste noire de fenêtres sensibles, rangement automatique des vieilles captures.
 - **Menu du tray** : tuiles rapides (écran, zone, galerie, pipette), nombre de captures du jour, dernière capture, dossiers, et sous-menus *Réglages* et *Raccourcis* pour les réglages du quotidien et tous les raccourcis, sans ouvrir la galerie. Style moderne assorti à l'appli, ou menu natif de Windows.
 - **Galerie** : miniatures regroupées par jour avec recherche, tri, filtres par dossier et favoris, sélection multiple et glisser-déposer pour importer. Visionneuse avec zoom fluide, diaporama et plein écran, comparateur à curseur, statistiques (calendrier d'activité, heures de capture, dossiers), palette de commandes (Ctrl+K).
-- **Éditeur d'annotations** : stylo, formes, flèches, surligneur, flou, texte, étapes numérotées, gomme ; annulation illimitée, zoom, enregistrement en copie ou remplacement de l'original.
+- **Éditeur d'annotations** : stylo, formes, flèches, surligneur, flou, texte, étapes numérotées, gomme, rognage ; annulation illimitée, zoom, enregistrement en copie ou remplacement de l'original.
 - **Interface** : 18 thèmes (le premier lancement suit Windows, clair ou sombre) avec une couleur d'accent au choix, animations fluides, notifications avec *Annuler*, confirmation avant la corbeille.
-- **Aussi** : captures épinglées au premier plan, lancement avec Windows, export/import de la configuration.
+- **Aussi** : aperçu flottant après une capture, en option (copier, annoter, épingler, supprimer), captures épinglées au premier plan, lancement avec Windows, export/import de la configuration.
 - **Langues** : français et anglais, plus espagnol, allemand et chinois (traductions non vérifiées). *Automatique* suit la langue de Windows.
 
 ### Raccourcis par défaut
@@ -157,6 +158,7 @@ Modifiables depuis le tray (sous-menu Raccourcis) ou dans Paramètres > Raccourc
 | Ouvrir la galerie | `Ctrl+Shift+F12` |
 | Zone vers le presse-papiers | `Shift+F11` |
 | Pipette (couleur) | `Alt+F11` |
+| Zone → texte (OCR) | `Ctrl+F11` |
 
 Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = menu (style moderne aux couleurs de l'appli, ou menu natif de Windows : à choisir dans le sous-menu Réglages du tray ou dans Paramètres > Apparence).
 

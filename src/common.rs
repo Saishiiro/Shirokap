@@ -36,6 +36,7 @@ pub struct Config {
     pub hotkey_gallery: String, // ouvrir la galerie
     pub hotkey_region_clip: String, // zone vers le presse-papiers (sans fichier)
     pub hotkey_picker: String,  // pipette : copie la couleur sous le curseur
+    pub hotkey_ocr: String,     // zone → texte : lit le texte d'une zone (OCR) et le copie
     pub interval_secs: u32,     // intervalle du timelapse
     pub blocklist: String,      // fenêtres à ne jamais capturer (mots séparés par des virgules)
     pub cleanup_days: u32,      // 0 = jamais ; sinon corbeille des captures plus vieilles (favoris épargnés)
@@ -52,6 +53,7 @@ pub struct Config {
     pub clipboard: bool,
     pub sound: bool,
     pub flash: bool,
+    pub preview: bool,          // aperçu flottant après une capture (Copier, Annoter, Épingler, Supprimer)
     pub theme: String,          // "dark" | "light"
     pub accent: [u8; 3],        // couleur d'accent fixe (utilisée quand accent_auto est faux)
     #[serde(default)]           // ancienne config sans ce réglage : on garde la couleur fixe choisie
@@ -155,6 +157,7 @@ impl Default for Config {
             hotkey_gallery: "Ctrl+Shift+F12".into(),
             hotkey_region_clip: "Shift+F11".into(),
             hotkey_picker: "Alt+F11".into(),
+            hotkey_ocr: "Ctrl+F11".into(),
             interval_secs: 30,
             blocklist: String::new(),
             cleanup_days: 0,
@@ -171,6 +174,7 @@ impl Default for Config {
             clipboard: false, // à activer dans les paramètres si on le souhaite
             sound: false,
             flash: true,
+            preview: false, // désactivé par défaut : l'appli reste discrète
             theme: if windows_light_mode() { "light" } else { "dark" }.into(), // comme Windows
             accent: [59, 130, 246],
             accent_auto: true,
@@ -196,9 +200,9 @@ pub fn hotkeys_taken_path() -> PathBuf {
     proj().data_local_dir().join("hotkeys_taken.txt")
 }
 
-/// Les 7 raccourcis de la config, dans l'ordre des `Keys` du démon.
-pub fn hotkey_names(c: &Config) -> [&String; 7] {
-    [&c.hotkey, &c.hotkey_region, &c.hotkey_window, &c.hotkey_last_region, &c.hotkey_gallery, &c.hotkey_region_clip, &c.hotkey_picker]
+/// Les 8 raccourcis de la config, dans l'ordre des `Keys` du démon.
+pub fn hotkey_names(c: &Config) -> [&String; 8] {
+    [&c.hotkey, &c.hotkey_region, &c.hotkey_window, &c.hotkey_last_region, &c.hotkey_gallery, &c.hotkey_region_clip, &c.hotkey_picker, &c.hotkey_ocr]
 }
 
 struct TakenCache {
@@ -262,6 +266,11 @@ pub fn hotkey_taken_elsewhere(val: &str) -> bool {
 }
 
 /// Demande déposée pour la galerie déjà ouverte (« settings » : aller aux paramètres).
+/// Numéro du processus de l'aperçu flottant affiché : un nouvel aperçu remplace l'ancien.
+pub fn preview_pid_path() -> PathBuf {
+    proj().data_local_dir().join("preview.pid")
+}
+
 pub fn gallery_cmd_path() -> PathBuf {
     proj().data_local_dir().join("gallery_cmd.txt")
 }
@@ -305,6 +314,29 @@ pub fn allow_foreground() {
     unsafe {
         AllowSetForegroundWindow(ASFW_ANY);
     }
+}
+
+/// Montre l'aperçu flottant de la capture `path` (s'il est activé dans les réglages).
+pub fn show_preview(cfg: &Config, path: &Path) {
+    if cfg.preview {
+        let s = path.display().to_string();
+        let _ = spawn_self(&["--preview", s.as_str()]);
+    }
+}
+
+/// Dépose une commande pour le démon (même fichier que le menu moderne du tray), en attendant au plus
+/// une seconde qu'il ait pris la précédente. Écrite à côté puis renommée : jamais lue à moitié.
+pub fn send_to_daemon(cmd: &str) -> bool {
+    let path = popup_cmd_path();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    while path.exists() {
+        if std::time::Instant::now() >= end {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, cmd).is_ok() && fs::rename(&tmp, &path).is_ok()
 }
 
 pub fn spawn_self(args: &[&str]) -> Option<Child> {

@@ -4,6 +4,12 @@
 
 ## English
 
+### 1.4.0 — in progress
+
+- **Text from a region (OCR)**: select a region, its text is copied to the clipboard. It uses the text recognition built into Windows: offline, nothing is sent anywhere. New hotkey (Ctrl+F11 by default), also in the tray (Capture > Region → text) and in Settings > Shortcuts.
+- **Crop in the editor**: new Crop tool, undone with Ctrl+Z like the rest; what you draw afterwards stays in place.
+- **Floating preview after a capture** (off by default, Settings > Capture or tray > Settings): a thumbnail shows for a few seconds in the bottom-right corner, with Copy, Annotate, Pin and Delete. It does not take the focus, pauses while the mouse is over it, and is left out of the following screenshots.
+
 ### 1.3.5 — December 2026
 
 - New `NOTICE.md`: additional terms allowed by section 7 of the GPL-3.0. Copies must keep the credit "original author: Saishiiro" and the link to the original project; modified versions must say so and use another name and logo. The license is still the GPL-3.0. The About section and the licenses window show it, and the installer includes it.
@@ -189,6 +195,12 @@ First stable release.
 ---
 
 ## Français
+
+### 1.4.0 — en cours
+
+- **Texte d'une zone (OCR)** : sélectionne une zone, son texte est copié dans le presse-papiers. Shirokap utilise la reconnaissance de texte intégrée à Windows : hors ligne, rien n'est envoyé nulle part. Nouveau raccourci (Ctrl+F11 par défaut), aussi dans le tray (Capturer > Zone → texte) et dans Paramètres > Raccourcis.
+- **Rogner dans l'éditeur** : nouvel outil Rogner, annulable avec Ctrl+Z comme le reste ; ce qu'on dessine ensuite reste au bon endroit.
+- **Aperçu flottant après une capture** (désactivé par défaut, Paramètres > Capture ou tray > Réglages) : une vignette s'affiche quelques secondes en bas à droite, avec Copier, Annoter, Épingler et Supprimer. Elle ne prend pas le focus, se met en pause quand la souris passe dessus et n'apparaît pas dans les captures suivantes.
 
 ### 1.3.5 — décembre 2026
 

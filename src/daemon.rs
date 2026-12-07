@@ -28,7 +28,7 @@ use windows_sys::Win32::{
 };
 
 // capture, zone, fenêtre, dernière zone, galerie, zone→presse-papiers, pipette
-type Keys = [Option<HotKey>; 7];
+type Keys = [Option<HotKey>; 8];
 const GRAY: [u8; 3] = [128, 128, 128];
 const GREEN: [u8; 3] = [34, 197, 94];
 const RES: [(u32, &str); 5] = [
@@ -50,7 +50,7 @@ enum Mode {
     LastZone,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Cmd {
     Gallery,
     Settings,
@@ -58,6 +58,7 @@ enum Cmd {
     Delayed(Mode),
     Zone,
     ZoneClip,
+    ZoneText,
     Pick,
     PinLast,
     TrashLast,
@@ -72,6 +73,8 @@ enum Cmd {
     TogClip,
     TogSound,
     TogFlash,
+    TogPreview,
+    Edit(String), // ouvrir l'éditeur sur cette capture (depuis l'aperçu flottant)
     TogFolder,
     Res(u32),
     Fmt(bool),     // vrai : JPEG
@@ -197,6 +200,7 @@ struct Items {
     snap: MenuItem,
     zone: MenuItem,
     zoneclip: MenuItem,
+    zonetext: MenuItem,
     pick: MenuItem,
     lastzone: MenuItem,
     gallery: MenuItem,
@@ -205,6 +209,7 @@ struct Items {
     clip: CheckMenuItem,
     sound: CheckMenuItem,
     flash: CheckMenuItem,
+    preview: CheckMenuItem,
     folder: CheckMenuItem,
     res: Vec<(u32, CheckMenuItem)>,
     d_screen: MenuItem,
@@ -279,12 +284,14 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.snap.set_text(keyed(tr("Écran entier"), &cfg.hotkey));
     it.zone.set_text(keyed(tr("Zone…"), &cfg.hotkey_region));
     it.zoneclip.set_text(keyed(tr("Zone → presse-papiers"), &cfg.hotkey_region_clip));
+    it.zonetext.set_text(keyed(tr("Zone → texte (OCR)"), &cfg.hotkey_ocr));
     it.pick.set_text(keyed(tr("Pipette : couleur sous le curseur (3 s)"), &cfg.hotkey_picker));
     it.lastzone.set_text(keyed(tr("Refaire la dernière zone"), &cfg.hotkey_last_region));
     it.gallery.set_text(keyed(tr("Ouvrir la galerie"), &cfg.hotkey_gallery));
     it.clip.set_checked(cfg.clipboard);
     it.sound.set_checked(cfg.sound);
     it.flash.set_checked(cfg.flash);
+    it.preview.set_checked(cfg.preview);
     it.folder.set_checked(cfg.folder_per_window);
     for (w, c) in &it.res {
         c.set_checked(*w == cfg.target_width);
@@ -452,8 +459,11 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
     };
     let (cfg, tx) = (cfg.clone(), tx.clone());
     std::thread::spawn(move || {
-        if finish(&cfg, opaque(img), &title).is_some() {
+        if let Some(path) = finish(&cfg, opaque(img), &title) {
             let _ = tx.send(!quiet);
+            if !quiet {
+                show_preview(&cfg, &path); // pas pendant un timelapse
+            }
         }
         set_efficiency(true);
         trim_memory(); // l'image et l'encodage sont finis : on rend la mémoire
@@ -521,6 +531,16 @@ fn focus_gallery() {
     }
 }
 
+/// Ouvre l'éditeur de la galerie sur la capture `path` (galerie déjà ouverte ou non).
+fn open_editor(child: &mut Option<Child>, path: &str) {
+    if running(child) {
+        let _ = std::fs::write(gallery_cmd_path(), format!("edit:{path}"));
+        focus_gallery();
+        return;
+    }
+    *child = spawn_self(&["--gui", "--edit", path]);
+}
+
 fn open_gallery(child: &mut Option<Child>, settings: bool) {
     if running(child) {
         // la galerie déjà ouverte lit ce fichier : elle passe au premier plan (et sur les paramètres)
@@ -532,7 +552,8 @@ fn open_gallery(child: &mut Option<Child>, settings: bool) {
     *child = spawn_self(args);
 }
 
-fn open_region(cfg: &Config, child: &mut Option<Child>, clip: bool) {
+/// Ouvre la sélection de zone ; `kind` : "--region" (capture), "--region-clip" (presse-papiers) ou "--region-text" (texte).
+fn open_region(cfg: &Config, child: &mut Option<Child>, kind: &str) {
     if running(child) {
         return;
     }
@@ -541,7 +562,7 @@ fn open_region(cfg: &Config, child: &mut Option<Child>, clip: bool) {
         return;
     }
     let t = clean(&title, 40);
-    *child = spawn_self(&[if clip { "--region-clip" } else { "--region" }, t.as_str()]);
+    *child = spawn_self(&[kind, t.as_str()]);
 }
 
 /// Ouvre le menu moderne (un petit processus avec une fenêtre dessinée aux couleurs de l'appli).
@@ -635,6 +656,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "delayed_window" => Cmd::Delayed(Mode::Window),
         "zone" => Cmd::Zone,
         "zone_clip" => Cmd::ZoneClip,
+        "zone_text" => Cmd::ZoneText,
         "pick" => Cmd::Pick,
         "pin_last" => Cmd::PinLast,
         "trash_last" => Cmd::TrashLast,
@@ -649,6 +671,8 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "tog_clip" => Cmd::TogClip,
         "tog_sound" => Cmd::TogSound,
         "tog_flash" => Cmd::TogFlash,
+        "tog_preview" => Cmd::TogPreview,
+        s if s.starts_with("edit:") => Cmd::Edit(s[5..].to_string()),
         "tog_folder" => Cmd::TogFolder,
         s if s.starts_with("res:") => Cmd::Res(s[4..].parse().ok()?),
         "fmt:png" => Cmd::Fmt(false),
@@ -683,7 +707,7 @@ pub fn run() {
 
     let event_loop = EventLoop::new();
     let mgr = GlobalHotKeyManager::new().unwrap();
-    let mut keys: Keys = [None; 7];
+    let mut keys: Keys = [None; 8];
     rebind(&mgr, &mut keys, &cfg);
 
     // ----- menu -----
@@ -696,6 +720,7 @@ pub fn run() {
         snap: mi(&mut cmds, tr("Écran entier"), Cmd::Snap(Mode::Screen)),
         zone: mi(&mut cmds, tr("Zone…"), Cmd::Zone),
         zoneclip: mi(&mut cmds, tr("Zone → presse-papiers"), Cmd::ZoneClip),
+        zonetext: mi(&mut cmds, tr("Zone → texte (OCR)"), Cmd::ZoneText),
         pick: mi(&mut cmds, tr("Pipette"), Cmd::Pick),
         lastzone: mi(&mut cmds, tr("Refaire la dernière zone"), Cmd::Snap(Mode::LastZone)),
         gallery: mi(&mut cmds, tr("Ouvrir la galerie"), Cmd::Gallery),
@@ -704,6 +729,7 @@ pub fn run() {
         clip: ck(&mut cmds, tr("Copier dans le presse-papiers"), false, Cmd::TogClip),
         sound: ck(&mut cmds, tr("Bip sonore"), false, Cmd::TogSound),
         flash: ck(&mut cmds, tr("Clignotement de l'icône"), false, Cmd::TogFlash),
+        preview: ck(&mut cmds, tr("Aperçu flottant"), false, Cmd::TogPreview),
         folder: ck(&mut cmds, tr("Un dossier par fenêtre / jeu"), false, Cmd::TogFolder),
         res,
         d_screen: mi(&mut cmds, "", Cmd::Delayed(Mode::Screen)),
@@ -715,7 +741,7 @@ pub fn run() {
         style: vec![(false, ck(&mut cmds, tr("Moderne"), false, Cmd::Native(false))), (true, ck(&mut cmds, tr("Système"), false, Cmd::Native(true)))],
         autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
         setdir: mi(&mut cmds, "", Cmd::SetDir),
-        keys: (0..7).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
+        keys: (0..8).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
         lang: LANGUAGES.iter().enumerate().map(|(i, (code, _, _))| (*code, ck(&mut cmds, "", false, Cmd::Lang(i)))).collect(),
         s_lang: Submenu::new("", true),
         s_fmt: Submenu::new("", true),
@@ -736,6 +762,7 @@ pub fn run() {
             &it.snap,
             &it.zone,
             &it.zoneclip,
+            &it.zonetext,
             &it.lastzone,
             &PredefinedMenuItem::separator(),
             &it.d_screen,
@@ -792,6 +819,7 @@ pub fn run() {
             &it.clip,
             &it.sound,
             &it.flash,
+            &it.preview,
             &it.folder,
             &PredefinedMenuItem::separator(),
             &it.setdir,
@@ -814,6 +842,7 @@ pub fn run() {
         (Lbl::C(it.clip.clone()), "Copier dans le presse-papiers"),
         (Lbl::C(it.sound.clone()), "Bip sonore"),
         (Lbl::C(it.flash.clone()), "Clignotement de l'icône"),
+        (Lbl::C(it.preview.clone()), "Aperçu flottant"),
         (Lbl::C(it.folder.clone()), "Un dossier par fenêtre / jeu"),
         (Lbl::S(capture.clone()), "Capturer"),
         (Lbl::M(r_open.clone()), "Ouvrir"),
@@ -916,11 +945,12 @@ pub fn run() {
             }
             match keys.iter().position(|k| k.map(|h| h.id()) == Some(e.id())) {
                 Some(0) => trigger(&cfg, Mode::Screen, &tx, &mut pending),
-                Some(1) => open_region(&cfg, &mut region, false),
+                Some(1) => open_region(&cfg, &mut region, "--region"),
                 Some(2) => trigger(&cfg, Mode::Window, &tx, &mut pending),
                 Some(3) => trigger(&cfg, Mode::LastZone, &tx, &mut pending),
                 Some(4) => open_gallery(&mut gallery, false),
-                Some(5) => open_region(&cfg, &mut region, true),
+                Some(5) => open_region(&cfg, &mut region, "--region-clip"),
+                Some(7) => open_region(&cfg, &mut region, "--region-text"),
                 // pipette : la couleur est copiée par `do_pick`, l'icône clignote en vert si elle a marché
                 Some(6) if do_pick(&it) && cfg.flash => {
                     let _ = tray.set_icon(Some(icon(GREEN)));
@@ -948,7 +978,7 @@ pub fn run() {
         }
         let mut todo: Vec<Cmd> = Vec::new();
         while let Ok(e) = MenuEvent::receiver().try_recv() {
-            if let Some(c) = cmds.get(&e.id).copied() {
+            if let Some(c) = cmds.get(&e.id).cloned() {
                 todo.push(c);
             }
         }
@@ -972,8 +1002,10 @@ pub fn run() {
                     shoot(&cfg, m, &tx, false);
                 }
                 Cmd::Delayed(m) => pending = Some((now + Duration::from_secs(delayed_secs(&cfg) as u64), m)),
-                Cmd::Zone => open_region(&cfg, &mut region, false),
-                Cmd::ZoneClip => open_region(&cfg, &mut region, true),
+                Cmd::Zone => open_region(&cfg, &mut region, "--region"),
+                Cmd::ZoneClip => open_region(&cfg, &mut region, "--region-clip"),
+                Cmd::ZoneText => open_region(&cfg, &mut region, "--region-text"),
+                Cmd::Edit(p) => open_editor(&mut gallery, &p),
                 Cmd::Pick => pick_at = Some(now + Duration::from_secs(3)),
                 Cmd::PinLast => {
                     if let Some(i) = list_items(&cfg.save_dir).first() {
@@ -1061,6 +1093,7 @@ pub fn run() {
                 Cmd::TogClip
                 | Cmd::TogSound
                 | Cmd::TogFlash
+                | Cmd::TogPreview
                 | Cmd::TogFolder
                 | Cmd::Res(_)
                 | Cmd::Fmt(_)
@@ -1073,6 +1106,7 @@ pub fn run() {
                         Cmd::TogClip => cfg.clipboard = !cfg.clipboard,
                         Cmd::TogSound => cfg.sound = !cfg.sound,
                         Cmd::TogFlash => cfg.flash = !cfg.flash,
+                        Cmd::TogPreview => cfg.preview = !cfg.preview,
                         Cmd::TogFolder => cfg.folder_per_window = !cfg.folder_per_window,
                         Cmd::Res(w) => cfg.target_width = w,
                         Cmd::Fmt(jpg) => cfg.format = if jpg { "jpg" } else { "png" }.into(),

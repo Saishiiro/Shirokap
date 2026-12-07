@@ -21,6 +21,7 @@ enum Tool {
     Text,
     Step,
     Eraser,
+    Crop,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -52,6 +53,7 @@ enum Op {
     Text { pos: Pos2, text: String, col: [u8; 3], size: f32 },
     Step { pos: Pos2, n: u32, col: [u8; 3], size: f32 },
     Erase { pts: Vec<Pos2>, w: f32 }, // gomme : restaure les pixels d'origine
+    Crop { a: Pos2, b: Pos2 },        // rognage : ne garde que ce rectangle (coordonnées de l'image à ce moment-là)
 }
 
 pub enum Exit {
@@ -64,6 +66,7 @@ pub enum Exit {
 pub struct Editor {
     path: PathBuf,
     img: RgbaImage,
+    orig: RgbaImage, // image d'origine rognée comme l'image affichée (ce que la gomme fait réapparaître)
     base: RgbaImage, // image + toutes les annotations déjà appliquées (ce qu'on voit à l'écran)
     tex: egui::TextureHandle,
     ops: Vec<Op>,
@@ -308,8 +311,29 @@ fn draw_text(img: &mut RgbaImage, fonts: &[FontRef], pos: Pos2, text: &str, size
     }
 }
 
+/// Rectangle entier de `a`-`b` dans l'image (au moins 1 × 1 pixel).
+fn crop_box(img: &RgbaImage, a: Pos2, b: Pos2) -> (u32, u32, u32, u32) {
+    let (x0, y0, x1, y1) = bounds(img, a, b);
+    let x0 = x0.min(img.width().saturating_sub(1));
+    let y0 = y0.min(img.height().saturating_sub(1));
+    (x0, y0, x1.max(x0 + 1).min(img.width()) - x0, y1.max(y0 + 1).min(img.height()) - y0)
+}
+
+/// Applique une annotation à l'image affichée ; le rognage s'applique aussi à l'image d'origine
+/// (la gomme doit faire réapparaître les bons pixels ensuite).
+fn apply_both(base: &mut RgbaImage, orig: &mut RgbaImage, op: &Op) {
+    if let Op::Crop { a, b } = op {
+        let (x, y, w, h) = crop_box(base, *a, *b);
+        *base = image::imageops::crop_imm(base, x, y, w, h).to_image();
+        *orig = image::imageops::crop_imm(orig, x, y, w, h).to_image();
+    } else {
+        apply(base, orig, op);
+    }
+}
+
 fn apply(img: &mut RgbaImage, orig: &RgbaImage, op: &Op) {
     match op {
+        Op::Crop { .. } => {} // voir apply_both
         Op::Erase { pts, w } => {
             if pts.len() == 1 {
                 erase_disc(img, orig, pts[0].x, pts[0].y, (*w / 2.0).max(0.5));
@@ -381,7 +405,7 @@ fn apply(img: &mut RgbaImage, orig: &RgbaImage, op: &Op) {
 fn paint_op(p: &egui::Painter, op: &Op, o: Pos2, s: f32) {
     let sp = |q: Pos2| o + q.to_vec2() * s;
     match op {
-        Op::Erase { .. } => {}
+        Op::Erase { .. } | Op::Crop { .. } => {}
         Op::Pen { pts, col, w } => {
             let st = Stroke::new(*w * s, rgb(*col));
             for q in pts {
@@ -553,6 +577,7 @@ impl Editor {
         Some(Editor {
             path: path.to_path_buf(),
             base: img.clone(),
+            orig: img.clone(),
             img,
             tex,
             ops: Vec::new(),
@@ -616,8 +641,12 @@ impl Editor {
     /// Ajoute une annotation. `applied` = déjà dessinée sur l'image (cas de la gomme, appliquée en direct).
     fn commit(&mut self, op: Op, applied: bool) {
         if !applied {
-            apply(&mut self.base, &self.img, &op);
+            let resized = matches!(op, Op::Crop { .. });
+            apply_both(&mut self.base, &mut self.orig, &op);
             self.upload_full();
+            if resized {
+                self.zoom = Default::default(); // nouvelle taille : on revient à « ajusté »
+            }
         }
         self.ops.push(op);
         self.redo.clear(); // une nouvelle annotation remplace ce qu'on aurait pu rétablir
@@ -625,11 +654,16 @@ impl Editor {
 
     /// Recalcule l'image depuis l'original en rejouant toutes les annotations.
     fn rebuild(&mut self) {
-        self.base = self.img.clone();
+        let before = self.base.dimensions();
+        let (mut base, mut orig) = (self.img.clone(), self.img.clone());
         for op in &self.ops {
-            apply(&mut self.base, &self.img, op);
+            apply_both(&mut base, &mut orig, op);
         }
+        (self.base, self.orig) = (base, orig);
         self.upload_full();
+        if self.base.dimensions() != before {
+            self.zoom = Default::default();
+        }
     }
 
     fn undo(&mut self) {
@@ -642,8 +676,12 @@ impl Editor {
     /// Remet la dernière annotation annulée.
     fn redo(&mut self) {
         if let Some(op) = self.redo.pop() {
-            apply(&mut self.base, &self.img, &op);
+            let resized = matches!(op, Op::Crop { .. });
+            apply_both(&mut self.base, &mut self.orig, &op);
             self.upload_full();
+            if resized {
+                self.zoom = Default::default();
+            }
             self.ops.push(op);
         }
     }
@@ -719,6 +757,7 @@ impl Editor {
                                 (Tool::Text, icons::TEXT, tr("Texte")),
                                 (Tool::Step, icons::STEP, tr("Étape n°")),
                                 (Tool::Eraser, icons::ERASER, tr("Gomme")),
+                                (Tool::Crop, icons::CROP, tr("Rogner")),
                             ] {
                                 if tool_btn(ui, self.tool == t, i, n, false).clicked() {
                                     self.tool = t;
@@ -782,14 +821,14 @@ impl Editor {
         crate::gallery::ui_kit::contained(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                if !matches!(self.tool, Tool::Eraser | Tool::Blur) {
+                if !matches!(self.tool, Tool::Eraser | Tool::Blur | Tool::Crop) {
                     color_button(ui, "annot", &mut self.col);
                 }
                 let weak = ui.visuals().weak_text_color();
                 let size = match self.tool {
                     Tool::Text | Tool::Step => Some((tr("Taille"), &mut self.tsize, 12.0..=160.0)),
                     Tool::Eraser => Some((tr("Taille"), &mut self.ew, 4.0..=120.0)),
-                    Tool::Highlight | Tool::Blur => None,
+                    Tool::Highlight | Tool::Blur | Tool::Crop => None,
                     _ => Some((tr("épaisseur"), &mut self.width, 2.0..=30.0)),
                 };
                 if let Some((name, v, range)) = size {
@@ -819,7 +858,9 @@ impl Editor {
                         cancel = true;
                     }
                 } else {
-                    let hint = if self.status.is_empty() {
+                    let hint = if self.tool == Tool::Crop {
+                        tr("Rogner : glisse sur l'image pour garder seulement ce rectangle · Ctrl+Z pour revenir en arrière")
+                    } else if self.status.is_empty() {
                         tr("Glisse sur l'image pour annoter · Texte et Étape n° : clique à l'endroit voulu · Gomme : repasse sur une annotation pour l'effacer")
                     } else {
                         self.status.as_str()
@@ -859,7 +900,7 @@ impl Editor {
 
         // zone de dessin : toute la place restante ; l'image s'y affiche avec le zoom
         // (molette : zoom · clic molette ou Espace + glisser : déplacer · + − 0 1 au clavier)
-        let isz = vec2(self.img.width() as f32, self.img.height() as f32);
+        let isz = vec2(self.base.width() as f32, self.base.height() as f32);
         let (area, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let pan = crate::zoom::Pan::Middle { space: self.cur.is_none() && self.pending.is_none() };
         let keys = self.pending.is_none() && !ui.ctx().wants_keyboard_input();
@@ -893,7 +934,7 @@ impl Editor {
                     }
                     Tool::Eraser => {
                         let ew = self.ew;
-                        erase_disc(&mut self.base, &self.img, q.x, q.y, ew / 2.0);
+                        erase_disc(&mut self.base, &self.orig, q.x, q.y, ew / 2.0);
                         self.mark_dirty(q, q, ew / 2.0);
                         self.commit(Op::Erase { pts: vec![q], w: ew }, true);
                     }
@@ -911,9 +952,10 @@ impl Editor {
                     Tool::Shape => self.cur = Some(Op::Shape { kind: self.shape, a: q, b: q, col, w }),
                     Tool::Highlight => self.cur = Some(Op::Highlight { a: q, b: q, col }),
                     Tool::Blur => self.cur = Some(Op::Blur { a: q, b: q }),
+                    Tool::Crop => self.cur = Some(Op::Crop { a: q, b: q }),
                     Tool::Eraser => {
                         let ew = self.ew;
-                        erase_disc(&mut self.base, &self.img, q.x, q.y, ew / 2.0);
+                        erase_disc(&mut self.base, &self.orig, q.x, q.y, ew / 2.0);
                         self.mark_dirty(q, q, ew / 2.0);
                         self.cur = Some(Op::Erase { pts: vec![q], w: ew });
                     }
@@ -930,6 +972,8 @@ impl Editor {
                     Some(Op::Shape { b, .. })
                     | Some(Op::Highlight { b, .. })
                     | Some(Op::Blur { b, .. }) => *b = q,
+                    // le rognage reste dans l'image
+                    Some(Op::Crop { b, .. }) => *b = q.clamp(pos2(0.0, 0.0), pos2(self.base.width() as f32, self.base.height() as f32)),
                     Some(Op::Erase { pts, w }) => {
                         let last = pts.last().copied().unwrap_or(q);
                         stamp = Some((last, *w));
@@ -938,7 +982,7 @@ impl Editor {
                     _ => {}
                 }
                 if let Some((last, w)) = stamp {
-                    erase_line(&mut self.base, &self.img, last, q, w); // la gomme agit en direct
+                    erase_line(&mut self.base, &self.orig, last, q, w); // la gomme agit en direct
                     self.mark_dirty(last, q, w / 2.0);
                 }
             }
@@ -946,7 +990,11 @@ impl Editor {
         if resp.drag_stopped_by(egui::PointerButton::Primary) {
             if let Some(op) = self.cur.take() {
                 let applied = matches!(op, Op::Erase { .. });
-                self.commit(op, applied);
+                // un rognage minuscule (simple clic) est ignoré
+                let tiny = matches!(&op, Op::Crop { a, b } if (a.x - b.x).abs() < 4.0 || (a.y - b.y).abs() < 4.0);
+                if !tiny {
+                    self.commit(op, applied);
+                }
             }
         }
         if let Some([x0, y0, x1, y1]) = self.dirty.take() {
@@ -957,7 +1005,18 @@ impl Editor {
         let p = ui.painter_at(area.intersect(rect));
         p.image(self.tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         if let Some(op) = &self.cur {
-            if !matches!(op, Op::Erase { .. }) {
+            if let Op::Crop { a, b } = op {
+                // aperçu du rognage : ce qui sera coupé est assombri, avec la taille gardée
+                let s = Rect::from_min_max(rect.min + a.min(*b).to_vec2() * scale, rect.min + a.max(*b).to_vec2() * scale);
+                let dim = Color32::from_black_alpha(150);
+                p.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, s.min.y)), 0.0, dim);
+                p.rect_filled(Rect::from_min_max(pos2(rect.min.x, s.max.y), rect.max), 0.0, dim);
+                p.rect_filled(Rect::from_min_max(pos2(rect.min.x, s.min.y), pos2(s.min.x, s.max.y)), 0.0, dim);
+                p.rect_filled(Rect::from_min_max(pos2(s.max.x, s.min.y), pos2(rect.max.x, s.max.y)), 0.0, dim);
+                p.rect_stroke(s, 0.0, Stroke::new(1.5_f32, Color32::WHITE));
+                let (w, h) = ((a.x - b.x).abs().round(), (a.y - b.y).abs().round());
+                p.text(s.min + vec2(6.0, 6.0), Align2::LEFT_TOP, format!("{w} × {h}"), FontId::proportional(14.0), Color32::WHITE);
+            } else if !matches!(op, Op::Erase { .. }) {
                 paint_op(&p, op, rect.min, scale); // aperçu du tracé en cours
             }
         }

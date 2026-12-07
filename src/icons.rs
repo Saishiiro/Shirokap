@@ -97,3 +97,6 @@ pub const REPLACE: &str = "\u{f75a}"; // replace
 pub const MONITOR: &str = "\u{f75b}"; // monitor
 pub const LICENSE: &str = "\u{f75c}"; // scale
 pub const CODE: &str = "\u{f75d}"; // code-xml
+pub const OCR: &str = "\u{f75e}"; // scan-text
+pub const CROP: &str = "\u{f75f}"; // crop
+pub const PREVIEW: &str = "\u{f760}"; // picture-in-picture-2

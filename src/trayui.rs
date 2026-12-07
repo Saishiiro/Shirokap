@@ -181,6 +181,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         chk("tog_clip", icons::CLIPBOARD, tr("Copier dans le presse-papiers"), cfg.clipboard),
         chk("tog_sound", icons::SOUND, tr("Bip sonore"), cfg.sound),
         chk("tog_flash", icons::FLASH, tr("Clignotement de l'icône"), cfg.flash),
+        chk("tog_preview", icons::PREVIEW, tr("Aperçu flottant"), cfg.preview),
         chk("tog_folder", icons::FOLDER_TREE, tr("Un dossier par fenêtre / jeu"), cfg.folder_per_window),
         It::Sep,
         It::Label("Shirokap".to_string()),
@@ -220,6 +221,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
                 act("snap", icons::SYSTEM, tr("Écran entier"), &cfg.hotkey),
                 act("zone", icons::ZONE, tr("Zone…"), &cfg.hotkey_region),
                 act("zone_clip", icons::CLIPBOARD, tr("Zone → presse-papiers"), &cfg.hotkey_region_clip),
+                act("zone_text", icons::OCR, tr("Zone → texte (OCR)"), &cfg.hotkey_ocr),
                 act("snap_last", icons::HISTORY, tr("Refaire la dernière zone"), &cfg.hotkey_last_region),
                 It::Sep,
                 act("delayed_screen", icons::TIMER, &trf("Écran dans {0} s", &[&later]), ""),
@@ -532,7 +534,7 @@ struct Popup {
 /// La langue et le style du menu le ferment (tout le menu change), comme les actions.
 fn keeps_open(id: &str) -> bool {
     ["fmt:", "res:", "mon:", "delay:", "every:"].iter().any(|p| id.starts_with(p))
-        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_folder" | "tog_autostart" | "pause" | "auto")
+        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_folder" | "tog_autostart" | "pause" | "auto")
 }
 
 /// Montre tout de suite le nouveau choix, sans attendre le démon.

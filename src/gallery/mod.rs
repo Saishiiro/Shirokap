@@ -168,7 +168,8 @@ pub fn run_hotkey(idx: usize) {
     keywin::run(idx);
 }
 
-pub fn run(settings: bool) {
+/// `edit` : capture à ouvrir directement dans l'éditeur (depuis l'aperçu flottant).
+pub fn run(settings: bool, edit: Option<String>) {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1100.0, 700.0])
         .with_min_inner_size([720.0, 480.0]);
@@ -190,7 +191,11 @@ pub fn run(settings: bool) {
                     _ => None,
                 })
                 .unwrap_or(0);
-            Ok(Box::new(App::new(&cc.egui_ctx, settings, hwnd)))
+            let mut app = App::new(&cc.egui_ctx, settings, hwnd);
+            if let Some(p) = edit {
+                app.editor = Editor::open(&cc.egui_ctx, std::path::Path::new(&p));
+            }
+            Ok(Box::new(app))
         }),
     );
 }
@@ -458,7 +463,8 @@ impl App {
             3 => &mut self.cfg.hotkey_last_region,
             4 => &mut self.cfg.hotkey_gallery,
             5 => &mut self.cfg.hotkey_region_clip,
-            _ => &mut self.cfg.hotkey_picker,
+            6 => &mut self.cfg.hotkey_picker,
+            _ => &mut self.cfg.hotkey_ocr,
         }
     }
 
@@ -606,6 +612,14 @@ impl eframe::App for App {
                 }
                 // « Ouvrir la galerie » : retour à l'onglet Galerie (visionneuse ou éditeur ouverts y restent)
                 "show" => self.tab = Tab::Gallery,
+                // « Annoter » depuis l'aperçu flottant : l'éditeur s'ouvre sur cette capture
+                s if s.starts_with("edit:") => {
+                    if self.fullscreen && self.view.is_some() {
+                        self.toggle_fullscreen(ctx);
+                    }
+                    self.tab = Tab::Gallery;
+                    self.editor = Editor::open(ctx, std::path::Path::new(&s[5..]));
+                }
                 _ => {}
             }
             self.bring_to_front(ctx);

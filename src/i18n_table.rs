@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 424] = [
+pub static TABLE: [[&str; 5]; 440] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -427,4 +427,20 @@ pub static TABLE: [[&str; 5]; 424] = [
     ["La sauvegarde du journal, s'il y en a une, est gardée.", "The log backup, if there is one, is kept.", "La copia del registro, si existe, se conserva.", "Die Protokollsicherung, falls vorhanden, bleibt erhalten.", "日志备份（如有）会被保留。"],
     ["Dossier des journaux", "Logs folder", "Carpeta de registros", "Protokollordner", "日志文件夹"],
     ["Conditions supplémentaires de Shirokap, en anglais puis en français.", "Shirokap's additional terms, in English then French.", "Condiciones adicionales de Shirokap, en inglés y luego en francés.", "Zusätzliche Bedingungen von Shirokap, auf Englisch, dann auf Französisch.", "Shirokap 的附加条款，先英文后法文。"],
+    ["Aperçu flottant", "Floating preview", "Vista previa flotante", "Schwebende Vorschau", "浮动预览"],
+    ["Zone → texte (OCR)", "Region → text (OCR)", "Zona → texto (OCR)", "Bereich → Text (OCR)", "区域 → 文字（OCR）"],
+    ["Rogner", "Crop", "Recortar", "Zuschneiden", "裁剪"],
+    ["Rogner : glisse sur l'image pour garder seulement ce rectangle · Ctrl+Z pour revenir en arrière", "Crop: drag over the image to keep only that rectangle · Ctrl+Z to go back", "Recortar: arrastra sobre la imagen para conservar solo ese rectángulo · Ctrl+Z para deshacer", "Zuschneiden: Ziehe über das Bild, um nur dieses Rechteck zu behalten · Strg+Z zum Rückgängigmachen", "裁剪：在图片上拖动，只保留该矩形 · Ctrl+Z 撤销"],
+    ["Une vignette de la capture s'affiche quelques secondes dans un coin de l'écran : Copier, Annoter, Épingler ou Supprimer.", "A thumbnail of the screenshot shows for a few seconds in a corner of the screen: Copy, Annotate, Pin or Delete.", "Una miniatura de la captura aparece unos segundos en una esquina de la pantalla: Copiar, Anotar, Fijar o Eliminar.", "Eine Miniatur des Screenshots erscheint einige Sekunden in einer Bildschirmecke: Kopieren, Kommentieren, Anheften oder Löschen.", "截图的缩略图会在屏幕角落显示几秒：复制、标注、固定或删除。"],
+    ["Confirmer ?", "Confirm?", "¿Confirmar?", "Bestätigen?", "确认？"],
+    ["Copiée", "Copied", "Copiada", "Kopiert", "已复制"],
+    ["Supprimer", "Delete", "Eliminar", "Löschen", "删除"],
+    ["Épingler", "Pin", "Fijar", "Anheften", "固定"],
+    ["Aucun texte trouvé dans cette zone", "No text found in this region", "No se encontró texto en esta zona", "Kein Text in diesem Bereich gefunden", "此区域未找到文字"],
+    ["Aucune langue de reconnaissance de texte n'est installée dans Windows", "No text recognition language is installed in Windows", "No hay ningún idioma de reconocimiento de texto instalado en Windows", "In Windows ist keine Sprache für die Texterkennung installiert", "Windows 中未安装文字识别语言"],
+    ["La lecture du texte a échoué (voir le journal)", "Text recognition failed (see the log)", "El reconocimiento de texto falló (ver el registro)", "Die Texterkennung ist fehlgeschlagen (siehe Protokoll)", "文字识别失败（请查看日志）"],
+    ["Lecture du texte…", "Reading the text…", "Leyendo el texto…", "Text wird gelesen…", "正在识别文字…"],
+    ["Paramètres Windows > Heure et langue > Langue et région : ajoute une langue, ou la « reconnaissance optique de caractères » dans les options d'une langue.", "Windows Settings > Time & language > Language & region: add a language, or \"Optical character recognition\" in a language's options.", "Configuración de Windows > Hora e idioma > Idioma y región: agrega un idioma, o el «Reconocimiento óptico de caracteres» en las opciones de un idioma.", "Windows-Einstellungen > Zeit und Sprache > Sprache und Region: Füge eine Sprache hinzu oder in den Optionen einer Sprache die „Optische Zeichenerkennung“.", "Windows 设置 > 时间和语言 > 语言和区域：添加一种语言，或在某种语言的选项中添加“光学字符识别”。"],
+    ["Sélectionne le texte à copier  ·  Échap ou clic droit pour annuler", "Select the text to copy  ·  Esc or right-click to cancel", "Selecciona el texto que quieres copiar  ·  Esc o clic derecho para cancelar", "Wähle den zu kopierenden Text aus  ·  Esc oder Rechtsklick zum Abbrechen", "选择要复制的文字  ·  按 Esc 或右键取消"],
+    ["Texte copié · {0} caractère(s)", "Text copied · {0} character(s)", "Texto copiado · {0} carácter(es)", "Text kopiert · {0} Zeichen", "已复制文字 · {0} 个字符"],
 ];

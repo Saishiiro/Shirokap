@@ -47,12 +47,14 @@ Replace `logo.png`, `logo.ico` or `beep.wav` in `assets/` (keep the same names),
 
 ```
 src/
-  main.rs        entry point: daemon, gallery, region or pin depending on the arguments
+  main.rs        entry point: daemon, gallery, region, pin or preview depending on the arguments
   daemon.rs      tray icon, global hotkeys, captures
   common.rs      configuration, image saving, log, hotkey availability check
   capture.rs     screen capture (Windows.Graphics.Capture, desktop duplication as a fallback)
-  region.rs      region capture (fullscreen window on the chosen screen)
+  ocr.rs         text recognition of an image (Windows.Media.Ocr, offline)
+  region.rs      region capture, to a file, the clipboard or text (fullscreen window on the chosen screen)
   pin.rs         screenshot pinned on top
+  preview.rs     floating preview after a capture
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
@@ -146,12 +148,14 @@ Remplace `logo.png`, `logo.ico` ou `beep.wav` dans `assets/` (en gardant les mê
 
 ```
 src/
-  main.rs        point d'entrée : démon, galerie, zone ou épingle selon les arguments
+  main.rs        point d'entrée : démon, galerie, zone, épingle ou aperçu selon les arguments
   daemon.rs      icône du tray, raccourcis globaux, captures
   common.rs      configuration, enregistrement des images, journal, vérification des raccourcis
   capture.rs     capture d'écran (Windows.Graphics.Capture, duplication du bureau en secours)
-  region.rs      capture de zone (fenêtre plein écran sur l'écran choisi)
+  ocr.rs         reconnaissance du texte d'une image (Windows.Media.Ocr, hors ligne)
+  region.rs      capture de zone, vers un fichier, le presse-papiers ou du texte (fenêtre plein écran sur l'écran choisi)
   pin.rs         capture épinglée au premier plan
+  preview.rs     aperçu flottant après une capture
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations
