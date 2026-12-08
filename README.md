@@ -43,7 +43,7 @@ To check a download, compare its SHA-256 (PowerShell: `Get-FileHash <file>`) wit
 
 ### Features
 
-- **Capture**: full screen (main screen, screen under the mouse or all screens), active window or region, in true 4K or resized (1440p, 1080p, 720p). Region to clipboard, text from a region (OCR, offline), redo the last region, color picker, delay, timelapse, blocklist of sensitive windows, automatic cleanup of old screenshots.
+- **Capture**: full screen (main screen, screen under the mouse or all screens), active window or region (with a pixel magnifier), in true 4K or resized (1440p, 1080p, 720p). File names and subfolders of your choice (window, program, date, month…). Region to clipboard, text from a region (OCR, offline), redo the last region, color picker, delay, timelapse, blocklist of sensitive windows, automatic cleanup of old screenshots.
 - **Tray menu**: quick tiles (screen, region, gallery, color picker), today's count, the latest screenshot, folders, and *Settings* and *Shortcuts* submenus for the everyday settings and every hotkey, without opening the gallery. Modern style matching the app, or the native Windows menu.
 - **Gallery**: thumbnails grouped by day with search, sorting, folder and favorite filters, multi-selection and drag and drop to import. Viewer with smooth zoom, slideshow and fullscreen, slider comparison, statistics (activity calendar, capture hours, folders), command palette (Ctrl+K).
 - **Annotation editor**: pen, shapes, arrows, highlighter, blur, text, numbered steps, eraser, crop; unlimited undo, zoom, save as a copy or replace the original.
@@ -137,7 +137,7 @@ Pour vérifier un téléchargement, compare son SHA-256 (PowerShell : `Get-FileH
 
 ### Fonctionnalités
 
-- **Capture** : plein écran (écran principal, écran sous la souris ou tous les écrans), fenêtre active ou zone, en vraie 4K ou redimensionnée (1440p, 1080p, 720p). Zone vers le presse-papiers, texte d'une zone (OCR, hors ligne), refaire la dernière zone, pipette, délai, timelapse, liste noire de fenêtres sensibles, rangement automatique des vieilles captures.
+- **Capture** : plein écran (écran principal, écran sous la souris ou tous les écrans), fenêtre active ou zone (avec une loupe au pixel près), en vraie 4K ou redimensionnée (1440p, 1080p, 720p). Noms de fichiers et sous-dossiers au choix (fenêtre, programme, date, mois…). Zone vers le presse-papiers, texte d'une zone (OCR, hors ligne), refaire la dernière zone, pipette, délai, timelapse, liste noire de fenêtres sensibles, rangement automatique des vieilles captures.
 - **Menu du tray** : tuiles rapides (écran, zone, galerie, pipette), nombre de captures du jour, dernière capture, dossiers, et sous-menus *Réglages* et *Raccourcis* pour les réglages du quotidien et tous les raccourcis, sans ouvrir la galerie. Style moderne assorti à l'appli, ou menu natif de Windows.
 - **Galerie** : miniatures regroupées par jour avec recherche, tri, filtres par dossier et favoris, sélection multiple et glisser-déposer pour importer. Visionneuse avec zoom fluide, diaporama et plein écran, comparateur à curseur, statistiques (calendrier d'activité, heures de capture, dossiers), palette de commandes (Ctrl+K).
 - **Éditeur d'annotations** : stylo, formes, flèches, surligneur, flou, texte, étapes numérotées, gomme, rognage ; annulation illimitée, zoom, enregistrement en copie ou remplacement de l'original.

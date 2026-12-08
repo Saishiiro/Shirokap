@@ -68,7 +68,8 @@ fn main() {
             "--region-text" => region::Kind::Text,
             _ => region::Kind::Save,
         };
-        region::run(arg(i), kind); // overlay de capture de zone (capture, presse-papiers ou texte)
+        let app = a.get(i + 2).filter(|s| !s.starts_with("--")).cloned().unwrap_or_default();
+        region::run(arg(i), kind, app); // overlay de capture de zone (capture, presse-papiers ou texte)
     } else if let Some(i) = pin_pos {
         pin::run(arg(i)); // capture épinglée à l'écran
     } else if let Some(i) = preview_pos {

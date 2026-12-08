@@ -4,6 +4,13 @@
 
 ## English
 
+### 1.4.1 — in progress
+
+- **Magnifier while selecting a region**: the pixels around the mouse, magnified, with the position and the color of the pixel under it. The arrow keys move the mouse by one pixel (Shift: 10) for a pixel-perfect selection. Can be turned off in Settings > Capture.
+- The size of the selection is shown on a dark label, readable on any background.
+- **File names**: new variables {app} (program of the active window, e.g. "chrome"), {year}, {month} and {day}.
+- **Subfolders by month** ("2026-12"), next to the existing subfolders by window: Settings > Files > Subfolders.
+
 ### 1.4.0 — December 2026
 
 - **Text from a region (OCR)**: select a region, its text is copied to the clipboard. It uses the text recognition built into Windows: offline, nothing is sent anywhere. New hotkey (Ctrl+F11 by default), also in the tray (Capture > Region → text) and in Settings > Shortcuts.
@@ -195,6 +202,13 @@ First stable release.
 ---
 
 ## Français
+
+### 1.4.1 — en cours
+
+- **Loupe pendant la sélection d'une zone** : les pixels autour de la souris, agrandis, avec la position et la couleur du pixel visé. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10) pour une sélection au pixel près. Désactivable dans Paramètres > Capture.
+- La taille de la sélection s'affiche sur une étiquette sombre, lisible sur tous les fonds.
+- **Noms de fichiers** : nouvelles variables {app} (programme de la fenêtre active, par exemple « chrome »), {year}, {month} et {day}.
+- **Sous-dossiers par mois** (« 2026-12 »), en plus des sous-dossiers par fenêtre : Paramètres > Fichiers > Sous-dossiers.
 
 ### 1.4.0 — décembre 2026
 

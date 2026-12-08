@@ -114,6 +114,7 @@ impl App {
                 c.jpg_quality = d.jpg_quality;
                 c.png_level = d.png_level;
                 c.folder_per_window = d.folder_per_window;
+                c.folder_per_month = d.folder_per_month;
                 c.cleanup_days = d.cleanup_days;
                 c.editor = d.editor;
             }
@@ -262,8 +263,12 @@ impl App {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     for (var, what) in [
                         ("{window}", tr("fenêtre")),
+                        ("{app}", tr("programme")),
                         ("{date}", tr("date")),
                         ("{time}", tr("heure")),
+                        ("{year}", tr("année")),
+                        ("{month}", tr("mois")),
+                        ("{day}", tr("jour")),
                         ("{res}", tr("résolution")),
                         ("{n}", tr("numéro")),
                     ] {
@@ -287,8 +292,12 @@ impl App {
                 let name = c
                     .name_template
                     .replace("{window}", "Document")
+                    .replace("{app}", "app")
                     .replace("{date}", &now.format("%Y-%m-%d").to_string())
                     .replace("{time}", &now.format("%Hh%Mm%Ss").to_string())
+                    .replace("{year}", &now.format("%Y").to_string())
+                    .replace("{month}", &now.format("%m").to_string())
+                    .replace("{day}", &now.format("%d").to_string())
                     .replace("{res}", "2560x1440")
                     .replace("{n}", "0001");
                 let name = if name.trim().is_empty() { "capture".to_string() } else { name };
@@ -312,7 +321,14 @@ impl App {
                     segmented(ui, &mut c.png_level, &[(0u8, tr("Rapide")), (1u8, tr("Normale")), (2u8, tr("Maximale"))]);
                 });
             }
-            toggle_row(ui, rows, tr("Un sous-dossier par fenêtre ou jeu"), tr("Range chaque capture dans un dossier au nom de la fenêtre active."), &mut c.folder_per_window);
+            // sous-dossiers : un seul rangement à la fois (la galerie lit un niveau de sous-dossiers)
+            row(ui, rows, tr("Sous-dossiers"), tr("Range chaque capture dans un dossier au nom de la fenêtre active, ou du mois (« 2026-12 »)."), |ui| {
+                let mut mode = if c.folder_per_window { 1u8 } else if c.folder_per_month { 2 } else { 0 };
+                if segmented(ui, &mut mode, &[(0u8, tr("Aucun")), (1u8, tr("Par fenêtre")), (2u8, tr("Par mois"))]) {
+                    c.folder_per_window = mode == 1;
+                    c.folder_per_month = mode == 2;
+                }
+            });
         });
         group(ui, tr("Rangement automatique"), |ui, rows| {
             row(

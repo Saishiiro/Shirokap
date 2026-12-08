@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 442] = [
+pub static TABLE: [[&str; 5]; 450] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -445,4 +445,12 @@ pub static TABLE: [[&str; 5]; 442] = [
     ["Texte copié · {0} caractère(s)", "Text copied · {0} character(s)", "Texto copiado · {0} carácter(es)", "Text kopiert · {0} Zeichen", "已复制文字 · {0} 个字符"],
     ["Loupe pendant la sélection", "Magnifier while selecting", "Lupa durante la selección", "Lupe bei der Auswahl", "选择时显示放大镜"],
     ["Agrandit les pixels autour de la souris quand tu sélectionnes une zone, avec la position et la couleur. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10).", "Magnifies the pixels around the mouse while you select a region, with the position and color. The arrow keys move the mouse by one pixel (Shift: 10).", "Amplía los píxeles alrededor del ratón mientras seleccionas una zona, con la posición y el color. Las flechas del teclado mueven el ratón un píxel (Mayús: 10).", "Vergrößert die Pixel um die Maus, während du einen Bereich auswählst, mit Position und Farbe. Die Pfeiltasten bewegen die Maus um ein Pixel (Umschalt: 10).", "选择区域时放大鼠标周围的像素，并显示位置和颜色。方向键可将鼠标移动一个像素（Shift：10 个）。"],
+    ["Par fenêtre", "By window", "Por ventana", "Nach Fenster", "按窗口"],
+    ["Par mois", "By month", "Por mes", "Nach Monat", "按月"],
+    ["Range chaque capture dans un dossier au nom de la fenêtre active, ou du mois (« 2026-12 »).", "Puts each screenshot in a folder named after the active window, or the month (\"2026-12\").", "Guarda cada captura en una carpeta con el nombre de la ventana activa o del mes («2026-12»).", "Legt jeden Screenshot in einen Ordner mit dem Namen des aktiven Fensters oder des Monats („2026-12“).", "将每张截图放入以当前窗口或月份（“2026-12”）命名的文件夹。"],
+    ["Sous-dossiers", "Subfolders", "Subcarpetas", "Unterordner", "子文件夹"],
+    ["année", "year", "año", "Jahr", "年"],
+    ["jour", "day", "día", "Tag", "日"],
+    ["mois", "month", "mes", "Monat", "月"],
+    ["programme", "program", "programa", "Programm", "程序"],
 ];

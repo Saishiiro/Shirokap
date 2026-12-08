@@ -365,6 +365,15 @@ fn active_title() -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
 
+/// Nom du programme de la fenêtre active, sans « .exe » (« chrome », « notepad »…), pour {app}.
+fn active_app() -> String {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+    exe_of(pid)
+        .and_then(|p| std::path::Path::new(&p).file_stem().map(|s| s.to_string_lossy().to_string()))
+        .unwrap_or_default()
+}
+
 fn grab_at(x: i32, y: i32) -> Option<RgbaImage> {
     crate::capture::monitor(&xcap::Monitor::from_point(x, y).ok()?)
 }
@@ -449,6 +458,7 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
     if is_blocked(&cfg.blocklist, &title) {
         return; // fenêtre sensible : on ne capture pas
     }
+    let app = active_app();
     // pendant une capture, on quitte le mode efficacité : la capture et l'encodage vont à pleine vitesse
     set_efficiency(false);
     let Some(img) = grab(cfg, mode) else {
@@ -459,7 +469,7 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
     };
     let (cfg, tx) = (cfg.clone(), tx.clone());
     std::thread::spawn(move || {
-        if let Some(path) = finish(&cfg, opaque(img), &title) {
+        if let Some(path) = finish(&cfg, opaque(img), &title, &app) {
             let _ = tx.send(!quiet);
             if !quiet {
                 show_preview(&cfg, &path); // pas pendant un timelapse
@@ -501,6 +511,7 @@ fn auto_cfg(cfg: &Config) -> Config {
     c.clipboard = false;
     c.sound = false;
     c.folder_per_window = false;
+    c.folder_per_month = false;
     c.save_dir = PathBuf::from(&cfg.save_dir).join("Timelapse").display().to_string();
     c
 }
@@ -562,7 +573,8 @@ fn open_region(cfg: &Config, child: &mut Option<Child>, kind: &str) {
         return;
     }
     let t = clean(&title, 40);
-    *child = spawn_self(&[kind, t.as_str()]);
+    let app = active_app();
+    *child = spawn_self(&[kind, t.as_str(), app.as_str()]);
 }
 
 /// Ouvre le menu moderne (un petit processus avec une fenêtre dessinée aux couleurs de l'appli).
@@ -1107,7 +1119,12 @@ pub fn run() {
                         Cmd::TogSound => cfg.sound = !cfg.sound,
                         Cmd::TogFlash => cfg.flash = !cfg.flash,
                         Cmd::TogPreview => cfg.preview = !cfg.preview,
-                        Cmd::TogFolder => cfg.folder_per_window = !cfg.folder_per_window,
+                        Cmd::TogFolder => {
+                            cfg.folder_per_window = !cfg.folder_per_window;
+                            if cfg.folder_per_window {
+                                cfg.folder_per_month = false; // un seul rangement à la fois
+                            }
+                        }
                         Cmd::Res(w) => cfg.target_width = w,
                         Cmd::Fmt(jpg) => cfg.format = if jpg { "jpg" } else { "png" }.into(),
                         Cmd::Mon(i) => cfg.monitor_mode = MONS[i].0.into(),

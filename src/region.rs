@@ -40,6 +40,7 @@ struct Region {
     cur: Option<egui::Pos2>,
     jobs: Arc<Mutex<Vec<JoinHandle<()>>>>,
     kind: Kind,
+    app: String,
     /// zone choisie en mode texte, et l'état de sa lecture (partagé avec le fil qui lit)
     text_sel: Option<Rect>,
     text: Arc<Mutex<TextState>>,
@@ -59,7 +60,8 @@ fn place_window(x: i32, y: i32, w: i32, h: i32) {
 }
 
 /// Overlay plein écran sur l'écran où se trouve le curseur : l'écran est figé, on trace un rectangle.
-pub fn run(title: String, kind: Kind) {
+/// `app` : programme de la fenêtre active (pour {app} dans le nom du fichier).
+pub fn run(title: String, kind: Kind, app: String) {
     let Some((img, mx, my)) = monitor_shot_at_cursor() else { return }; // capture AVANT d'afficher la fenêtre
     let cfg = Config::load();
     let jobs: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
@@ -93,6 +95,7 @@ pub fn run(title: String, kind: Kind) {
                 cur: None,
                 jobs: j2,
                 kind,
+                app,
                 text_sel: None,
                 text: Arc::new(Mutex::new(TextState::Reading)),
                 text_done: None,
@@ -141,12 +144,12 @@ impl Region {
             return;
         }
         save_last_region(x, y, w, h, self.origin.0, self.origin.1);
-        let (cfg, title, clip) = (self.cfg.clone(), self.title.clone(), self.kind == Kind::Clip);
+        let (cfg, title, app, clip) = (self.cfg.clone(), self.title.clone(), self.app.clone(), self.kind == Kind::Clip);
         let handle = std::thread::spawn(move || {
             if clip {
                 copy_to_clipboard(&crop);
             } else {
-                if let Some(path) = finish(&cfg, crop, &title) {
+                if let Some(path) = finish(&cfg, crop, &title, &app) {
                     show_preview(&cfg, &path);
                 }
             }

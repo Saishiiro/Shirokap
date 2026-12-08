@@ -45,11 +45,12 @@ pub struct Config {
     pub target_width: u32,      // 0 = résolution native, sinon largeur de sortie (3840 = 4K)
     pub delay_secs: u32,
     pub save_dir: String,
-    pub name_template: String,  // {window} {date} {time} {res} {n}
+    pub name_template: String,  // {window} {app} {date} {time} {year} {month} {day} {res} {n}
     pub format: String,         // "png" | "jpg"
     pub jpg_quality: u8,
     pub png_level: u8,          // 0 rapide, 1 normal, 2 maximal
     pub folder_per_window: bool,
+    pub folder_per_month: bool, // un sous-dossier par mois (« 2026-12 ») ; ignoré si « par fenêtre » est activé
     pub clipboard: bool,
     pub sound: bool,
     pub flash: bool,
@@ -172,6 +173,7 @@ impl Default for Config {
             jpg_quality: 90,
             png_level: 0,
             folder_per_window: false,
+            folder_per_month: false,
             clipboard: false, // à activer dans les paramètres si on le souhaite
             sound: false,
             flash: true,
@@ -533,7 +535,8 @@ pub fn copy_to_clipboard(img: &RgbaImage) {
 }
 
 /// Redimensionne (4K…), nomme, sauvegarde, crée la miniature, copie, bipe. Renvoie le chemin.
-pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str) -> Option<PathBuf> {
+/// `title` : titre de la fenêtre active au moment de la capture ; `app` : nom de son programme (« chrome »).
+pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Option<PathBuf> {
     if cfg.target_width > 0 && img.width() != cfg.target_width {
         let h = (img.height() as u64 * cfg.target_width as u64 / img.width().max(1) as u64).max(1) as u32;
         img = image::imageops::resize(&img, cfg.target_width, h, FilterType::Lanczos3);
@@ -542,17 +545,25 @@ pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str) -> Option<PathBuf> 
     if title.is_empty() {
         title = "Bureau".into();
     }
+    let now = chrono::Local::now();
     let mut dir = PathBuf::from(&cfg.save_dir);
     if cfg.folder_per_window {
         dir.push(&title);
+    } else if cfg.folder_per_month {
+        dir.push(now.format("%Y-%m").to_string());
     }
     let n_str = format!("{:04}", fs::read_dir(&dir).map(|d| d.flatten().count()).unwrap_or(0) + 1);
-    let now = chrono::Local::now();
+    let app = clean(app, 40);
+    let app = if app.is_empty() { "app".to_string() } else { app };
     let name = clean(
         &cfg.name_template
             .replace("{window}", &title)
+            .replace("{app}", &app)
             .replace("{date}", &now.format("%Y-%m-%d").to_string())
             .replace("{time}", &now.format("%Hh%Mm%Ss").to_string())
+            .replace("{year}", &now.format("%Y").to_string())
+            .replace("{month}", &now.format("%m").to_string())
+            .replace("{day}", &now.format("%d").to_string())
             .replace("{res}", &format!("{}x{}", img.width(), img.height()))
             .replace("{n}", &n_str),
         120,
