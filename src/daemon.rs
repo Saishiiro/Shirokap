@@ -73,6 +73,7 @@ enum Cmd {
     Pause,
     Quit,
     RestartAdmin, // relancer Shirokap en administrateur (tâche planifiée)
+    TogAdmin,     // démarrer en administrateur (tâche planifiée), oui / non
     TogClip,
     TogSound,
     TogFlash,
@@ -275,6 +276,7 @@ struct Items {
     every: Vec<(u32, CheckMenuItem)>,
     style: Vec<(bool, CheckMenuItem)>,
     autostart: CheckMenuItem,
+    admin: CheckMenuItem,
     setdir: MenuItem,
     keys: Vec<MenuItem>,
     lang: Vec<(&'static str, CheckMenuItem)>,
@@ -388,6 +390,7 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     }
     it.s_style.set_text(format!("{} · {}", tr("Menu"), if native { tr("Système") } else { tr("Moderne") }));
     it.autostart.set_checked(autostart_enabled());
+    it.admin.set_checked(admin_task_exists());
     it.setdir.set_text(tr("Changer le dossier des captures…"));
     let lang_name = |code: &str| match LANGUAGES.iter().find(|l| l.0 == code) {
         Some(("auto", _, _)) | None => tr("Automatique (langue de Windows)").to_string(),
@@ -743,6 +746,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "pause" => Cmd::Pause,
         "quit" => Cmd::Quit,
         "restart_admin" => Cmd::RestartAdmin,
+        "tog_admin" => Cmd::TogAdmin,
         "tog_clip" => Cmd::TogClip,
         "tog_sound" => Cmd::TogSound,
         "tog_flash" => Cmd::TogFlash,
@@ -825,6 +829,7 @@ pub fn run() {
         every: EVERY.iter().map(|(i, l)| (*i, ck(&mut cmds, l, false, Cmd::Every(*i)))).collect(),
         style: vec![(false, ck(&mut cmds, tr("Moderne"), false, Cmd::Native(false))), (true, ck(&mut cmds, tr("Système"), false, Cmd::Native(true)))],
         autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
+        admin: ck(&mut cmds, tr("Démarrer en administrateur"), false, Cmd::TogAdmin),
         setdir: mi(&mut cmds, "", Cmd::SetDir),
         keys: (0..8).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
         lang: LANGUAGES.iter().enumerate().map(|(i, (code, _, _))| (*code, ck(&mut cmds, "", false, Cmd::Lang(i)))).collect(),
@@ -914,6 +919,7 @@ pub fn run() {
             &PredefinedMenuItem::separator(),
             &it.setdir,
             &it.autostart,
+            &it.admin,
             &it.s_lang,
             &it.s_style,
         ])
@@ -947,6 +953,7 @@ pub fn run() {
         (Lbl::S(quick.clone()), "Réglages"),
         (Lbl::S(shortcuts.clone()), "Raccourcis"),
         (Lbl::C(it.autostart.clone()), "Lancer avec Windows"),
+        (Lbl::C(it.admin.clone()), "Démarrer en administrateur"),
         (Lbl::C(it.style[0].1.clone()), "Moderne"),
         (Lbl::C(it.style[1].1.clone()), "Système"),
         (Lbl::M(settings.clone()), "Paramètres…"),
@@ -1010,6 +1017,10 @@ pub fn run() {
 
     let (tx, rx) = mpsc::channel::<bool>();
     let (dir_tx, dir_rx) = mpsc::channel::<String>(); // dossier choisi depuis le menu
+    // démarrage en administrateur changé depuis le menu : (activé ?, résultat), une fois que Windows a
+    // eu sa confirmation ; pas d'autre changement tant qu'elle est en attente
+    let (admin_tx, admin_rx) = mpsc::channel::<(bool, Result<(), String>)>();
+    let mut admin_busy = false;
     let mut paused = false;
     let mut auto_on = false;
     let mut auto_next: Option<Instant> = None;
@@ -1094,6 +1105,21 @@ pub fn run() {
                 todo.push(c);
             }
         }
+        // démarrage en administrateur : confirmation de Windows obtenue (ou refusée)
+        while let Ok((on, r)) = admin_rx.try_recv() {
+            admin_busy = false;
+            match r {
+                Ok(()) => {
+                    log(if on { "administrator start turned on" } else { "administrator start turned off" });
+                    // activé depuis le menu : on passe tout de suite en administrateur
+                    if on && !is_elevated() {
+                        todo.push(Cmd::RestartAdmin);
+                    }
+                }
+                Err(e) => log(&format!("administrator start: {e}")),
+            }
+            sync(&it, &cfg, today);
+        }
         for cmd in todo {
             match cmd {
                 Cmd::Gallery => open_gallery(&mut gallery, false),
@@ -1159,13 +1185,33 @@ pub fn run() {
                     log("quit from the tray menu");
                     *flow = ControlFlow::Exit;
                 }
-                Cmd::TogAutostart => {
+                Cmd::TogAutostart if !admin_busy => {
                     // le désactiver peut retirer la tâche « en administrateur » : Windows demande alors
                     // une confirmation, qu'on attend hors du fil du tray
                     let on = !autostart_enabled();
                     it.autostart.set_checked(on);
-                    std::thread::spawn(move || set_autostart(on));
+                    if !on && admin_task_exists() {
+                        it.admin.set_checked(false);
+                        admin_busy = true;
+                        let tx = admin_tx.clone();
+                        std::thread::spawn(move || {
+                            set_autostart(false);
+                            let _ = tx.send((false, if admin_task_exists() { Err("cancelled".into()) } else { Ok(()) }));
+                        });
+                    } else {
+                        set_autostart(on);
+                    }
                 }
+                Cmd::TogAdmin if !admin_busy => {
+                    let on = !admin_task_exists();
+                    it.admin.set_checked(on);
+                    admin_busy = true;
+                    let tx = admin_tx.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send((on, set_admin_start(on)));
+                    });
+                }
+                Cmd::TogAutostart | Cmd::TogAdmin => sync(&it, &cfg, today), // confirmation déjà en attente
                 Cmd::RestartAdmin => {
                     let reopen = running(&mut gallery);
                     close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);

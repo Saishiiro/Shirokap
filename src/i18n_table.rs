@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 463] = [
+pub static TABLE: [[&str; 5]; 464] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -466,4 +466,5 @@ pub static TABLE: [[&str; 5]; 463] = [
     ["L'option s'applique au prochain démarrage de Windows, ou tout de suite en redémarrant Shirokap.", "The option applies the next time Windows starts, or right away if you restart Shirokap.", "La opción se aplica al próximo inicio de Windows, o enseguida si reinicias Shirokap.", "Die Option gilt ab dem nächsten Windows-Start, oder sofort, wenn du Shirokap neu startest.", "此选项将在下次 Windows 启动时生效，或重启 Shirokap 立即生效。"],
     ["Redémarrer en administrateur", "Restart as administrator", "Reiniciar como administrador", "Als Administrator neu starten", "以管理员身份重启"],
     ["Shirokap redémarre en administrateur…", "Shirokap is restarting as administrator…", "Shirokap se reinicia como administrador…", "Shirokap wird als Administrator neu gestartet…", "Shirokap 正以管理员身份重启…"],
+    ["Démarrer en administrateur", "Start as administrator", "Iniciar como administrador", "Als Administrator starten", "以管理员身份启动"],
 ];

@@ -196,6 +196,8 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         It::Label("Shirokap".to_string()),
         act("set_dir", icons::FOLDER, &trf("Dossier : {0}", &[&dir_tail]), ""),
         chk("tog_autostart", icons::POWER, tr("Lancer avec Windows"), autostart_enabled()),
+        // ferme le menu : Windows demande une confirmation, puis Shirokap redémarre en administrateur
+        chk("tog_admin", icons::SHIELD, tr("Démarrer en administrateur"), admin_task_exists()),
         // langue : codes courts (« 中文 » demanderait la police chinoise, chargée seulement si besoin)
         choice(
             icons::LANGUAGE,
