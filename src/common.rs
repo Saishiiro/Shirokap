@@ -275,6 +275,11 @@ pub fn preview_pid_path() -> PathBuf {
     proj().data_local_dir().join("preview.pid")
 }
 
+/// Laissé par un Shirokap qui redémarre en administrateur depuis les paramètres : le nouveau les rouvre.
+pub fn reopen_settings_path() -> PathBuf {
+    proj().data_local_dir().join("reopen_settings")
+}
+
 pub fn gallery_cmd_path() -> PathBuf {
     proj().data_local_dir().join("gallery_cmd.txt")
 }
@@ -682,10 +687,25 @@ pub fn delayed_secs(cfg: &Config) -> u32 {
     }
 }
 
+/// Lancé avec Windows : par la clé « Run » du registre, ou par la tâche planifiée en administrateur.
 pub fn autostart_enabled() -> bool {
+    run_key_enabled() || admin_task_exists()
+}
+/// La clé « Run » (lancement avec Windows sans droits administrateur) est-elle présente ?
+pub fn run_key_enabled() -> bool {
     hidden(Command::new("reg").args(["query", RUN_KEY, "/v", "Shirokap"]))
 }
+/// Lancement avec Windows, sans droits administrateur (clé « Run »). Le désactiver retire aussi la tâche
+/// en administrateur, ce qui demande une confirmation de Windows : à appeler hors du fil de l'interface.
 pub fn set_autostart(on: bool) {
+    if !on && admin_task_exists() {
+        let _ = set_admin_start(false);
+    }
+    set_run_key(on);
+}
+
+/// La clé « Run » seule (lancement avec Windows sans droits administrateur).
+pub fn set_run_key(on: bool) {
     if on {
         // si l'entrée avait été désactivée dans le Gestionnaire des tâches, on la réactive
         hidden(Command::new("reg").args([
@@ -701,6 +721,182 @@ pub fn set_autostart(on: bool) {
     } else {
         hidden(Command::new("reg").args(["delete", RUN_KEY, "/v", "Shirokap", "/f"]));
     }
+}
+
+// ---------- démarrage en administrateur (tâche planifiée) ----------
+/// Nom de la tâche planifiée qui lance Shirokap en administrateur à l'ouverture de session.
+const ADMIN_TASK: &str = "Shirokap";
+/// Argument passé par la tâche : le nouveau Shirokap attend que l'ancien se soit arrêté.
+pub const ELEVATED_ARG: &str = "--elevated-start";
+
+/// Ce processus tourne-t-il en administrateur ?
+pub fn is_elevated() -> bool {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, HANDLE},
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+    unsafe {
+        let mut tok: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok) == 0 {
+            return false;
+        }
+        let mut e = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut len = 0u32;
+        let ok = GetTokenInformation(tok, TokenElevation, &mut e as *mut _ as *mut _, size_of::<TOKEN_ELEVATION>() as u32, &mut len);
+        CloseHandle(tok);
+        ok != 0 && e.TokenIsElevated != 0
+    }
+}
+
+/// Identifiant (SID) du compte qui lance Shirokap : la tâche planifiée tourne pour ce compte-là, même si
+/// c'est un autre compte (administrateur) qui confirme sa création.
+fn user_sid() -> Option<String> {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, LocalFree, HANDLE},
+        Security::{Authorization::ConvertSidToStringSidW, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+    unsafe {
+        let mut tok: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok) == 0 {
+            return None;
+        }
+        let mut buf = [0u64; 64]; // TOKEN_USER suivi du SID (aligné pour le pointeur qu'il contient)
+        let mut len = 0u32;
+        let ok = GetTokenInformation(tok, TokenUser, buf.as_mut_ptr() as _, size_of_val(&buf) as u32, &mut len);
+        CloseHandle(tok);
+        if ok == 0 {
+            return None;
+        }
+        let tu = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut s: windows_sys::core::PWSTR = std::ptr::null_mut();
+        if ConvertSidToStringSidW(tu.User.Sid, &mut s) == 0 || s.is_null() {
+            return None;
+        }
+        let n = (0..).take_while(|&i| *s.add(i) != 0).count();
+        let out = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+        LocalFree(s as _);
+        Some(out)
+    }
+}
+
+/// La tâche « lancer en administrateur » existe-t-elle ? Lu dans le registre (rapide) ; si Windows en
+/// refuse l'accès, on demande à schtasks.
+pub fn admin_task_exists() -> bool {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ};
+    let path: Vec<u16> = format!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\{ADMIN_TASK}")
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    let mut k: HKEY = std::ptr::null_mut();
+    match unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.as_ptr(), 0, KEY_READ, &mut k) } {
+        0 => {
+            unsafe { RegCloseKey(k) };
+            true
+        }
+        2 => false, // ERROR_FILE_NOT_FOUND
+        _ => hidden(Command::new("schtasks").args(["/Query", "/TN", ADMIN_TASK])),
+    }
+}
+
+/// Lance un programme en administrateur, fenêtre cachée, et attend qu'il finisse. Windows demande
+/// une confirmation (UAC) ; Err si elle est refusée. Bloquant : à appeler hors du fil de l'interface.
+fn run_elevated(file: &str, params: &str) -> Result<u32, String> {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE},
+        UI::{
+            Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW},
+            WindowsAndMessaging::SW_HIDE,
+        },
+    };
+    let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (verb, file, params) = (w("runas"), w(file), w(params));
+    unsafe {
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = params.as_ptr();
+        info.nShow = SW_HIDE;
+        if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
+            return Err("cancelled".into()); // confirmation refusée, ou lancement impossible
+        }
+        WaitForSingleObject(info.hProcess, INFINITE);
+        let mut code = 1u32;
+        GetExitCodeProcess(info.hProcess, &mut code);
+        CloseHandle(info.hProcess);
+        Ok(code)
+    }
+}
+
+/// Active ou désactive le démarrage en administrateur. Activé : une tâche planifiée lance Shirokap en
+/// administrateur à l'ouverture de session (sans confirmation à chaque fois) et remplace la clé « Run ».
+/// Désactivé : la tâche est retirée et la clé « Run » remise. Windows demande une confirmation.
+pub fn set_admin_start(on: bool) -> Result<(), String> {
+    if !on {
+        let code = run_elevated("schtasks", &format!("/Delete /TN {ADMIN_TASK} /F"))?;
+        if code != 0 {
+            return Err(format!("schtasks /Delete exited with {code}"));
+        }
+        set_run_key(true);
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.display().to_string();
+    let user = user_sid().unwrap_or_else(|| format!("{}\\{}", std::env::var("USERDOMAIN").unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default()));
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    // réglages complets : sinon Windows arrêterait Shirokap après 3 jours, ou ne le lancerait pas sur batterie
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Shirokap (administrator start)</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>{arg}</Arguments></Exec></Actions>
+</Task>
+"#,
+        user = esc(&user),
+        exe = esc(&exe),
+        arg = ELEVATED_ARG,
+    );
+    // schtasks lit le XML en UTF-16 avec BOM
+    let path = std::env::temp_dir().join("shirokap-admin-task.xml");
+    let mut bytes = vec![0xFF, 0xFE];
+    for u in xml.encode_utf16() {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let r = run_elevated("schtasks", &format!("/Create /TN {ADMIN_TASK} /XML \"{}\" /F", path.display()));
+    let _ = fs::remove_file(&path);
+    let code = r?;
+    if code != 0 {
+        return Err(format!("schtasks /Create exited with {code}"));
+    }
+    set_run_key(false); // la tâche s'occupe du démarrage : pas de second lancement
+    Ok(())
+}
+
+/// Relance Shirokap en administrateur par la tâche planifiée (sans confirmation). L'appelant quitte
+/// ensuite : le nouveau Shirokap attend que l'ancien se soit arrêté.
+pub fn restart_elevated() -> bool {
+    hidden(Command::new("schtasks").args(["/Run", "/TN", ADMIN_TASK]))
 }
 
 // ---------- dernière zone, blocklist, rangement, presse-papiers ----------

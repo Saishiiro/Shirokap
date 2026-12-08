@@ -48,7 +48,7 @@ To check a download, compare its SHA-256 (PowerShell: `Get-FileHash <file>`) wit
 - **Gallery**: thumbnails grouped by day with search, sorting, folder and favorite filters, multi-selection and drag and drop to import. Viewer with smooth zoom, slideshow and fullscreen, slider comparison, statistics (activity calendar, capture hours, folders), command palette (Ctrl+K).
 - **Annotation editor**: pen, shapes, arrows, highlighter, blur, text, numbered steps, eraser, crop; unlimited undo, zoom, save as a copy or replace the original.
 - **Interface**: 18 themes (the first launch follows Windows, light or dark) with an accent color of your choice, smooth animations, notifications with *Undo*, confirmation before the Recycle Bin.
-- **Also**: optional floating preview after a capture (copy, annotate, pin, delete), screenshots pinned on top of the screen, launch with Windows, export/import of the configuration.
+- **Also**: optional floating preview after a capture (copy, annotate, pin, delete), screenshots pinned on top of the screen (resizable by their edges, the wheel or + / −), launch with Windows (optionally as administrator), export/import of the configuration.
 - **Languages**: English and French, plus Spanish, German and Chinese (unreviewed translations). *Automatic* follows the Windows language.
 
 ### Default hotkeys
@@ -84,7 +84,7 @@ Open **Settings > System > Troubleshooting > Open the log**. It contains errors 
 
 **A hotkey does nothing while an app running as administrator is in front** (Task Manager, some games or launchers). Windows blocks the keyboard shortcuts of normal apps over administrator windows, for security; every screenshot tool is affected, Microsoft's included. Two workarounds:
 - use *Screen in N s* or *Active window in N s* from the tray menu, then click the window before the delay ends;
-- for a gaming session, run Shirokap as administrator too (quit it from the tray, right-click the exe > *Run as administrator*). Drag and drop from Explorer into the gallery does not work meanwhile; start Shirokap normally afterwards.
+- turn on **Settings > System > Startup > As administrator**. Windows asks for confirmation once; Shirokap then starts with administrator rights at logon, through a scheduled task, without asking again (launching it from the Start menu goes through the same task). Drag and drop from Explorer into the gallery does not work in this mode. To go back, turn the option off (Windows asks for confirmation again). The uninstaller removes the task too; with the portable version, turn the option off before deleting or moving the exe.
 
 **A hotkey does nothing anywhere.** Another program probably uses it: Shirokap marks it "already in use" in the tray (Shortcuts) and in Settings > Shortcuts, where you can choose another one.
 
@@ -142,7 +142,7 @@ Pour vérifier un téléchargement, compare son SHA-256 (PowerShell : `Get-FileH
 - **Galerie** : miniatures regroupées par jour avec recherche, tri, filtres par dossier et favoris, sélection multiple et glisser-déposer pour importer. Visionneuse avec zoom fluide, diaporama et plein écran, comparateur à curseur, statistiques (calendrier d'activité, heures de capture, dossiers), palette de commandes (Ctrl+K).
 - **Éditeur d'annotations** : stylo, formes, flèches, surligneur, flou, texte, étapes numérotées, gomme, rognage ; annulation illimitée, zoom, enregistrement en copie ou remplacement de l'original.
 - **Interface** : 18 thèmes (le premier lancement suit Windows, clair ou sombre) avec une couleur d'accent au choix, animations fluides, notifications avec *Annuler*, confirmation avant la corbeille.
-- **Aussi** : aperçu flottant après une capture, en option (copier, annoter, épingler, supprimer), captures épinglées au premier plan, lancement avec Windows, export/import de la configuration.
+- **Aussi** : aperçu flottant après une capture, en option (copier, annoter, épingler, supprimer), captures épinglées au premier plan (redimensionnables par leurs bords, la molette ou + / −), lancement avec Windows (en administrateur si besoin), export/import de la configuration.
 - **Langues** : français et anglais, plus espagnol, allemand et chinois (traductions non vérifiées). *Automatique* suit la langue de Windows.
 
 ### Raccourcis par défaut
@@ -178,7 +178,7 @@ Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient l
 
 **Un raccourci ne fait rien quand une appli lancée en administrateur est au premier plan** (Gestionnaire des tâches, certains jeux ou lanceurs). Windows bloque les raccourcis des applis normales au-dessus des fenêtres lancées en administrateur, par sécurité ; tous les outils de capture sont concernés, celui de Microsoft compris. Deux solutions :
 - utiliser *Écran dans N s* ou *Fenêtre active dans N s* depuis le menu du tray, puis cliquer sur la fenêtre avant la fin du délai ;
-- pour une session de jeu, lancer Shirokap lui aussi en administrateur (le quitter depuis le tray, clic droit sur l'exe > *Exécuter en tant qu'administrateur*). Le glisser-déposer depuis l'Explorateur vers la galerie ne marche pas pendant ce temps ; relance Shirokap normalement ensuite.
+- activer **Paramètres > Système > Démarrage > En administrateur**. Windows demande une confirmation une seule fois ; Shirokap démarre ensuite avec les droits administrateur à l'ouverture de session, par une tâche planifiée, sans redemander (le lancer depuis le menu Démarrer passe par la même tâche). Le glisser-déposer depuis l'Explorateur vers la galerie ne marche pas dans ce mode. Pour revenir en arrière, désactive l'option (Windows redemande une confirmation). Le désinstalleur retire aussi la tâche ; avec la version portable, désactive l'option avant de supprimer ou de déplacer l'exe.
 
 **Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement : Shirokap le marque « déjà pris » dans le tray (Raccourcis) et dans Paramètres > Raccourcis, où tu peux en choisir un autre.
 

@@ -165,11 +165,13 @@ impl App {
         });
         // limite de Windows : un programme normal ne reçoit pas les touches tapées dans une appli
         // lancée en administrateur (Gestionnaire des tâches, certains jeux ou anti-triche)
-        ui.horizontal_wrapped(|ui| {
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(icons::SHIELD).color(ui.visuals().weak_text_color()));
-            ui.label(egui::RichText::new(tr("Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou lance Shirokap en administrateur.")).size(13.0).color(ui.visuals().weak_text_color()));
-        });
+        if !self.elevated {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(icons::SHIELD).color(ui.visuals().weak_text_color()));
+                ui.label(egui::RichText::new(tr("Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou active « En administrateur » dans Système > Démarrage.")).size(13.0).color(ui.visuals().weak_text_color()));
+            });
+        }
         ui.add_space(18.0);
         group(ui, tr("Dans la galerie"), |ui, rows| {
             for (icon, l) in [
@@ -178,7 +180,7 @@ impl App {
                 (icons::IMAGE, tr("Visionneuse : ← → naviguer  ·  F favori  ·  Espace diaporama  ·  F11 plein écran  ·  molette zoom")),
                 (icons::ZOOM_IN, tr("Zoom : molette  ·  + et − par paliers  ·  0 ajuster  ·  1 taille réelle  ·  double-clic (visionneuse) : ajuster / taille réelle")),
                 (icons::PEN, tr("Éditeur : Ctrl+Z annuler  ·  Ctrl+Y rétablir  ·  clic molette ou Espace + glisser : déplacer l'image")),
-                (icons::PIN, tr("Capture épinglée : glisser pour déplacer  ·  molette pour la taille  ·  clic droit ou Échap pour fermer")),
+                (icons::PIN, tr("Capture épinglée : glisser pour déplacer  ·  bords, coins ou molette pour la taille  ·  double-clic : taille réelle  ·  + et − par paliers  ·  clic droit ou Échap pour fermer")),
                 (icons::MENU, tr("Icône du tray : clic gauche = galerie  ·  clic molette = capture  ·  clic droit = menu")),
             ] {
                 row_info(ui, rows, icon, l);
@@ -558,9 +560,63 @@ impl App {
                 },
             );
         });
+        // fin d'une activation / désactivation du démarrage en administrateur (après la confirmation de Windows)
+        if let Some((target, rx)) = &self.admin_job {
+            if let Ok(r) = rx.try_recv() {
+                let target = *target;
+                self.admin_job = None;
+                self.admin_start = admin_task_exists();
+                self.autostart = autostart_enabled();
+                self.status = match r {
+                    Ok(()) if target => ic(icons::CHECK, tr("Démarrage en administrateur activé")),
+                    Ok(()) => ic(icons::CHECK, tr("Démarrage en administrateur désactivé")),
+                    Err(e) => {
+                        log(&format!("administrator start: {e}"));
+                        ic(icons::ALERT, tr("Annulé : Windows n'a pas confirmé le changement"))
+                    }
+                };
+            } else {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
         group(ui, tr("Démarrage"), |ui, rows| {
             if toggle_row(ui, rows, tr("Lancer avec Windows"), tr("Shirokap démarre en silence dans la zone de notification à l'ouverture de session."), &mut self.autostart) {
-                set_autostart(self.autostart);
+                if !self.autostart && self.admin_start {
+                    // retirer la tâche « en administrateur » demande une confirmation de Windows
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        set_autostart(false);
+                        let _ = tx.send(if admin_task_exists() { Err("task still there".to_string()) } else { Ok(()) });
+                    });
+                    self.admin_job = Some((false, rx));
+                    self.status = ic(icons::SHIELD, tr("Confirme le changement dans la fenêtre de Windows…"));
+                } else {
+                    set_autostart(self.autostart);
+                }
+            }
+            if self.autostart {
+                let mut admin = self.admin_start;
+                let busy = self.admin_job.is_some();
+                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation à l'activation, puis plus au démarrage. Le glisser-déposer depuis l'Explorateur vers la galerie ne marche plus.");
+                let changed = ui.add_enabled_ui(!busy, |ui| toggle_row(ui, rows, tr("En administrateur"), desc, &mut admin)).inner;
+                if changed && !busy {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(set_admin_start(admin));
+                    });
+                    self.admin_job = Some((admin, rx));
+                    self.status = ic(icons::SHIELD, tr("Confirme le changement dans la fenêtre de Windows…"));
+                }
+                if self.elevated {
+                    row(ui, rows, tr("Shirokap tourne en administrateur"), tr("Les raccourcis fonctionnent au-dessus de toutes les applications."), |_| {});
+                } else if self.admin_start && !busy {
+                    row(ui, rows, tr("Pas encore en administrateur"), tr("L'option s'applique au prochain démarrage de Windows, ou tout de suite en redémarrant Shirokap."), |ui| {
+                        if pill(ui, icons::SHIELD, tr("Redémarrer en administrateur")).clicked() {
+                            send_to_daemon("restart_admin");
+                            self.status = ic(icons::SHIELD, tr("Shirokap redémarre en administrateur…"));
+                        }
+                    });
+                }
             }
         });
         group(ui, tr("Configuration"), |ui, rows| {

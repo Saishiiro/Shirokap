@@ -72,6 +72,7 @@ enum Cmd {
     LogsDir,
     Pause,
     Quit,
+    RestartAdmin, // relancer Shirokap en administrateur (tâche planifiée)
     TogClip,
     TogSound,
     TogFlash,
@@ -91,11 +92,61 @@ enum Cmd {
     Lang(usize),   // langue de l'interface (indice dans LANGUAGES)
 }
 
-fn already_running() -> bool {
-    let name: Vec<u16> = "Local\\ShirokapDaemon".encode_utf16().chain([0]).collect();
-    unsafe {
-        CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        GetLastError() == 183 // ERROR_ALREADY_EXISTS
+fn lock_name() -> Vec<u16> {
+    "Local\\ShirokapDaemon".encode_utf16().chain([0]).collect()
+}
+
+/// Verrou « un seul Shirokap à la fois » : son handle, ou None si un autre tourne déjà.
+fn lock_instance() -> Option<isize> {
+    let name = lock_name();
+    // lancé par la tâche « en administrateur » juste après l'ancien Shirokap : on lui laisse
+    // quelques secondes pour finir de se fermer
+    let tries = if std::env::args().any(|a| a == ELEVATED_ARG) { 50 } else { 1 };
+    for i in 0..tries {
+        if i > 0 {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        unsafe {
+            let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+            // pas de handle : refusé, le verrou existe et appartient à un Shirokap en administrateur
+            if !h.is_null() {
+                if GetLastError() != 183 {
+                    return Some(h as isize); // pas ERROR_ALREADY_EXISTS : c'est nous
+                }
+                CloseHandle(h);
+            }
+        }
+    }
+    None
+}
+
+/// Passe la main à un Shirokap en administrateur lancé par la tâche planifiée : rend le verrou, lance
+/// la tâche et attend que le nouveau le reprenne. false (verrou repris) s'il n'a pas démarré.
+fn hand_over_elevated(lock: &mut isize) -> bool {
+    use windows_sys::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    let name = lock_name();
+    unsafe { CloseHandle(*lock as _) };
+    if restart_elevated() {
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(100));
+            unsafe {
+                let h = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
+                if !h.is_null() {
+                    CloseHandle(h);
+                    return true;
+                }
+                if GetLastError() == 5 {
+                    return true; // ERROR_ACCESS_DENIED : il existe, pris par le Shirokap en administrateur
+                }
+            }
+        }
+    }
+    match lock_instance() {
+        Some(h) => {
+            *lock = h;
+            false
+        }
+        None => true, // un autre Shirokap l'a pris entre-temps
     }
 }
 
@@ -691,6 +742,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "logs_dir" => Cmd::LogsDir,
         "pause" => Cmd::Pause,
         "quit" => Cmd::Quit,
+        "restart_admin" => Cmd::RestartAdmin,
         "tog_clip" => Cmd::TogClip,
         "tog_sound" => Cmd::TogSound,
         "tog_flash" => Cmd::TogFlash,
@@ -717,8 +769,14 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
 }
 
 pub fn run() {
-    if already_running() {
-        return;
+    let Some(mut lock) = lock_instance() else { return };
+    // « En administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
+    // la tâche planifiée le relance en administrateur, sans confirmation
+    if !std::env::args().any(|a| a == ELEVATED_ARG) && !is_elevated() && admin_task_exists() {
+        if hand_over_elevated(&mut lock) {
+            return;
+        }
+        log("the administrator task did not start: running without administrator rights");
     }
     let mut cfg = Config::load();
     if !config_path().exists() {
@@ -727,8 +785,8 @@ pub fn run() {
     let mut mtime = config_mtime();
     // le processus du tray ne fait presque rien en attendant un raccourci : mode efficacité de Windows 11
     set_efficiency(true);
-    if autostart_enabled() {
-        set_autostart(true); // remet à jour le chemin si l'exe a été déplacé ou recompilé
+    if run_key_enabled() {
+        set_run_key(true); // remet à jour le chemin si l'exe a été déplacé ou recompilé
     }
 
     let event_loop = EventLoop::new();
@@ -956,6 +1014,14 @@ pub fn run() {
     let mut auto_on = false;
     let mut auto_next: Option<Instant> = None;
     let mut gallery: Option<Child> = None;
+    // redémarrage en administrateur demandé depuis les paramètres : on les rouvre
+    let reopen = reopen_settings_path();
+    if let Ok(t) = std::fs::metadata(&reopen).and_then(|m| m.modified()) {
+        let _ = std::fs::remove_file(&reopen);
+        if t.elapsed().map(|d| d.as_secs() < 30).unwrap_or(false) {
+            open_gallery(&mut gallery, true);
+        }
+    }
     let mut region: Option<Child> = None;
     let mut popup: Option<Child> = None;
     let mut keywin: Option<Child> = None; // fenêtre « Raccourci » ouverte depuis le menu (style moderne)
@@ -1094,8 +1160,35 @@ pub fn run() {
                     *flow = ControlFlow::Exit;
                 }
                 Cmd::TogAutostart => {
-                    set_autostart(!autostart_enabled());
-                    sync(&it, &cfg, today);
+                    // le désactiver peut retirer la tâche « en administrateur » : Windows demande alors
+                    // une confirmation, qu'on attend hors du fil du tray
+                    let on = !autostart_enabled();
+                    it.autostart.set_checked(on);
+                    std::thread::spawn(move || set_autostart(on));
+                }
+                Cmd::RestartAdmin => {
+                    let reopen = running(&mut gallery);
+                    close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
+                    if reopen {
+                        let _ = std::fs::write(reopen_settings_path(), b"");
+                    }
+                    // raccourcis libérés : le nouveau Shirokap doit pouvoir les prendre
+                    for k in keys.iter_mut() {
+                        if let Some(h) = k.take() {
+                            let _ = mgr.unregister(h);
+                        }
+                    }
+                    if hand_over_elevated(&mut lock) {
+                        log("restarted as administrator");
+                        *flow = ControlFlow::Exit;
+                    } else {
+                        log("the administrator task did not start");
+                        let _ = std::fs::remove_file(reopen_settings_path());
+                        rebind(&mgr, &mut keys, &cfg);
+                        if reopen {
+                            open_gallery(&mut gallery, true);
+                        }
+                    }
                 }
                 Cmd::Hotkey(i) => {
                     use std::sync::atomic::Ordering;

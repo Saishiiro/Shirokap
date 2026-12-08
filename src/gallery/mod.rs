@@ -124,6 +124,10 @@ struct App {
     full: Option<(PathBuf, TextureHandle)>,
     zoom: crate::zoom::Zoom,
     autostart: bool,
+    admin_start: bool, // tâche « lancer en administrateur » présente
+    elevated: bool,    // cette fenêtre (et donc Shirokap) tourne en administrateur
+    /// activation / désactivation en cours du démarrage en administrateur (confirmation de Windows)
+    admin_job: Option<(bool, std::sync::mpsc::Receiver<Result<(), String>>)>,
     cfg_mtime: Option<std::time::SystemTime>, // date de config.toml lue en dernier (réglages changés depuis le tray)
     fronted: u8, // premières images : on demande le premier plan
     focused: bool,
@@ -248,6 +252,9 @@ impl App {
             full: None,
             zoom: Default::default(),
             autostart: autostart_enabled(),
+            admin_start: admin_task_exists(),
+            elevated: is_elevated(),
+            admin_job: None,
             cfg_mtime: config_mtime(),
             fronted: 0,
             focused: true,
@@ -404,6 +411,7 @@ impl App {
         }
         self.saved = disk;
         self.autostart = autostart_enabled();
+        self.admin_start = admin_task_exists();
     }
 
     /// Annule une action (bouton « Annuler » de sa notification).
