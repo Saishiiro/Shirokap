@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.4.2 — in progress
+### 1.4.2 — December 2026
 
 - **Start as administrator** (Settings > System > Startup, under "Start with Windows"): hotkeys then also work over apps running as administrator (Task Manager, some games). Shirokap starts at logon through a scheduled task: Windows asks for confirmation once, when you turn it on, then no longer at startup. Launching Shirokap from the Start menu goes through the same task. A button restarts Shirokap as administrator right away. Also in the tray (Settings > Start as administrator, both menu styles): turning it on there restarts Shirokap as administrator once Windows has confirmed. Drag and drop from Explorer into the gallery does not work in this mode (Windows protection). Turning the option off, or uninstalling, removes the task (Windows asks for confirmation).
 - **Resize a pinned screenshot** by dragging its edges or corners (it keeps its proportions), with the wheel as before, or with + and − in steps (Ctrl works too). Double-click: actual size (100 %), again: back to the starting size; 1 and 0 do the same. The size in % shows for a moment, and a small grip appears in the corner on hover.
@@ -209,7 +209,7 @@ First stable release.
 
 ## Français
 
-### 1.4.2 — en cours
+### 1.4.2 — décembre 2026
 
 - **Démarrer en administrateur** (Paramètres > Système > Démarrage, sous « Lancer avec Windows ») : les raccourcis marchent alors aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Shirokap démarre à l'ouverture de session par une tâche planifiée : Windows demande une confirmation une seule fois, à l'activation, puis plus au démarrage. Lancer Shirokap depuis le menu Démarrer passe par la même tâche. Un bouton redémarre Shirokap en administrateur tout de suite. Aussi dans le tray (Réglages > Démarrer en administrateur, dans les deux styles de menu) : l'activer de là redémarre Shirokap en administrateur une fois la confirmation de Windows donnée. Le glisser-déposer depuis l'Explorateur vers la galerie ne marche pas dans ce mode (protection de Windows). Désactiver l'option, ou désinstaller, retire la tâche (Windows demande une confirmation).
 - **Redimensionner une capture épinglée** en tirant ses bords ou ses coins (elle garde ses proportions), avec la molette comme avant, ou avec + et − par paliers (Ctrl marche aussi). Double-clic : taille réelle (100 %), encore une fois : retour à la taille de départ ; 1 et 0 font pareil. La taille en % s'affiche un instant, et une petite poignée apparaît dans le coin au survol.
