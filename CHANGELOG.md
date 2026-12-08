@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.4.1 — in progress
+### 1.4.1 — December 2026
 
 - **Magnifier while selecting a region**: the pixels around the mouse, magnified, with the position and the color of the pixel under it. The arrow keys move the mouse by one pixel (Shift: 10) for a pixel-perfect selection. Can be turned off in Settings > Capture or from the tray (Settings > Magnifier while selecting).
 - The size of the selection is shown on a dark label, readable on any background.
@@ -203,7 +203,7 @@ First stable release.
 
 ## Français
 
-### 1.4.1 — en cours
+### 1.4.1 — décembre 2026
 
 - **Loupe pendant la sélection d'une zone** : les pixels autour de la souris, agrandis, avec la position et la couleur du pixel visé. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10) pour une sélection au pixel près. Désactivable dans Paramètres > Capture ou depuis le tray (Réglages > Loupe pendant la sélection).
 - La taille de la sélection s'affiche sur une étiquette sombre, lisible sur tous les fonds.
