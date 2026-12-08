@@ -39,6 +39,8 @@ const RES: [(u32, &str); 5] = [
     (1280, "720p · 1280 px"),
 ];
 /// Choix des réglages du menu (mêmes valeurs que le menu moderne, voir trayui.rs).
+/// Rangement en sous-dossiers, dans l'ordre de `Cmd::Folders`.
+const FOLDERS: [&str; 3] = ["Aucun", "Par fenêtre", "Par mois"];
 const MONS: [(&str, &str); 3] = [("primary", "Principal"), ("cursor", "Sous la souris"), ("all", "Tous")];
 const DELAYS: [(u32, &str); 4] = [(0, "Aucun"), (3, "3 s"), (5, "5 s"), (10, "10 s")];
 const EVERY: [(u32, &str); 4] = [(10, "10 s"), (30, "30 s"), (60, "1 min"), (300, "5 min")];
@@ -75,7 +77,8 @@ enum Cmd {
     TogFlash,
     TogPreview,
     Edit(String), // ouvrir l'éditeur sur cette capture (depuis l'aperçu flottant)
-    TogFolder,
+    Folders(u8), // sous-dossiers : 0 aucun, 1 par fenêtre, 2 par mois
+    TogLoupe,
     Res(u32),
     Fmt(bool),     // vrai : JPEG
     Mon(usize),    // indice dans MONS
@@ -210,7 +213,8 @@ struct Items {
     sound: CheckMenuItem,
     flash: CheckMenuItem,
     preview: CheckMenuItem,
-    folder: CheckMenuItem,
+    folders: Vec<(u8, CheckMenuItem)>,
+    loupe: CheckMenuItem,
     res: Vec<(u32, CheckMenuItem)>,
     d_screen: MenuItem,
     d_window: MenuItem,
@@ -230,6 +234,7 @@ struct Items {
     s_mon: Submenu,
     s_delay: Submenu,
     s_every: Submenu,
+    s_folders: Submenu,
     s_style: Submenu,
 }
 
@@ -292,7 +297,13 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.sound.set_checked(cfg.sound);
     it.flash.set_checked(cfg.flash);
     it.preview.set_checked(cfg.preview);
-    it.folder.set_checked(cfg.folder_per_window);
+    // sous-dossiers : un seul rangement à la fois
+    let fmode = if cfg.folder_per_window { 1 } else if cfg.folder_per_month { 2 } else { 0 };
+    for (m, c) in &it.folders {
+        c.set_checked(*m == fmode);
+    }
+    it.s_folders.set_text(format!("{} · {}", tr("Sous-dossiers"), tr(FOLDERS[fmode as usize])));
+    it.loupe.set_checked(cfg.loupe);
     for (w, c) in &it.res {
         c.set_checked(*w == cfg.target_width);
     }
@@ -685,7 +696,10 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "tog_flash" => Cmd::TogFlash,
         "tog_preview" => Cmd::TogPreview,
         s if s.starts_with("edit:") => Cmd::Edit(s[5..].to_string()),
-        "tog_folder" => Cmd::TogFolder,
+        "folders:none" => Cmd::Folders(0),
+        "folders:window" => Cmd::Folders(1),
+        "folders:month" => Cmd::Folders(2),
+        "tog_loupe" => Cmd::TogLoupe,
         s if s.starts_with("res:") => Cmd::Res(s[4..].parse().ok()?),
         "fmt:png" => Cmd::Fmt(false),
         "fmt:jpg" => Cmd::Fmt(true),
@@ -742,7 +756,8 @@ pub fn run() {
         sound: ck(&mut cmds, tr("Bip sonore"), false, Cmd::TogSound),
         flash: ck(&mut cmds, tr("Clignotement de l'icône"), false, Cmd::TogFlash),
         preview: ck(&mut cmds, tr("Aperçu flottant"), false, Cmd::TogPreview),
-        folder: ck(&mut cmds, tr("Un dossier par fenêtre / jeu"), false, Cmd::TogFolder),
+        folders: (0..3u8).map(|m| (m, ck(&mut cmds, tr(FOLDERS[m as usize]), false, Cmd::Folders(m)))).collect(),
+        loupe: ck(&mut cmds, tr("Loupe pendant la sélection"), false, Cmd::TogLoupe),
         res,
         d_screen: mi(&mut cmds, "", Cmd::Delayed(Mode::Screen)),
         d_window: mi(&mut cmds, "", Cmd::Delayed(Mode::Window)),
@@ -761,6 +776,7 @@ pub fn run() {
         s_mon: Submenu::new("", true),
         s_delay: Submenu::new("", true),
         s_every: Submenu::new("", true),
+        s_folders: Submenu::new("", true),
         s_style: Submenu::new("", true),
     };
     let mut today = today_count(&cfg);
@@ -813,6 +829,9 @@ pub fn run() {
     for (_, c) in &it.every {
         it.s_every.append(c).unwrap();
     }
+    for (_, c) in &it.folders {
+        it.s_folders.append(c).unwrap();
+    }
     for (_, c) in &it.style {
         it.s_style.append(c).unwrap();
     }
@@ -827,12 +846,13 @@ pub fn run() {
             &it.s_mon,
             &it.s_delay,
             &it.s_every,
+            &it.s_folders,
+            &it.loupe,
             &PredefinedMenuItem::separator(),
             &it.clip,
             &it.sound,
             &it.flash,
             &it.preview,
-            &it.folder,
             &PredefinedMenuItem::separator(),
             &it.setdir,
             &it.autostart,
@@ -855,7 +875,7 @@ pub fn run() {
         (Lbl::C(it.sound.clone()), "Bip sonore"),
         (Lbl::C(it.flash.clone()), "Clignotement de l'icône"),
         (Lbl::C(it.preview.clone()), "Aperçu flottant"),
-        (Lbl::C(it.folder.clone()), "Un dossier par fenêtre / jeu"),
+        (Lbl::C(it.loupe.clone()), "Loupe pendant la sélection"),
         (Lbl::S(capture.clone()), "Capturer"),
         (Lbl::M(r_open.clone()), "Ouvrir"),
         (Lbl::M(r_copy.clone()), "Copier dans le presse-papiers"),
@@ -883,6 +903,9 @@ pub fn run() {
         statics.push((Lbl::C(c.clone()), *label));
     }
     statics.push((Lbl::C(it.delay[0].1.clone()), DELAYS[0].1));
+    for (m, c) in &it.folders {
+        statics.push((Lbl::C(c.clone()), FOLDERS[*m as usize]));
+    }
     let menu = Menu::new();
     menu.append_items(&[
         &it.header,
@@ -1106,7 +1129,8 @@ pub fn run() {
                 | Cmd::TogSound
                 | Cmd::TogFlash
                 | Cmd::TogPreview
-                | Cmd::TogFolder
+                | Cmd::Folders(_)
+                | Cmd::TogLoupe
                 | Cmd::Res(_)
                 | Cmd::Fmt(_)
                 | Cmd::Mon(_)
@@ -1119,12 +1143,11 @@ pub fn run() {
                         Cmd::TogSound => cfg.sound = !cfg.sound,
                         Cmd::TogFlash => cfg.flash = !cfg.flash,
                         Cmd::TogPreview => cfg.preview = !cfg.preview,
-                        Cmd::TogFolder => {
-                            cfg.folder_per_window = !cfg.folder_per_window;
-                            if cfg.folder_per_window {
-                                cfg.folder_per_month = false; // un seul rangement à la fois
-                            }
+                        Cmd::Folders(m) => {
+                            cfg.folder_per_window = m == 1;
+                            cfg.folder_per_month = m == 2;
                         }
+                        Cmd::TogLoupe => cfg.loupe = !cfg.loupe,
                         Cmd::Res(w) => cfg.target_width = w,
                         Cmd::Fmt(jpg) => cfg.format = if jpg { "jpg" } else { "png" }.into(),
                         Cmd::Mon(i) => cfg.monitor_mode = MONS[i].0.into(),

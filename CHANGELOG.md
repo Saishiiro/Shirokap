@@ -6,10 +6,10 @@
 
 ### 1.4.1 — in progress
 
-- **Magnifier while selecting a region**: the pixels around the mouse, magnified, with the position and the color of the pixel under it. The arrow keys move the mouse by one pixel (Shift: 10) for a pixel-perfect selection. Can be turned off in Settings > Capture.
+- **Magnifier while selecting a region**: the pixels around the mouse, magnified, with the position and the color of the pixel under it. The arrow keys move the mouse by one pixel (Shift: 10) for a pixel-perfect selection. Can be turned off in Settings > Capture or from the tray (Settings > Magnifier while selecting).
 - The size of the selection is shown on a dark label, readable on any background.
 - **File names**: new variables {app} (program of the active window, e.g. "chrome"), {year}, {month} and {day}.
-- **Subfolders by month** ("2026-12"), next to the existing subfolders by window: Settings > Files > Subfolders.
+- **Subfolders by month** ("2026-12"), next to the existing subfolders by window: Settings > Files > Subfolders, or the tray (Settings > Subfolders: None / Window / Month).
 
 ### 1.4.0 — December 2026
 
@@ -205,10 +205,10 @@ First stable release.
 
 ### 1.4.1 — en cours
 
-- **Loupe pendant la sélection d'une zone** : les pixels autour de la souris, agrandis, avec la position et la couleur du pixel visé. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10) pour une sélection au pixel près. Désactivable dans Paramètres > Capture.
+- **Loupe pendant la sélection d'une zone** : les pixels autour de la souris, agrandis, avec la position et la couleur du pixel visé. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10) pour une sélection au pixel près. Désactivable dans Paramètres > Capture ou depuis le tray (Réglages > Loupe pendant la sélection).
 - La taille de la sélection s'affiche sur une étiquette sombre, lisible sur tous les fonds.
 - **Noms de fichiers** : nouvelles variables {app} (programme de la fenêtre active, par exemple « chrome »), {year}, {month} et {day}.
-- **Sous-dossiers par mois** (« 2026-12 »), en plus des sous-dossiers par fenêtre : Paramètres > Fichiers > Sous-dossiers.
+- **Sous-dossiers par mois** (« 2026-12 »), en plus des sous-dossiers par fenêtre : Paramètres > Fichiers > Sous-dossiers, ou le tray (Réglages > Sous-dossiers : Aucun / Fenêtre / Mois).
 
 ### 1.4.0 — décembre 2026
 

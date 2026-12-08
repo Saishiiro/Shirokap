@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 450] = [
+pub static TABLE: [[&str; 5]; 451] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -20,7 +20,6 @@ pub static TABLE: [[&str; 5]; 450] = [
     ["Copier dans le presse-papiers", "Copy to clipboard", "Copiar al portapapeles", "In die Zwischenablage kopieren", "复制到剪贴板"],
     ["Bip sonore", "Sound", "Sonido", "Ton", "提示音"],
     ["Clignotement de l'icône", "Icon flash", "Parpadeo del icono", "Symbol blinkt", "图标闪烁"],
-    ["Un dossier par fenêtre / jeu", "One folder per window / game", "Una carpeta por ventana / juego", "Ein Ordner pro Fenster / Spiel", "按窗口 / 游戏分文件夹"],
     ["Capturer", "Capture", "Capturar", "Aufnehmen", "截图"],
     ["Ouvrir", "Open", "Abrir", "Öffnen", "打开"],
     ["Dernière capture", "Last screenshot", "Última captura", "Letzte Aufnahme", "最近的截图"],
@@ -453,4 +452,6 @@ pub static TABLE: [[&str; 5]; 450] = [
     ["jour", "day", "día", "Tag", "日"],
     ["mois", "month", "mes", "Monat", "月"],
     ["programme", "program", "programa", "Programm", "程序"],
+    ["Fenêtre", "Window", "Ventana", "Fenster", "窗口"],
+    ["Mois", "Month", "Mes", "Monat", "月"],
 ];

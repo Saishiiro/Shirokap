@@ -176,13 +176,22 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
             tr("Timelapse"),
             [(10u32, "10 s"), (30, "30 s"), (60, "1 min"), (300, "5 min")].iter().map(|(i, l)| opt(format!("every:{i}"), l, cfg.interval_secs == *i)).collect(),
         ),
+        choice(
+            icons::FOLDER_TREE,
+            tr("Sous-dossiers"),
+            vec![
+                opt("folders:none".into(), tr("Aucun"), !cfg.folder_per_window && !cfg.folder_per_month),
+                opt("folders:window".into(), tr("Fenêtre"), cfg.folder_per_window),
+                opt("folders:month".into(), tr("Mois"), !cfg.folder_per_window && cfg.folder_per_month),
+            ],
+        ),
+        chk("tog_loupe", icons::ZOOM_IN, tr("Loupe pendant la sélection"), cfg.loupe),
         It::Sep,
         It::Label(tr("Après une capture").to_string()),
         chk("tog_clip", icons::CLIPBOARD, tr("Copier dans le presse-papiers"), cfg.clipboard),
         chk("tog_sound", icons::SOUND, tr("Bip sonore"), cfg.sound),
         chk("tog_flash", icons::FLASH, tr("Clignotement de l'icône"), cfg.flash),
         chk("tog_preview", icons::PREVIEW, tr("Aperçu flottant"), cfg.preview),
-        chk("tog_folder", icons::FOLDER_TREE, tr("Un dossier par fenêtre / jeu"), cfg.folder_per_window),
         It::Sep,
         It::Label("Shirokap".to_string()),
         act("set_dir", icons::FOLDER, &trf("Dossier : {0}", &[&dir_tail]), ""),
@@ -533,8 +542,8 @@ struct Popup {
 /// Réglages et interrupteurs qu'on change sans fermer le menu : on peut en changer plusieurs d'affilée.
 /// La langue et le style du menu le ferment (tout le menu change), comme les actions.
 fn keeps_open(id: &str) -> bool {
-    ["fmt:", "res:", "mon:", "delay:", "every:"].iter().any(|p| id.starts_with(p))
-        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_folder" | "tog_autostart" | "pause" | "auto")
+    ["fmt:", "res:", "mon:", "delay:", "every:", "folders:"].iter().any(|p| id.starts_with(p))
+        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_loupe" | "tog_autostart" | "pause" | "auto")
 }
 
 /// Montre tout de suite le nouveau choix, sans attendre le démon.
