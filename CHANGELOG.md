@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.4.0 — in progress
+### 1.4.0 — December 2026
 
 - **Text from a region (OCR)**: select a region, its text is copied to the clipboard. It uses the text recognition built into Windows: offline, nothing is sent anywhere. New hotkey (Ctrl+F11 by default), also in the tray (Capture > Region → text) and in Settings > Shortcuts.
 - **Crop in the editor**: new Crop tool, undone with Ctrl+Z like the rest; what you draw afterwards stays in place.
@@ -196,7 +196,7 @@ First stable release.
 
 ## Français
 
-### 1.4.0 — en cours
+### 1.4.0 — décembre 2026
 
 - **Texte d'une zone (OCR)** : sélectionne une zone, son texte est copié dans le presse-papiers. Shirokap utilise la reconnaissance de texte intégrée à Windows : hors ligne, rien n'est envoyé nulle part. Nouveau raccourci (Ctrl+F11 par défaut), aussi dans le tray (Capturer > Zone → texte) et dans Paramètres > Raccourcis.
 - **Rogner dans l'éditeur** : nouvel outil Rogner, annulable avec Ctrl+Z comme le reste ; ce qu'on dessine ensuite reste au bon endroit.
