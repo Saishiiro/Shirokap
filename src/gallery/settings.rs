@@ -100,6 +100,7 @@ impl App {
                 c.monitor_mode = d.monitor_mode;
                 c.target_width = d.target_width;
                 c.delay_secs = d.delay_secs;
+                c.loupe = d.loupe;
                 c.interval_secs = d.interval_secs;
                 c.clipboard = d.clipboard;
                 c.flash = d.flash;
@@ -222,6 +223,7 @@ impl App {
             row(ui, rows, tr("Délai avant capture"), tr("Attend quelques secondes avant de capturer : pratique pour ouvrir un menu ou changer de fenêtre."), |ui| {
                 stepper(ui, "delay", &mut c.delay_secs, 0..=60, 1, "s");
             });
+            toggle_row(ui, rows, tr("Loupe pendant la sélection"), tr("Agrandit les pixels autour de la souris quand tu sélectionnes une zone, avec la position et la couleur. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10)."), &mut c.loupe);
         });
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {
@@ -284,7 +286,7 @@ impl App {
                 let ext = if c.format == "jpg" { "jpg" } else { "png" };
                 let name = c
                     .name_template
-                    .replace("{window}", "Firefox")
+                    .replace("{window}", "Document")
                     .replace("{date}", &now.format("%Y-%m-%d").to_string())
                     .replace("{time}", &now.format("%Hh%Mm%Ss").to_string())
                     .replace("{res}", "2560x1440")

@@ -54,6 +54,7 @@ pub struct Config {
     pub sound: bool,
     pub flash: bool,
     pub preview: bool,          // aperçu flottant après une capture (Copier, Annoter, Épingler, Supprimer)
+    pub loupe: bool,            // loupe au pixel près pendant la sélection d'une zone
     pub theme: String,          // "dark" | "light"
     pub accent: [u8; 3],        // couleur d'accent fixe (utilisée quand accent_auto est faux)
     #[serde(default)]           // ancienne config sans ce réglage : on garde la couleur fixe choisie
@@ -175,6 +176,7 @@ impl Default for Config {
             sound: false,
             flash: true,
             preview: false, // désactivé par défaut : l'appli reste discrète
+            loupe: true,
             theme: if windows_light_mode() { "light" } else { "dark" }.into(), // comme Windows
             accent: [59, 130, 246],
             accent_auto: true,

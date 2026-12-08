@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 440] = [
+pub static TABLE: [[&str; 5]; 442] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -443,4 +443,6 @@ pub static TABLE: [[&str; 5]; 440] = [
     ["Paramètres Windows > Heure et langue > Langue et région : ajoute une langue, ou la « reconnaissance optique de caractères » dans les options d'une langue.", "Windows Settings > Time & language > Language & region: add a language, or \"Optical character recognition\" in a language's options.", "Configuración de Windows > Hora e idioma > Idioma y región: agrega un idioma, o el «Reconocimiento óptico de caracteres» en las opciones de un idioma.", "Windows-Einstellungen > Zeit und Sprache > Sprache und Region: Füge eine Sprache hinzu oder in den Optionen einer Sprache die „Optische Zeichenerkennung“.", "Windows 设置 > 时间和语言 > 语言和区域：添加一种语言，或在某种语言的选项中添加“光学字符识别”。"],
     ["Sélectionne le texte à copier  ·  Échap ou clic droit pour annuler", "Select the text to copy  ·  Esc or right-click to cancel", "Selecciona el texto que quieres copiar  ·  Esc o clic derecho para cancelar", "Wähle den zu kopierenden Text aus  ·  Esc oder Rechtsklick zum Abbrechen", "选择要复制的文字  ·  按 Esc 或右键取消"],
     ["Texte copié · {0} caractère(s)", "Text copied · {0} character(s)", "Texto copiado · {0} carácter(es)", "Text kopiert · {0} Zeichen", "已复制文字 · {0} 个字符"],
+    ["Loupe pendant la sélection", "Magnifier while selecting", "Lupa durante la selección", "Lupe bei der Auswahl", "选择时显示放大镜"],
+    ["Agrandit les pixels autour de la souris quand tu sélectionnes une zone, avec la position et la couleur. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10).", "Magnifies the pixels around the mouse while you select a region, with the position and color. The arrow keys move the mouse by one pixel (Shift: 10).", "Amplía los píxeles alrededor del ratón mientras seleccionas una zona, con la posición y el color. Las flechas del teclado mueven el ratón un píxel (Mayús: 10).", "Vergrößert die Pixel um die Maus, während du einen Bereich auswählst, mit Position und Farbe. Die Pfeiltasten bewegen die Maus um ein Pixel (Umschalt: 10).", "选择区域时放大鼠标周围的像素，并显示位置和颜色。方向键可将鼠标移动一个像素（Shift：10 个）。"],
 ];

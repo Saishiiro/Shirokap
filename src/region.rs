@@ -6,7 +6,7 @@ use std::{
     thread::JoinHandle,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, SetForegroundWindow, SetWindowPos, SWP_NOZORDER, SWP_SHOWWINDOW,
+    FindWindowW, GetCursorPos, SetCursorPos, SetForegroundWindow, SetWindowPos, SWP_NOZORDER, SWP_SHOWWINDOW,
 };
 
 /// Ce que devient la zone sélectionnée.
@@ -182,6 +182,21 @@ impl eframe::App for Region {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         }
+        // flèches : déplacent la souris d'un pixel (Maj : 10), pour une sélection au pixel près
+        let (dx, dy) = ctx.input(|i| {
+            let step = if i.modifiers.shift { 10 } else { 1 };
+            let k = |key| i.key_pressed(key) as i32 * step;
+            (k(Key::ArrowRight) - k(Key::ArrowLeft), k(Key::ArrowDown) - k(Key::ArrowUp))
+        });
+        if dx != 0 || dy != 0 {
+            unsafe {
+                let mut p = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+                if GetCursorPos(&mut p) != 0 {
+                    SetCursorPos(p.x + dx, p.y + dy);
+                }
+            }
+        }
+        let hover = ctx.input(|i| i.pointer.hover_pos());
         let full = ctx.screen_rect();
         if pressed {
             self.start = pos;
@@ -221,12 +236,13 @@ impl eframe::App for Region {
                     p.rect_stroke(s, 0.0, Stroke::new(1.5_f32, Color32::WHITE));
                     let w = (s.width() * self.img.width() as f32 / full.width()).round();
                     let h = (s.height() * self.img.height() as f32 / full.height()).round();
-                    let (at, al) = if s.min.y > 26.0 {
-                        (s.min - vec2(0.0, 4.0), Align2::LEFT_BOTTOM)
-                    } else {
-                        (s.min + vec2(6.0, 6.0), Align2::LEFT_TOP)
-                    };
-                    p.text(at, al, format!("{w} × {h}"), FontId::proportional(15.0), Color32::WHITE);
+                    // dimensions en pixels réels, sur une étiquette sombre lisible sur tous les fonds
+                    let g = p.layout_no_wrap(format!("{w} × {h}"), FontId::proportional(14.0), Color32::WHITE);
+                    let bsz = g.size() + vec2(16.0, 8.0);
+                    let at = if s.min.y > bsz.y + 6.0 { s.min - vec2(0.0, bsz.y + 6.0) } else { s.min + vec2(6.0, 6.0) };
+                    let badge = Rect::from_min_size(at, bsz);
+                    p.rect_filled(badge, 6.0, Color32::from_black_alpha(190));
+                    p.galley(badge.min + vec2(8.0, 4.0), g, Color32::WHITE);
                 }
                 _ => {
                     p.rect_filled(full, 0.0, dim);
@@ -243,8 +259,58 @@ impl eframe::App for Region {
                     );
                 }
             }
+            if self.cfg.loupe {
+                if let Some(h) = hover {
+                    loupe(p, &self.img, full, h);
+                }
+            }
         });
     }
+}
+
+/// Loupe près de la souris : les pixels autour d'elle agrandis, le pixel visé encadré, puis sa
+/// position et sa couleur. Elle se place en bas à droite de la souris, ou de l'autre côté près d'un bord.
+fn loupe(p: &egui::Painter, img: &image::RgbaImage, full: Rect, at: egui::Pos2) {
+    const N: i32 = 15; // pixels de côté (impair : un pixel au centre)
+    const CELL: f32 = 9.0;
+    let side = N as f32 * CELL;
+    let (iw, ih) = (img.width() as i32, img.height() as i32);
+    let px = (((at.x - full.min.x) / full.width() * iw as f32) as i32).clamp(0, iw - 1);
+    let py = (((at.y - full.min.y) / full.height() * ih as f32) as i32).clamp(0, ih - 1);
+    let label_h = 24.0;
+    let size = vec2(side, side + label_h);
+    let mut o = at + vec2(24.0, 24.0);
+    if o.x + size.x > full.max.x - 8.0 {
+        o.x = at.x - 24.0 - size.x;
+    }
+    if o.y + size.y > full.max.y - 8.0 {
+        o.y = at.y - 24.0 - size.y;
+    }
+    let frame = Rect::from_min_size(o, size);
+    p.rect_filled(frame.expand(3.0), 8.0, Color32::from_black_alpha(200));
+    let zoom = Rect::from_min_size(o, vec2(side, side));
+    let half = N / 2;
+    for j in 0..N {
+        for i in 0..N {
+            let (x, y) = (px - half + i, py - half + j);
+            let c = if x >= 0 && y >= 0 && x < iw && y < ih {
+                let v = img.get_pixel(x as u32, y as u32).0;
+                Color32::from_rgb(v[0], v[1], v[2])
+            } else {
+                Color32::BLACK
+            };
+            let r = Rect::from_min_size(zoom.min + vec2(i as f32 * CELL, j as f32 * CELL), vec2(CELL, CELL));
+            p.rect_filled(r, 0.0, c);
+        }
+    }
+    // le pixel visé : encadré noir puis blanc, visible sur toutes les couleurs
+    let c = Rect::from_min_size(zoom.min + vec2(half as f32 * CELL, half as f32 * CELL), vec2(CELL, CELL));
+    p.rect_stroke(c.expand(1.0), 0.0, Stroke::new(1.0_f32, Color32::BLACK));
+    p.rect_stroke(c, 0.0, Stroke::new(1.0_f32, Color32::WHITE));
+    p.rect_stroke(zoom, 6.0, Stroke::new(1.0_f32, Color32::from_white_alpha(60)));
+    let v = img.get_pixel(px as u32, py as u32).0;
+    let text = format!("{px}, {py}   #{:02X}{:02X}{:02X}", v[0], v[1], v[2]);
+    p.text(pos2(zoom.center().x, zoom.max.y + label_h / 2.0 + 1.0), Align2::CENTER_CENTER, text, FontId::monospace(12.0), Color32::WHITE);
 }
 
 impl Region {
