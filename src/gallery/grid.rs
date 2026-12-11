@@ -449,6 +449,15 @@ impl App {
                                 if fav { Color32::GOLD } else { Color32::WHITE },
                             );
                         }
+                        // GIF animé : petite étiquette en haut à gauche (le cercle de sélection prend sa place au survol)
+                        if is_gif(&path) && show_pick < 0.99 {
+                            let mut gp = ui.painter().clone();
+                            gp.multiply_opacity(1.0 - show_pick);
+                            let g = gp.layout_no_wrap("GIF".into(), FontId::new(11.5, egui::FontFamily::Name("bold".into())), Color32::WHITE);
+                            let tag = Rect::from_min_size(rect.min + vec2(10.0, 10.0), g.size() + vec2(12.0, 6.0));
+                            gp.rect_filled(tag, 6.0, Color32::from_black_alpha(170));
+                            gp.galley(tag.min + vec2(6.0, 3.0), g, Color32::WHITE);
+                        }
                         if fav && show_btns < 0.99 {
                             let mut fp = ui.painter().clone();
                             fp.multiply_opacity(1.0 - show_btns);
@@ -467,7 +476,10 @@ impl App {
                                     (icons::RENAME, tr("Renommer…"), Act::Rename(path.clone())),
                                     (icons::ANNOTATE, tr("Annoter (éditeur intégré)"), Act::Annotate(path.clone())),
                                     (icons::PIN, tr("Épingler à l'écran"), Act::Pin(path.clone())),
-                                ],
+                                ]
+                                .into_iter()
+                                .filter(|(_, _, a)| !(matches!(a, Act::Annotate(_)) && is_gif(&path))) // un GIF n'a pas d'annotations
+                                .collect(),
                                 vec![
                                     (icons::FOLDER, tr("Copier le fichier"), Act::CopyFile(path.clone())),
                                     (icons::LINK, tr("Copier le chemin"), Act::Path(path.clone())),
@@ -517,6 +529,10 @@ impl App {
                     }
                 }
                 Act::Fav(p) => self.toggle_fav(p),
+                Act::Copy(p) if is_gif(&p) => {
+                    copy_files(&[p]); // en fichier : il reste animé une fois collé
+                    self.status = ic(icons::COPY, tr("GIF copié : Ctrl+V dans une discussion, un mail, l'Explorateur…"));
+                }
                 Act::Copy(p) => {
                     if let Ok(i) = image::open(&p) {
                         copy_to_clipboard(&i.to_rgba8());

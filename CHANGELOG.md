@@ -4,6 +4,13 @@
 
 ## English
 
+### 1.4.3 — in progress
+
+- **Region → GIF**: record a region of the screen as an animated GIF (hotkey Ctrl+Shift+F11, or the tray: Capture > Region → GIF). A small bar next to the region shows the duration, with Stop and ✕ (cancel); a red frame shows what is recorded. Neither appears in the GIF. Pressing the same hotkey again also stops, and the tray entry becomes "Stop the GIF and save it" during a recording. A recording lasts 60 seconds at most. The GIF is saved like a screenshot (folder, name, thumbnail, beep, preview); "Copy to clipboard" copies it as a file, so it stays animated when pasted in a chat or an email. Settings > Capture > Animated GIF: frames per second (10, 15, 20 or 25) and whether the mouse pointer appears. Only the parts that change are stored, so a GIF of an interface stays small.
+- **GIFs everywhere**: the gallery lists GIFs with a "GIF" tag, and plays them in the viewer and the slideshow. A pinned GIF and the floating preview of a GIF are animated too. Copy (button, menu, Ctrl+C on a pin, last screenshot from the tray) copies a GIF as a file. The built-in annotation editor is not offered for GIFs (the animation would be lost). GIFs dropped onto the gallery are imported.
+- **Pinned screenshot**: Ctrl + wheel changes its opacity (20 % to 100 %), to lay it over another app like a tracing sheet. The wheel now zooms around the mouse pointer, like a double-click. Ctrl+C copies the pinned image.
+- **Start as administrator with the portable version**: if the scheduled task starts another Shirokap (the exe was moved, or a new version was downloaded elsewhere), Shirokap no longer hands over to it. It runs without administrator rights and opens Settings > System once, where "Update" points the task to this exe (Windows asks for confirmation). If the other Shirokap is already running as administrator, a message says so instead of silently doing nothing. After "Restart as administrator", the settings reopen on the System page.
+
 ### 1.4.2 — December 2026
 
 - **Start as administrator** (Settings > System > Startup, under "Start with Windows"): hotkeys then also work over apps running as administrator (Task Manager, some games). Shirokap starts at logon through a scheduled task: Windows asks for confirmation once, when you turn it on, then no longer at startup. Launching Shirokap from the Start menu goes through the same task. A button restarts Shirokap as administrator right away. Also in the tray (Settings > Start as administrator, both menu styles): turning it on there restarts Shirokap as administrator once Windows has confirmed. Drag and drop from Explorer into the gallery does not work in this mode (Windows protection). Turning the option off, or uninstalling, removes the task (Windows asks for confirmation).
@@ -208,6 +215,13 @@ First stable release.
 ---
 
 ## Français
+
+### 1.4.3 — en cours
+
+- **Zone → GIF** : enregistre une zone de l'écran en GIF animé (raccourci Ctrl+Shift+F11, ou le tray : Capturer > Zone → GIF). Une petite barre à côté de la zone montre la durée, avec Arrêter et ✕ (annuler) ; un cadre rouge montre ce qui est enregistré. Ni l'une ni l'autre n'apparaissent dans le GIF. Le même raccourci arrête aussi, et l'entrée du tray devient « Arrêter le GIF et l'enregistrer » pendant un enregistrement. Un enregistrement dure au plus 60 secondes. Le GIF est rangé comme une capture (dossier, nom, miniature, bip, aperçu) ; « Copier dans le presse-papiers » le copie en fichier, pour qu'il reste animé une fois collé dans une discussion ou un mail. Paramètres > Capture > GIF animé : images par seconde (10, 15, 20 ou 25) et pointeur de la souris visible ou non. Seules les parties qui changent sont enregistrées : un GIF d'interface reste léger.
+- **Les GIF partout** : la galerie montre les GIF avec une étiquette « GIF » et les anime dans la visionneuse et le diaporama. Un GIF épinglé et l'aperçu flottant d'un GIF sont animés aussi. Copier (bouton, menu, Ctrl+C sur une épingle, dernière capture depuis le tray) copie un GIF en fichier. L'éditeur d'annotations intégré n'est pas proposé pour les GIF (l'animation serait perdue). Les GIF glissés sur la galerie sont importés.
+- **Capture épinglée** : Ctrl + molette change son opacité (de 20 % à 100 %), pour la poser sur une autre appli comme un calque. La molette zoome maintenant autour de la souris, comme le double-clic. Ctrl+C copie l'image épinglée.
+- **Démarrer en administrateur avec la version portable** : si la tâche planifiée lance un autre Shirokap (exe déplacé, ou nouvelle version téléchargée ailleurs), Shirokap ne lui passe plus la main. Il tourne sans droits administrateur et ouvre une fois Paramètres > Système, où « Mettre à jour » fait pointer la tâche vers cet exe (Windows demande une confirmation). Si l'autre Shirokap tourne déjà en administrateur, un message le dit au lieu de ne rien faire. Après « Redémarrer en administrateur », les paramètres se rouvrent sur la page Système.
 
 ### 1.4.2 — décembre 2026
 

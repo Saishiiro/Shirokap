@@ -4,7 +4,7 @@
 use super::*;
 
 /// Les raccourcis, dans l'ordre de `Keys` du démon : nom et icône.
-pub(crate) const HOTKEYS: [(&str, &str); 8] = [
+pub(crate) const HOTKEYS: [(&str, &str); 9] = [
     ("Capture", icons::CAMERA),
     ("Zone (sélection)", icons::ZONE),
     ("Fenêtre active", icons::APP_WINDOW),
@@ -13,6 +13,7 @@ pub(crate) const HOTKEYS: [(&str, &str); 8] = [
     ("Zone → presse-papiers", icons::CLIPBOARD),
     ("Pipette (couleur)", icons::PIPETTE),
     ("Zone → texte (OCR)", icons::OCR),
+    ("Zone → GIF", icons::GIF),
 ];
 
 /// Le champ de la config qui correspond au raccourci `idx`.
@@ -25,7 +26,8 @@ pub(crate) fn hotkey_of(c: &mut Config, idx: usize) -> &mut String {
         4 => &mut c.hotkey_gallery,
         5 => &mut c.hotkey_region_clip,
         6 => &mut c.hotkey_picker,
-        _ => &mut c.hotkey_ocr,
+        7 => &mut c.hotkey_ocr,
+        _ => &mut c.hotkey_gif,
     }
 }
 

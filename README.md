@@ -24,7 +24,7 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 
 - **Light.** The resident process only handles the tray icon and the hotkeys. The gallery opens in its own process and frees its memory when closed; pinned screenshots and the gallery in the background run in Windows' efficiency mode. Elements drawn by Shirokap itself use more resources than native Windows ones: for the lightest setup, choose the native tray menu (tray > Settings > Menu > System, or Settings > Appearance > Menu style). Windows then draws the menu and the *Shortcut* window opened from it; in modern style, each of them briefly starts a small window of its own (a few dozen MB while it is open, freed when it closes).
 - **Everything from the tray.** Capture, the latest screenshot, folders, everyday settings and hotkeys: it is all in the tray menu. The gallery is only needed to browse, annotate or fine-tune.
-- **Stays on your PC.** No account, no internet connection, no telemetry. Screenshots are plain PNG or JPEG files in a folder you choose, and nothing is captured while a window from your blocklist (password manager, banking…) is active.
+- **Stays on your PC.** No account, no internet connection, no telemetry. Screenshots are plain PNG, JPEG or GIF files in a folder you choose, and nothing is captured while a window from your blocklist (password manager, banking…) is active.
 - **Careful with your files.** Shirokap asks for confirmation before anything goes to the Recycle Bin, and "Undo" in the notification brings the files back.
 - **Open and verifiable.** GPL-3.0 source code; releases are built by GitHub from this code and list the SHA-256 of their files; version tags are signed.
 
@@ -43,12 +43,12 @@ To check a download, compare its SHA-256 (PowerShell: `Get-FileHash <file>`) wit
 
 ### Features
 
-- **Capture**: full screen (main screen, screen under the mouse or all screens), active window or region (with a pixel magnifier), in true 4K or resized (1440p, 1080p, 720p). File names and subfolders of your choice (window, program, date, month…). Region to clipboard, text from a region (OCR, offline), redo the last region, color picker, delay, timelapse, blocklist of sensitive windows, automatic cleanup of old screenshots.
+- **Capture**: full screen (main screen, screen under the mouse or all screens), active window or region (with a pixel magnifier), in true 4K or resized (1440p, 1080p, 720p). File names and subfolders of your choice (window, program, date, month…). Region to clipboard, text from a region (OCR, offline), region to animated GIF (up to 60 s, 10 to 25 frames per second, with or without the mouse pointer), redo the last region, color picker, delay, timelapse, blocklist of sensitive windows, automatic cleanup of old screenshots.
 - **Tray menu**: quick tiles (screen, region, gallery, color picker), today's count, the latest screenshot, folders, and *Settings* and *Shortcuts* submenus for the everyday settings and every hotkey, without opening the gallery. Modern style matching the app, or the native Windows menu.
-- **Gallery**: thumbnails grouped by day with search, sorting, folder and favorite filters, multi-selection and drag and drop to import. Viewer with smooth zoom, slideshow and fullscreen, slider comparison, statistics (activity calendar, capture hours, folders), command palette (Ctrl+K).
+- **Gallery**: thumbnails grouped by day with search, sorting, folder and favorite filters, multi-selection and drag and drop to import. Viewer with smooth zoom, slideshow and fullscreen, animated GIFs, slider comparison, statistics (activity calendar, capture hours, folders), command palette (Ctrl+K).
 - **Annotation editor**: pen, shapes, arrows, highlighter, blur, text, numbered steps, eraser, crop; unlimited undo, zoom, save as a copy or replace the original.
 - **Interface**: 18 themes (the first launch follows Windows, light or dark) with an accent color of your choice, smooth animations, notifications with *Undo*, confirmation before the Recycle Bin.
-- **Also**: optional floating preview after a capture (copy, annotate, pin, delete), screenshots pinned on top of the screen (resizable by their edges, the wheel or + / −), launch with Windows (optionally as administrator), export/import of the configuration.
+- **Also**: optional floating preview after a capture (copy, annotate, pin, delete), screenshots pinned on top of the screen (resizable by their edges, the wheel or + / −, adjustable opacity, animated GIFs), launch with Windows (optionally as administrator), export/import of the configuration.
 - **Languages**: English and French, plus Spanish, German and Chinese (unreviewed translations). *Automatic* follows the Windows language.
 
 ### Default hotkeys
@@ -65,6 +65,7 @@ Editable from the tray (Shortcuts submenu) or in Settings > Shortcuts. Both comb
 | Region to clipboard | `Shift+F11` |
 | Color picker | `Alt+F11` |
 | Region → text (OCR) | `Ctrl+F11` |
+| Region → GIF (press again to stop) | `Ctrl+Shift+F11` |
 
 Tray icon: left click = gallery, middle click = capture, right click = menu (modern style matching the app, or the native Windows menu: choose it in the tray's Settings submenu or in Settings > Appearance).
 
@@ -118,7 +119,7 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 
 - **Léger.** Le processus résident ne gère que l'icône du tray et les raccourcis. La galerie s'ouvre dans son propre processus et libère sa mémoire à la fermeture ; les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows. Les éléments dessinés par Shirokap lui-même consomment plus que les éléments natifs de Windows : pour le plus léger possible, choisis le menu du tray natif (tray > Réglages > Menu > Système, ou Paramètres > Apparence > Style du menu). C'est alors Windows qui dessine le menu et la fenêtre *Raccourci* ouverte depuis celui-ci ; en style moderne, chacun lance brièvement sa propre petite fenêtre (quelques dizaines de Mo tant qu'elle est ouverte, libérés à sa fermeture).
 - **Tout depuis le tray.** La capture, la dernière capture, les dossiers, les réglages du quotidien et les raccourcis : tout est dans le menu du tray. La galerie ne sert qu'à parcourir, annoter ou peaufiner.
-- **Reste sur ton PC.** Pas de compte, pas de connexion à Internet, pas de télémétrie. Les captures sont de simples fichiers PNG ou JPEG dans le dossier de ton choix, et rien n'est capturé tant qu'une fenêtre de ta liste noire (gestionnaire de mots de passe, banque…) est active.
+- **Reste sur ton PC.** Pas de compte, pas de connexion à Internet, pas de télémétrie. Les captures sont de simples fichiers PNG, JPEG ou GIF dans le dossier de ton choix, et rien n'est capturé tant qu'une fenêtre de ta liste noire (gestionnaire de mots de passe, banque…) est active.
 - **Prudent avec tes fichiers.** Une confirmation est demandée avant toute mise à la corbeille, et « Annuler » dans la notification fait revenir les fichiers.
 - **Ouvert et vérifiable.** Code source sous GPL-3.0 ; les releases sont compilées par GitHub à partir de ce code et donnent le SHA-256 de leurs fichiers ; les tags de version sont signés.
 
@@ -137,12 +138,12 @@ Pour vérifier un téléchargement, compare son SHA-256 (PowerShell : `Get-FileH
 
 ### Fonctionnalités
 
-- **Capture** : plein écran (écran principal, écran sous la souris ou tous les écrans), fenêtre active ou zone (avec une loupe au pixel près), en vraie 4K ou redimensionnée (1440p, 1080p, 720p). Noms de fichiers et sous-dossiers au choix (fenêtre, programme, date, mois…). Zone vers le presse-papiers, texte d'une zone (OCR, hors ligne), refaire la dernière zone, pipette, délai, timelapse, liste noire de fenêtres sensibles, rangement automatique des vieilles captures.
+- **Capture** : plein écran (écran principal, écran sous la souris ou tous les écrans), fenêtre active ou zone (avec une loupe au pixel près), en vraie 4K ou redimensionnée (1440p, 1080p, 720p). Noms de fichiers et sous-dossiers au choix (fenêtre, programme, date, mois…). Zone vers le presse-papiers, texte d'une zone (OCR, hors ligne), zone en GIF animé (jusqu'à 60 s, de 10 à 25 images par seconde, avec ou sans la souris), refaire la dernière zone, pipette, délai, timelapse, liste noire de fenêtres sensibles, rangement automatique des vieilles captures.
 - **Menu du tray** : tuiles rapides (écran, zone, galerie, pipette), nombre de captures du jour, dernière capture, dossiers, et sous-menus *Réglages* et *Raccourcis* pour les réglages du quotidien et tous les raccourcis, sans ouvrir la galerie. Style moderne assorti à l'appli, ou menu natif de Windows.
-- **Galerie** : miniatures regroupées par jour avec recherche, tri, filtres par dossier et favoris, sélection multiple et glisser-déposer pour importer. Visionneuse avec zoom fluide, diaporama et plein écran, comparateur à curseur, statistiques (calendrier d'activité, heures de capture, dossiers), palette de commandes (Ctrl+K).
+- **Galerie** : miniatures regroupées par jour avec recherche, tri, filtres par dossier et favoris, sélection multiple et glisser-déposer pour importer. Visionneuse avec zoom fluide, diaporama et plein écran, GIF animés, comparateur à curseur, statistiques (calendrier d'activité, heures de capture, dossiers), palette de commandes (Ctrl+K).
 - **Éditeur d'annotations** : stylo, formes, flèches, surligneur, flou, texte, étapes numérotées, gomme, rognage ; annulation illimitée, zoom, enregistrement en copie ou remplacement de l'original.
 - **Interface** : 18 thèmes (le premier lancement suit Windows, clair ou sombre) avec une couleur d'accent au choix, animations fluides, notifications avec *Annuler*, confirmation avant la corbeille.
-- **Aussi** : aperçu flottant après une capture, en option (copier, annoter, épingler, supprimer), captures épinglées au premier plan (redimensionnables par leurs bords, la molette ou + / −), lancement avec Windows (en administrateur si besoin), export/import de la configuration.
+- **Aussi** : aperçu flottant après une capture, en option (copier, annoter, épingler, supprimer), captures épinglées au premier plan (redimensionnables par leurs bords, la molette ou + / −, opacité réglable, GIF animés), lancement avec Windows (en administrateur si besoin), export/import de la configuration.
 - **Langues** : français et anglais, plus espagnol, allemand et chinois (traductions non vérifiées). *Automatique* suit la langue de Windows.
 
 ### Raccourcis par défaut
@@ -159,6 +160,7 @@ Modifiables depuis le tray (sous-menu Raccourcis) ou dans Paramètres > Raccourc
 | Zone vers le presse-papiers | `Shift+F11` |
 | Pipette (couleur) | `Alt+F11` |
 | Zone → texte (OCR) | `Ctrl+F11` |
+| Zone → GIF (encore une fois pour arrêter) | `Ctrl+Shift+F11` |
 
 Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = menu (style moderne aux couleurs de l'appli, ou menu natif de Windows : à choisir dans le sous-menu Réglages du tray ou dans Paramètres > Apparence).
 

@@ -100,3 +100,5 @@ pub const CODE: &str = "\u{f75d}"; // code-xml
 pub const OCR: &str = "\u{f75e}"; // scan-text
 pub const CROP: &str = "\u{f75f}"; // crop
 pub const PREVIEW: &str = "\u{f760}"; // picture-in-picture-2
+pub const GIF: &str = "\u{f761}"; // film
+pub const STOP: &str = "\u{f762}"; // circle-stop

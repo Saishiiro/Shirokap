@@ -18,6 +18,8 @@ pub enum Kind {
     Clip,
     /// son texte est lu (OCR) et copié dans le presse-papiers
     Text,
+    /// enregistrée en GIF animé (la barre d'enregistrement prend le relais)
+    Gif,
 }
 
 /// Résultat de la lecture du texte, affiché quelques instants avant de fermer.
@@ -117,6 +119,12 @@ impl Region {
         let y = (((sel.min.y - full.min.y) * sy).round().max(0.0) as u32).min(ih - 1);
         let w = ((sel.width() * sx).round() as u32).clamp(1, iw - x);
         let h = ((sel.height() * sy).round() as u32).clamp(1, ih - y);
+        if self.kind == Kind::Gif {
+            // la zone en pixels d'écran ; l'enregistrement tourne dans son propre processus
+            let rect = format!("{},{},{},{}", self.origin.0 + x as i32, self.origin.1 + y as i32, w, h);
+            let _ = spawn_self(&["--gif", &rect, &self.title, &self.app]);
+            return;
+        }
         let crop = image::imageops::crop_imm(&self.img, x, y, w, h).to_image();
         if self.kind == Kind::Text {
             // on lit le texte dans un fil à part ; la fenêtre affiche le résultat puis se ferme
@@ -255,6 +263,7 @@ impl eframe::App for Region {
                         match self.kind {
                             Kind::Clip => tr("Zone vers le presse-papiers  ·  Échap ou clic droit pour annuler"),
                             Kind::Text => tr("Sélectionne le texte à copier  ·  Échap ou clic droit pour annuler"),
+                            Kind::Gif => tr("Sélectionne la zone à enregistrer en GIF  ·  Échap ou clic droit pour annuler"),
                             Kind::Save => tr("Glisse pour sélectionner  ·  Échap ou clic droit pour annuler"),
                         },
                         FontId::proportional(22.0),

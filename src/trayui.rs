@@ -233,6 +233,12 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
                 act("zone", icons::ZONE, tr("Zone…"), &cfg.hotkey_region),
                 act("zone_clip", icons::CLIPBOARD, tr("Zone → presse-papiers"), &cfg.hotkey_region_clip),
                 act("zone_text", icons::OCR, tr("Zone → texte (OCR)"), &cfg.hotkey_ocr),
+                // pendant un enregistrement GIF, la même entrée l'arrête
+                if crate::gif::recording() {
+                    act("zone_gif", icons::STOP, tr("Arrêter le GIF et l'enregistrer"), &cfg.hotkey_gif)
+                } else {
+                    act("zone_gif", icons::GIF, tr("Zone → GIF"), &cfg.hotkey_gif)
+                },
                 act("snap_last", icons::HISTORY, tr("Refaire la dernière zone"), &cfg.hotkey_last_region),
                 It::Sep,
                 act("delayed_screen", icons::TIMER, &trf("Écran dans {0} s", &[&later]), ""),

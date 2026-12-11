@@ -95,12 +95,15 @@ impl App {
                 c.hotkey_region_clip = d.hotkey_region_clip;
                 c.hotkey_picker = d.hotkey_picker;
                 c.hotkey_ocr = d.hotkey_ocr;
+                c.hotkey_gif = d.hotkey_gif;
             }
             SetCat::Capture => {
                 c.monitor_mode = d.monitor_mode;
                 c.target_width = d.target_width;
                 c.delay_secs = d.delay_secs;
                 c.loupe = d.loupe;
+                c.gif_fps = d.gif_fps;
+                c.gif_cursor = d.gif_cursor;
                 c.interval_secs = d.interval_secs;
                 c.clipboard = d.clipboard;
                 c.flash = d.flash;
@@ -154,6 +157,7 @@ impl App {
             hotkey_row(ui, rows, tr("Zone → presse-papiers"), &mut c.hotkey_region_clip, rec, 5);
             hotkey_row(ui, rows, tr("Pipette (couleur)"), &mut c.hotkey_picker, rec, 6);
             hotkey_row(ui, rows, tr("Zone → texte (OCR)"), &mut c.hotkey_ocr, rec, 7);
+            hotkey_row(ui, rows, tr("Zone → GIF"), &mut c.hotkey_gif, rec, 8);
         });
         group(ui, tr("Application"), |ui, rows| {
             hotkey_row(ui, rows, tr("Ouvrir la galerie"), &mut c.hotkey_gallery, rec, 4);
@@ -180,7 +184,8 @@ impl App {
                 (icons::IMAGE, tr("Visionneuse : ← → naviguer  ·  F favori  ·  Espace diaporama  ·  F11 plein écran  ·  molette zoom")),
                 (icons::ZOOM_IN, tr("Zoom : molette  ·  + et − par paliers  ·  0 ajuster  ·  1 taille réelle  ·  double-clic (visionneuse) : ajuster / taille réelle")),
                 (icons::PEN, tr("Éditeur : Ctrl+Z annuler  ·  Ctrl+Y rétablir  ·  clic molette ou Espace + glisser : déplacer l'image")),
-                (icons::PIN, tr("Capture épinglée : glisser pour déplacer  ·  bords, coins ou molette pour la taille  ·  double-clic : taille réelle  ·  + et − par paliers  ·  clic droit ou Échap pour fermer")),
+                (icons::PIN, tr("Capture épinglée : glisser pour déplacer  ·  bords, coins ou molette pour la taille  ·  Ctrl + molette : opacité  ·  double-clic : taille réelle  ·  + et − par paliers  ·  Ctrl+C : copier  ·  clic droit ou Échap pour fermer")),
+                (icons::GIF, tr("Zone → GIF : choisis la zone, puis une barre montre la durée ; Arrêter (ou le même raccourci) enregistre le GIF, ✕ annule")),
                 (icons::MENU, tr("Icône du tray : clic gauche = galerie  ·  clic molette = capture  ·  clic droit = menu")),
             ] {
                 row_info(ui, rows, icon, l);
@@ -227,6 +232,12 @@ impl App {
                 stepper(ui, "delay", &mut c.delay_secs, 0..=60, 1, "s");
             });
             toggle_row(ui, rows, tr("Loupe pendant la sélection"), tr("Agrandit les pixels autour de la souris quand tu sélectionnes une zone, avec la position et la couleur. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10)."), &mut c.loupe);
+        });
+        group(ui, tr("GIF animé"), |ui, rows| {
+            row(ui, rows, tr("Images par seconde"), tr("Plus d'images : plus fluide, mais un fichier plus lourd. Un enregistrement dure au plus 60 secondes."), |ui| {
+                segmented(ui, &mut c.gif_fps, &[(10, "10"), (15, "15"), (20, "20"), (25, "25")]);
+            });
+            toggle_row(ui, rows, tr("Montrer la souris"), tr("Le pointeur de la souris apparaît dans le GIF : pratique pour un tuto."), &mut c.gif_cursor);
         });
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {
@@ -566,6 +577,7 @@ impl App {
                 let target = *target;
                 self.admin_job = None;
                 self.admin_start = admin_task_exists();
+                self.admin_other = if self.admin_start { admin_task_other() } else { None };
                 self.autostart = autostart_enabled();
                 self.status = match r {
                     Ok(()) if target => ic(icons::CHECK, tr("Démarrage en administrateur activé")),
@@ -607,7 +619,20 @@ impl App {
                     self.admin_job = Some((admin, rx));
                     self.status = ic(icons::SHIELD, tr("Confirme le changement dans la fenêtre de Windows…"));
                 }
-                if self.elevated {
+                if let (Some(other), false) = (self.admin_other.clone(), busy) {
+                    // version portable déplacée, ou nouvelle version téléchargée ailleurs
+                    let desc = trf("Elle lance encore {} : mets-la à jour pour qu'elle lance celui-ci.", &[&other]);
+                    row(ui, rows, tr("La tâche lance un autre Shirokap"), &desc, |ui| {
+                        if pill(ui, icons::SHIELD, tr("Mettre à jour")).clicked() {
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            std::thread::spawn(move || {
+                                let _ = tx.send(set_admin_start(true));
+                            });
+                            self.admin_job = Some((true, rx));
+                            self.status = ic(icons::SHIELD, tr("Confirme le changement dans la fenêtre de Windows…"));
+                        }
+                    });
+                } else if self.elevated {
                     row(ui, rows, tr("Shirokap tourne en administrateur"), tr("Les raccourcis fonctionnent au-dessus de toutes les applications."), |_| {});
                 } else if self.admin_start && !busy {
                     row(ui, rows, tr("Pas encore en administrateur"), tr("L'option s'applique au prochain démarrage de Windows, ou tout de suite en redémarrant Shirokap."), |ui| {

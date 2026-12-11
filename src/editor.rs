@@ -569,6 +569,9 @@ fn shape_row(ui: &mut egui::Ui, w: f32, selected: bool, kind: ShapeKind, label: 
 
 impl Editor {
     pub fn open(ctx: &egui::Context, path: &Path) -> Option<Editor> {
+        if crate::common::is_gif(path) {
+            return None; // un GIF animé perdrait son animation : pas d'annotations
+        }
         let img = image::open(path).ok()?.to_rgba8();
         let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
         let tex = ctx.load_texture("editor", ci, Default::default());

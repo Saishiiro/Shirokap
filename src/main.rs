@@ -14,6 +14,8 @@ mod capture;
 mod common;
 mod daemon;
 mod editor;
+mod gif;
+mod gifplay;
 mod gallery;
 mod i18n;
 mod icons;
@@ -31,7 +33,8 @@ fn main() {
     common::dpi_aware(); // indispensable pour capturer en vraie résolution (4K) avec la mise à l'échelle Windows
     let a: Vec<String> = std::env::args().collect();
     let arg = |i: usize| a.get(i + 1).cloned().unwrap_or_default();
-    let region_pos = a.iter().position(|x| x == "--region" || x == "--region-clip" || x == "--region-text");
+    let region_pos = a.iter().position(|x| x == "--region" || x == "--region-clip" || x == "--region-text" || x == "--region-gif");
+    let gif_pos = a.iter().position(|x| x == "--gif");
     let pin_pos = a.iter().position(|x| x == "--pin");
     let gui = a.iter().any(|x| x == "--gui");
     let menu_pos = a.iter().position(|x| x == "--menu");
@@ -45,6 +48,8 @@ fn main() {
         "region"
     } else if pin_pos.is_some() {
         "pin"
+    } else if gif_pos.is_some() {
+        "gif"
     } else if preview_pos.is_some() {
         "preview"
     } else if gui {
@@ -66,17 +71,21 @@ fn main() {
         let kind = match a[i].as_str() {
             "--region-clip" => region::Kind::Clip,
             "--region-text" => region::Kind::Text,
+            "--region-gif" => region::Kind::Gif,
             _ => region::Kind::Save,
         };
         let app = a.get(i + 2).filter(|s| !s.starts_with("--")).cloned().unwrap_or_default();
         region::run(arg(i), kind, app); // overlay de capture de zone (capture, presse-papiers ou texte)
     } else if let Some(i) = pin_pos {
         pin::run(arg(i)); // capture épinglée à l'écran
+    } else if let Some(i) = gif_pos {
+        gif::run(arg(i), a.get(i + 2).cloned().unwrap_or_default(), a.get(i + 3).cloned().unwrap_or_default()); // enregistrement GIF
     } else if let Some(i) = preview_pos {
         preview::run(arg(i)); // aperçu flottant après une capture
     } else if gui {
         let edit = a.iter().position(|x| x == "--edit").map(arg);
-        gallery::run(a.iter().any(|x| x == "--settings"), edit); // galerie + paramètres (ou éditeur)
+        let system = a.iter().any(|x| x == "--system"); // paramètres ouverts sur la page Système
+        gallery::run(a.iter().any(|x| x == "--settings"), edit, system); // galerie + paramètres (ou éditeur)
     } else {
         daemon::run(); // démon : tray + raccourcis + capture
     }

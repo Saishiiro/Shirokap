@@ -37,6 +37,7 @@ pub struct Config {
     pub hotkey_region_clip: String, // zone vers le presse-papiers (sans fichier)
     pub hotkey_picker: String,  // pipette : copie la couleur sous le curseur
     pub hotkey_ocr: String,     // zone → texte : lit le texte d'une zone (OCR) et le copie
+    pub hotkey_gif: String,     // zone → GIF : enregistre une zone en GIF animé (encore : arrête)
     pub interval_secs: u32,     // intervalle du timelapse
     pub blocklist: String,      // fenêtres à ne jamais capturer (mots séparés par des virgules)
     pub cleanup_days: u32,      // 0 = jamais ; sinon corbeille des captures plus vieilles (favoris épargnés)
@@ -56,6 +57,8 @@ pub struct Config {
     pub flash: bool,
     pub preview: bool,          // aperçu flottant après une capture (Copier, Annoter, Épingler, Supprimer)
     pub loupe: bool,            // loupe au pixel près pendant la sélection d'une zone
+    pub gif_fps: u32,           // images par seconde des GIF enregistrés
+    pub gif_cursor: bool,       // la souris apparaît dans les GIF
     pub theme: String,          // "dark" | "light"
     pub accent: [u8; 3],        // couleur d'accent fixe (utilisée quand accent_auto est faux)
     #[serde(default)]           // ancienne config sans ce réglage : on garde la couleur fixe choisie
@@ -160,6 +163,7 @@ impl Default for Config {
             hotkey_region_clip: "Shift+F11".into(),
             hotkey_picker: "Alt+F11".into(),
             hotkey_ocr: "Ctrl+F11".into(),
+            hotkey_gif: "Ctrl+Shift+F11".into(),
             interval_secs: 30,
             blocklist: String::new(),
             cleanup_days: 0,
@@ -179,6 +183,8 @@ impl Default for Config {
             flash: true,
             preview: false, // désactivé par défaut : l'appli reste discrète
             loupe: true,
+            gif_fps: 15,
+            gif_cursor: true,
             theme: if windows_light_mode() { "light" } else { "dark" }.into(), // comme Windows
             accent: [59, 130, 246],
             accent_auto: true,
@@ -205,8 +211,8 @@ pub fn hotkeys_taken_path() -> PathBuf {
 }
 
 /// Les 8 raccourcis de la config, dans l'ordre des `Keys` du démon.
-pub fn hotkey_names(c: &Config) -> [&String; 8] {
-    [&c.hotkey, &c.hotkey_region, &c.hotkey_window, &c.hotkey_last_region, &c.hotkey_gallery, &c.hotkey_region_clip, &c.hotkey_picker, &c.hotkey_ocr]
+pub fn hotkey_names(c: &Config) -> [&String; 9] {
+    [&c.hotkey, &c.hotkey_region, &c.hotkey_window, &c.hotkey_last_region, &c.hotkey_gallery, &c.hotkey_region_clip, &c.hotkey_picker, &c.hotkey_ocr, &c.hotkey_gif]
 }
 
 struct TakenCache {
@@ -275,9 +281,20 @@ pub fn preview_pid_path() -> PathBuf {
     proj().data_local_dir().join("preview.pid")
 }
 
+/// Dernier exe pour lequel on a signalé que la tâche « en administrateur » lance un autre Shirokap :
+/// on ne rouvre pas les paramètres à chaque démarrage pour la même raison.
+pub fn admin_notice_path() -> PathBuf {
+    proj().data_local_dir().join("admin_notice")
+}
+
 /// Laissé par un Shirokap qui redémarre en administrateur depuis les paramètres : le nouveau les rouvre.
 pub fn reopen_settings_path() -> PathBuf {
     proj().data_local_dir().join("reopen_settings")
+}
+
+/// Demande à l'enregistrement GIF en cours : « stop » (enregistrer le GIF) ou « cancel ».
+pub fn gif_cmd_path() -> PathBuf {
+    proj().data_local_dir().join("gif_cmd")
 }
 
 pub fn gallery_cmd_path() -> PathBuf {
@@ -539,13 +556,15 @@ pub fn copy_to_clipboard(img: &RgbaImage) {
     }
 }
 
-/// Redimensionne (4K…), nomme, sauvegarde, crée la miniature, copie, bipe. Renvoie le chemin.
-/// `title` : titre de la fenêtre active au moment de la capture ; `app` : nom de son programme (« chrome »).
-pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Option<PathBuf> {
-    if cfg.target_width > 0 && img.width() != cfg.target_width {
-        let h = (img.height() as u64 * cfg.target_width as u64 / img.width().max(1) as u64).max(1) as u32;
-        img = image::imageops::resize(&img, cfg.target_width, h, FilterType::Lanczos3);
-    }
+/// Le bip de fin de capture (assets/beep.wav, intégré dans l'exe). Lecture synchrone : à appeler
+/// depuis un fil à part.
+pub fn beep() {
+    unsafe { PlaySoundW(BEEP.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY) };
+}
+
+/// Chemin d'une nouvelle capture : dossier (par fenêtre, par mois), nom selon le modèle, et un numéro
+/// si le nom est déjà pris. Crée le dossier. `ext` : « png », « jpg » ou « gif » ; `res` : sa taille.
+pub fn capture_path(cfg: &Config, title: &str, app: &str, ext: &str, res: (u32, u32)) -> Option<PathBuf> {
     let mut title = clean(title, 40);
     if title.is_empty() {
         title = "Bureau".into();
@@ -569,21 +588,31 @@ pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Optio
             .replace("{year}", &now.format("%Y").to_string())
             .replace("{month}", &now.format("%m").to_string())
             .replace("{day}", &now.format("%d").to_string())
-            .replace("{res}", &format!("{}x{}", img.width(), img.height()))
+            .replace("{res}", &format!("{}x{}", res.0, res.1))
             .replace("{n}", &n_str),
         120,
     );
     let name = if name.is_empty() { "capture".to_string() } else { name };
 
     fs::create_dir_all(&dir).ok()?;
-    let jpg = cfg.format == "jpg";
-    let ext = if jpg { "jpg" } else { "png" };
     let mut path = dir.join(format!("{name}.{ext}"));
     let mut n = 2;
     while path.exists() {
         path = dir.join(format!("{name}_{n}.{ext}"));
         n += 1;
     }
+    Some(path)
+}
+
+/// Redimensionne (4K…), nomme, sauvegarde, crée la miniature, copie, bipe. Renvoie le chemin.
+/// `title` : titre de la fenêtre active au moment de la capture ; `app` : nom de son programme (« chrome »).
+pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Option<PathBuf> {
+    if cfg.target_width > 0 && img.width() != cfg.target_width {
+        let h = (img.height() as u64 * cfg.target_width as u64 / img.width().max(1) as u64).max(1) as u32;
+        img = image::imageops::resize(&img, cfg.target_width, h, FilterType::Lanczos3);
+    }
+    let jpg = cfg.format == "jpg";
+    let path = capture_path(cfg, title, app, if jpg { "jpg" } else { "png" }, (img.width(), img.height()))?;
     // la miniature d'abord : quand l'image apparaît dans la galerie, sa miniature est déjà prête
     make_thumb(&img, &thumb_path(&path));
     let ok = if jpg { save_jpeg(&img, &path, cfg.jpg_quality) } else { save_png(&img, &path, cfg.png_level) };
@@ -596,8 +625,7 @@ pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Optio
         copy_to_clipboard(&img);
     }
     if cfg.sound {
-        // assets/beep.wav est intégré dans l'exe ; on est dans un thread, donc lecture synchrone
-        unsafe { PlaySoundW(BEEP.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY) };
+        beep(); // on est dans un fil à part
     }
     Some(path)
 }
@@ -632,7 +660,7 @@ fn scan(dir: &Path, folder: &str, out: &mut Vec<Item>) {
         for e in rd.flatten() {
             let p = e.path();
             let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
-            if matches!(ext.as_str(), "png" | "jpg" | "jpeg") {
+            if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif") {
                 if let Ok(m) = e.metadata() {
                     if let Ok(t) = m.modified() {
                         out.push(Item { path: p, folder: folder.to_string(), modified: t, size: m.len() });
@@ -800,6 +828,47 @@ pub fn admin_task_exists() -> bool {
     }
 }
 
+/// Programme que lance la tâche « en administrateur », lu dans le Planificateur de tâches. None si la
+/// tâche n'existe pas ou ne peut pas être lue.
+pub fn admin_task_target() -> Option<String> {
+    // dans un fil à part : COM y est préparé à notre façon, sans gêner la fenêtre qui appelle
+    std::thread::spawn(|| unsafe {
+        use windows::{
+            core::{Interface, BSTR},
+            Win32::System::{Com::*, TaskScheduler::*, Variant::VARIANT},
+        };
+        let init = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let read = || -> windows::core::Result<String> {
+            let svc: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)?;
+            let none = VARIANT::default();
+            svc.Connect(&none, &none, &none, &none)?;
+            let task = svc.GetFolder(&BSTR::from("\\"))?.GetTask(&BSTR::from(ADMIN_TASK))?;
+            let exec: IExecAction = task.Definition()?.Actions()?.get_Item(1)?.cast()?;
+            let mut path = BSTR::new();
+            exec.Path(&mut path)?;
+            Ok(path.to_string())
+        };
+        let r = read().ok();
+        if init {
+            CoUninitialize();
+        }
+        r
+    })
+    .join()
+    .ok()
+    .flatten()
+}
+
+/// Si la tâche « en administrateur » lance un AUTRE exe que celui-ci (version portable déplacée, ou
+/// nouvelle version téléchargée ailleurs), son chemin. None si c'est bien celui-ci, ou si on ne sait pas.
+pub fn admin_task_other() -> Option<String> {
+    let target = admin_task_target()?;
+    let target = target.trim().trim_matches('"').to_string();
+    let me = std::env::current_exe().ok()?;
+    let norm = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase();
+    (norm(Path::new(&target)) != norm(&me)).then_some(target)
+}
+
 /// Lance un programme en administrateur, fenêtre cachée, et attend qu'il finisse. Windows demande
 /// une confirmation (UAC) ; Err si elle est refusée. Bloquant : à appeler hors du fil de l'interface.
 fn run_elevated(file: &str, params: &str) -> Result<u32, String> {
@@ -934,9 +1003,16 @@ pub fn copy_text(s: &str) {
     }
 }
 
+/// Un GIF (animé) : on le copie comme fichier, pour qu'il reste animé une fois collé.
+pub fn is_gif(p: &Path) -> bool {
+    p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("gif"))
+}
+
 pub fn copy_last(cfg: &Config) {
     if let Some(it) = list_items(&cfg.save_dir).first() {
-        if let Ok(i) = image::open(&it.path) {
+        if is_gif(&it.path) {
+            copy_files(std::slice::from_ref(&it.path));
+        } else if let Ok(i) = image::open(&it.path) {
             copy_to_clipboard(&i.to_rgba8());
         }
     }
@@ -977,7 +1053,7 @@ pub fn copy_files(paths: &[PathBuf]) {
 /// Copie une image (glissée dans la galerie) dans le dossier de captures.
 pub fn import_file(cfg: &Config, p: &Path) -> bool {
     let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
-    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg") {
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif") {
         return false;
     }
     let Some(name) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { return false };

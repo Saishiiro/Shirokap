@@ -47,13 +47,15 @@ Replace `logo.png`, `logo.ico` or `beep.wav` in `assets/` (keep the same names),
 
 ```
 src/
-  main.rs        entry point: daemon, gallery, region, pin or preview depending on the arguments
+  main.rs        entry point: daemon, gallery, region, pin, preview or GIF recording depending on the arguments
   daemon.rs      tray icon, global hotkeys, captures
   common.rs      configuration, image saving, log, hotkey availability check, startup (registry or administrator task)
   capture.rs     screen capture (Windows.Graphics.Capture, desktop duplication as a fallback)
   ocr.rs         text recognition of an image (Windows.Media.Ocr, offline)
-  region.rs      region capture, to a file, the clipboard or text (fullscreen window on the chosen screen)
-  pin.rs         screenshot pinned on top (move, resize)
+  region.rs      region capture, to a file, the clipboard, text or a GIF (fullscreen window on the chosen screen)
+  gif.rs         GIF recording of a region (bar, red frame, frame grabbing and encoding)
+  gifplay.rs     animated GIF playback, one frame at a time (viewer, pin, preview)
+  pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
@@ -148,13 +150,15 @@ Remplace `logo.png`, `logo.ico` ou `beep.wav` dans `assets/` (en gardant les mê
 
 ```
 src/
-  main.rs        point d'entrée : démon, galerie, zone, épingle ou aperçu selon les arguments
+  main.rs        point d'entrée : démon, galerie, zone, épingle, aperçu ou enregistrement GIF selon les arguments
   daemon.rs      icône du tray, raccourcis globaux, captures
   common.rs      configuration, enregistrement des images, journal, vérification des raccourcis, démarrage (registre ou tâche en administrateur)
   capture.rs     capture d'écran (Windows.Graphics.Capture, duplication du bureau en secours)
   ocr.rs         reconnaissance du texte d'une image (Windows.Media.Ocr, hors ligne)
-  region.rs      capture de zone, vers un fichier, le presse-papiers ou du texte (fenêtre plein écran sur l'écran choisi)
-  pin.rs         capture épinglée au premier plan (déplacer, redimensionner)
+  region.rs      capture de zone, vers un fichier, le presse-papiers, du texte ou un GIF (fenêtre plein écran sur l'écran choisi)
+  gif.rs         enregistrement d'une zone en GIF (barre, cadre rouge, prise et écriture des images)
+  gifplay.rs     lecture d'un GIF animé, image par image (visionneuse, épingle, aperçu)
+  pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)

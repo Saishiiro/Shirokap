@@ -28,7 +28,7 @@ use windows_sys::Win32::{
 };
 
 // capture, zone, fenêtre, dernière zone, galerie, zone→presse-papiers, pipette
-type Keys = [Option<HotKey>; 8];
+type Keys = [Option<HotKey>; 9];
 const GRAY: [u8; 3] = [128, 128, 128];
 const GREEN: [u8; 3] = [34, 197, 94];
 const RES: [(u32, &str); 5] = [
@@ -61,6 +61,7 @@ enum Cmd {
     Zone,
     ZoneClip,
     ZoneText,
+    ZoneGif, // zone → GIF ; pendant un enregistrement : l'arrête
     Pick,
     PinLast,
     TrashLast,
@@ -91,6 +92,17 @@ enum Cmd {
     SetDir,        // changer le dossier des captures
     Hotkey(usize), // changer un raccourci (petite fenêtre)
     Lang(usize),   // langue de l'interface (indice dans LANGUAGES)
+}
+
+/// Un Shirokap lancé par la tâche « en administrateur » depuis un autre emplacement tourne déjà.
+fn other_instance_notice(other: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
+    let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let text = trf(
+        "Un autre Shirokap tourne déjà en administrateur, lancé depuis cet emplacement :\n{}\n\nPour utiliser celui-ci, quitte l'autre depuis son icône du tray, relance celui-ci, puis mets à jour le démarrage en administrateur dans Paramètres > Système.",
+        &[&other],
+    );
+    unsafe { MessageBoxW(std::ptr::null_mut(), w(&text).as_ptr(), w("Shirokap").as_ptr(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST) };
 }
 
 fn lock_name() -> Vec<u16> {
@@ -256,6 +268,7 @@ struct Items {
     zone: MenuItem,
     zoneclip: MenuItem,
     zonetext: MenuItem,
+    zonegif: MenuItem,
     pick: MenuItem,
     lastzone: MenuItem,
     gallery: MenuItem,
@@ -343,6 +356,7 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.zone.set_text(keyed(tr("Zone…"), &cfg.hotkey_region));
     it.zoneclip.set_text(keyed(tr("Zone → presse-papiers"), &cfg.hotkey_region_clip));
     it.zonetext.set_text(keyed(tr("Zone → texte (OCR)"), &cfg.hotkey_ocr));
+    it.zonegif.set_text(keyed(tr("Zone → GIF"), &cfg.hotkey_gif));
     it.pick.set_text(keyed(tr("Pipette : couleur sous le curseur (3 s)"), &cfg.hotkey_picker));
     it.lastzone.set_text(keyed(tr("Refaire la dernière zone"), &cfg.hotkey_last_region));
     it.gallery.set_text(keyed(tr("Ouvrir la galerie"), &cfg.hotkey_gallery));
@@ -628,6 +642,16 @@ fn open_gallery(child: &mut Option<Child>, settings: bool) {
     *child = spawn_self(args);
 }
 
+/// Zone → GIF : choisir une zone à enregistrer ; si un enregistrement est en cours, l'arrêter (le GIF
+/// est enregistré).
+fn zone_gif(cfg: &Config, region: &mut Option<Child>) {
+    if crate::gif::recording() {
+        crate::gif::request_stop();
+    } else {
+        open_region(cfg, region, "--region-gif");
+    }
+}
+
 /// Ouvre la sélection de zone ; `kind` : "--region" (capture), "--region-clip" (presse-papiers) ou "--region-text" (texte).
 fn open_region(cfg: &Config, child: &mut Option<Child>, kind: &str) {
     if running(child) {
@@ -734,6 +758,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "zone" => Cmd::Zone,
         "zone_clip" => Cmd::ZoneClip,
         "zone_text" => Cmd::ZoneText,
+        "zone_gif" => Cmd::ZoneGif,
         "pick" => Cmd::Pick,
         "pin_last" => Cmd::PinLast,
         "trash_last" => Cmd::TrashLast,
@@ -773,14 +798,31 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
 }
 
 pub fn run() {
-    let Some(mut lock) = lock_instance() else { return };
-    // « En administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
-    // la tâche planifiée le relance en administrateur, sans confirmation
-    if !std::env::args().any(|a| a == ELEVATED_ARG) && !is_elevated() && admin_task_exists() {
-        if hand_over_elevated(&mut lock) {
-            return;
+    let by_task = std::env::args().any(|a| a == ELEVATED_ARG);
+    let Some(mut lock) = lock_instance() else {
+        // déjà lancé. Si c'est la tâche « en administrateur » qui a lancé un AUTRE exe (ancienne version
+        // portable gardée ailleurs), on le dit : sinon on croirait avoir lancé celui-ci
+        if !by_task && admin_task_exists() {
+            if let Some(other) = admin_task_other() {
+                other_instance_notice(&other);
+            }
         }
-        log("the administrator task did not start: running without administrator rights");
+        return;
+    };
+    // « En administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
+    // la tâche planifiée le relance en administrateur, sans confirmation. Si elle lance un autre exe,
+    // on reste ici sans droits administrateur et on ouvre les paramètres pour la mettre à jour.
+    let mut task_moved = false;
+    if !by_task && admin_task_exists() {
+        if let Some(other) = admin_task_other() {
+            log(&format!("the administrator task starts another Shirokap ({other}): running without administrator rights"));
+            task_moved = true;
+        } else if !is_elevated() {
+            if hand_over_elevated(&mut lock) {
+                return;
+            }
+            log("the administrator task did not start: running without administrator rights");
+        }
     }
     let mut cfg = Config::load();
     if !config_path().exists() {
@@ -795,7 +837,7 @@ pub fn run() {
 
     let event_loop = EventLoop::new();
     let mgr = GlobalHotKeyManager::new().unwrap();
-    let mut keys: Keys = [None; 8];
+    let mut keys: Keys = [None; 9];
     rebind(&mgr, &mut keys, &cfg);
 
     // ----- menu -----
@@ -809,6 +851,7 @@ pub fn run() {
         zone: mi(&mut cmds, tr("Zone…"), Cmd::Zone),
         zoneclip: mi(&mut cmds, tr("Zone → presse-papiers"), Cmd::ZoneClip),
         zonetext: mi(&mut cmds, tr("Zone → texte (OCR)"), Cmd::ZoneText),
+        zonegif: mi(&mut cmds, tr("Zone → GIF"), Cmd::ZoneGif),
         pick: mi(&mut cmds, tr("Pipette"), Cmd::Pick),
         lastzone: mi(&mut cmds, tr("Refaire la dernière zone"), Cmd::Snap(Mode::LastZone)),
         gallery: mi(&mut cmds, tr("Ouvrir la galerie"), Cmd::Gallery),
@@ -831,7 +874,7 @@ pub fn run() {
         autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
         admin: ck(&mut cmds, tr("Démarrer en administrateur"), false, Cmd::TogAdmin),
         setdir: mi(&mut cmds, "", Cmd::SetDir),
-        keys: (0..8).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
+        keys: (0..9).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
         lang: LANGUAGES.iter().enumerate().map(|(i, (code, _, _))| (*code, ck(&mut cmds, "", false, Cmd::Lang(i)))).collect(),
         s_lang: Submenu::new("", true),
         s_fmt: Submenu::new("", true),
@@ -854,6 +897,7 @@ pub fn run() {
             &it.zone,
             &it.zoneclip,
             &it.zonetext,
+            &it.zonegif,
             &it.lastzone,
             &PredefinedMenuItem::separator(),
             &it.d_screen,
@@ -1025,12 +1069,22 @@ pub fn run() {
     let mut auto_on = false;
     let mut auto_next: Option<Instant> = None;
     let mut gallery: Option<Child> = None;
-    // redémarrage en administrateur demandé depuis les paramètres : on les rouvre
+    // redémarrage en administrateur demandé depuis les paramètres : on les rouvre (page Système)
     let reopen = reopen_settings_path();
     if let Ok(t) = std::fs::metadata(&reopen).and_then(|m| m.modified()) {
         let _ = std::fs::remove_file(&reopen);
         if t.elapsed().map(|d| d.as_secs() < 30).unwrap_or(false) {
-            open_gallery(&mut gallery, true);
+            gallery = spawn_self(&["--gui", "--settings", "--system"]);
+        }
+    }
+    // la tâche « en administrateur » lance un autre exe : paramètres ouverts sur Système, une fois par exe
+    if task_moved {
+        let me = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+        if std::fs::read_to_string(admin_notice_path()).ok().as_deref() != Some(me.as_str()) {
+            let _ = std::fs::write(admin_notice_path(), &me);
+            if gallery.is_none() {
+                gallery = spawn_self(&["--gui", "--settings", "--system"]);
+            }
         }
     }
     let mut region: Option<Child> = None;
@@ -1063,6 +1117,7 @@ pub fn run() {
                 Some(4) => open_gallery(&mut gallery, false),
                 Some(5) => open_region(&cfg, &mut region, "--region-clip"),
                 Some(7) => open_region(&cfg, &mut region, "--region-text"),
+                Some(8) => zone_gif(&cfg, &mut region),
                 // pipette : la couleur est copiée par `do_pick`, l'icône clignote en vert si elle a marché
                 Some(6) if do_pick(&it) && cfg.flash => {
                     let _ = tray.set_icon(Some(icon(GREEN)));
@@ -1132,6 +1187,7 @@ pub fn run() {
                 Cmd::Zone => open_region(&cfg, &mut region, "--region"),
                 Cmd::ZoneClip => open_region(&cfg, &mut region, "--region-clip"),
                 Cmd::ZoneText => open_region(&cfg, &mut region, "--region-text"),
+                Cmd::ZoneGif => zone_gif(&cfg, &mut region),
                 Cmd::Edit(p) => open_editor(&mut gallery, &p),
                 Cmd::Pick => pick_at = Some(now + Duration::from_secs(3)),
                 Cmd::PinLast => {

@@ -32,6 +32,7 @@ struct Preview {
     copied: Option<Instant>,
     pal: Pal,
     acc: Color32,
+    anim: Option<crate::gifplay::GifPlayer>, // GIF : la vignette est animée
 }
 
 pub fn run(path: String) {
@@ -72,7 +73,9 @@ pub fn run(path: String) {
             apply_style(&cc.egui_ctx, &cfg);
             let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
             let tex = cc.egui_ctx.load_texture("preview", ci, egui::TextureOptions::LINEAR);
+            let anim = crate::gifplay::GifPlayer::open(std::path::Path::new(&path));
             Ok(Box::new(Preview {
+                anim,
                 path: PathBuf::from(path),
                 img,
                 tex,
@@ -178,6 +181,9 @@ impl eframe::App for Preview {
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(50));
+        if let Some(a) = self.anim.as_mut() {
+            a.tick(&mut self.tex, ctx, egui::TextureOptions::LINEAR);
+        }
 
         let (mut close, mut cmd): (bool, Option<String>) = (false, None);
         let pal = self.pal;
@@ -215,18 +221,35 @@ impl eframe::App for Preview {
             let cell = |i: usize| Rect::from_min_size(pos2(full.min.x + PAD + i as f32 * (bw + gap), y0), vec2(bw, BTN_H));
             let copied = self.copied.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
             let (ci, cl) = if copied { (icons::CHECK, tr("Copiée")) } else { (icons::COPY, tr("Copier")) };
+            let gif = is_gif(&self.path);
             if action(ui, cell(0), ci, cl, false, &pal).clicked() {
-                copy_to_clipboard(&self.img);
+                if gif {
+                    copy_files(std::slice::from_ref(&self.path)); // en fichier : il reste animé une fois collé
+                } else {
+                    copy_to_clipboard(&self.img);
+                }
                 self.copied = Some(Instant::now());
                 self.left = self.left.max(2.0);
             }
-            if action(ui, cell(1), icons::ANNOTATE, tr("Annoter"), false, &pal).clicked() {
-                cmd = Some(format!("edit:{}", self.path.display()));
-            }
-            if action(ui, cell(2), icons::PIN, tr("Épingler"), false, &pal).clicked() {
-                let s = self.path.display().to_string();
-                let _ = spawn_self(&["--pin", s.as_str()]);
-                close = true;
+            if gif {
+                // un GIF : on l'ouvre (l'animation se voit dans l'appli par défaut) ou on montre son dossier
+                if action(ui, cell(1), icons::PLAY, tr("Ouvrir"), false, &pal).clicked() {
+                    let _ = std::process::Command::new("explorer").arg(&self.path).spawn();
+                    close = true;
+                }
+                if action(ui, cell(2), icons::FOLDER_OPEN, tr("Dossier"), false, &pal).clicked() {
+                    let _ = std::process::Command::new("explorer").arg("/select,").arg(&self.path).spawn();
+                    close = true;
+                }
+            } else {
+                if action(ui, cell(1), icons::ANNOTATE, tr("Annoter"), false, &pal).clicked() {
+                    cmd = Some(format!("edit:{}", self.path.display()));
+                }
+                if action(ui, cell(2), icons::PIN, tr("Épingler"), false, &pal).clicked() {
+                    let s = self.path.display().to_string();
+                    let _ = spawn_self(&["--pin", s.as_str()]);
+                    close = true;
+                }
             }
             // supprimer : un second clic confirme (la capture part dans la corbeille de Windows)
             let (di, dl) = if self.confirm_delete { (icons::ALERT, tr("Confirmer ?")) } else { (icons::TRASH, tr("Supprimer")) };

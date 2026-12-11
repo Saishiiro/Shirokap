@@ -122,9 +122,12 @@ struct App {
     thumb_born: HashMap<PathBuf, Instant>, // moment du chargement de chaque miniature (pour son fondu)
     view: Option<usize>,
     full: Option<(PathBuf, TextureHandle)>,
+    /// GIF affiché dans la visionneuse : son animation
+    gif_play: Option<(PathBuf, crate::gifplay::GifPlayer)>,
     zoom: crate::zoom::Zoom,
     autostart: bool,
     admin_start: bool, // tâche « lancer en administrateur » présente
+    admin_other: Option<String>, // la tâche lance un autre exe que celui-ci (son chemin)
     elevated: bool,    // cette fenêtre (et donc Shirokap) tourne en administrateur
     /// activation / désactivation en cours du démarrage en administrateur (confirmation de Windows)
     admin_job: Option<(bool, std::sync::mpsc::Receiver<Result<(), String>>)>,
@@ -173,7 +176,7 @@ pub fn run_hotkey(idx: usize) {
 }
 
 /// `edit` : capture à ouvrir directement dans l'éditeur (depuis l'aperçu flottant).
-pub fn run(settings: bool, edit: Option<String>) {
+pub fn run(settings: bool, edit: Option<String>, system: bool) {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1100.0, 700.0])
         .with_min_inner_size([720.0, 480.0]);
@@ -196,6 +199,9 @@ pub fn run(settings: bool, edit: Option<String>) {
                 })
                 .unwrap_or(0);
             let mut app = App::new(&cc.egui_ctx, settings, hwnd);
+            if system {
+                app.set_cat = SetCat::System;
+            }
             if let Some(p) = edit {
                 app.editor = Editor::open(&cc.egui_ctx, std::path::Path::new(&p));
             }
@@ -250,9 +256,11 @@ impl App {
             thumb_born: HashMap::new(),
             view: None,
             full: None,
+            gif_play: None,
             zoom: Default::default(),
             autostart: autostart_enabled(),
             admin_start: admin_task_exists(),
+            admin_other: admin_task_other(),
             elevated: is_elevated(),
             admin_job: None,
             cfg_mtime: config_mtime(),
@@ -472,7 +480,8 @@ impl App {
             4 => &mut self.cfg.hotkey_gallery,
             5 => &mut self.cfg.hotkey_region_clip,
             6 => &mut self.cfg.hotkey_picker,
-            _ => &mut self.cfg.hotkey_ocr,
+            7 => &mut self.cfg.hotkey_ocr,
+            _ => &mut self.cfg.hotkey_gif,
         }
     }
 
@@ -601,6 +610,9 @@ impl eframe::App for App {
 
 
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        if self.view.is_none() {
+            self.gif_play = None; // visionneuse fermée : l'animation s'arrête
+        }
         // réglages changés ailleurs (menu du tray) : on les reprend, sans perdre ce qui est en cours ici
         let m = config_mtime();
         if m != self.cfg_mtime {

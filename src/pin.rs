@@ -15,7 +15,16 @@ struct Resize {
     dir: (i8, i8), // bord saisi : -1 gauche / haut, 1 droite / bas, 0 aucun
 }
 
+/// Ce que la pastille affiche un instant : la taille, l'opacité, ou « Copiée ».
+#[derive(Clone, Copy, PartialEq)]
+enum Badge {
+    Size,
+    Opacity,
+    Copied,
+}
+
 struct Pin {
+    path: String,
     tex: egui::TextureHandle,
     size: egui::Vec2,
     scale: f32, // taille affichée = size × scale, en points
@@ -24,12 +33,16 @@ struct Pin {
     eco: Option<bool>, // mode efficacité en cours (vrai quand la fenêtre n'a pas le focus)
     resize: Option<Resize>,
     last_press: f64, // pour reconnaître le double-clic
-    badge_at: f64,   // dernier changement de taille : le % s'affiche un instant
+    badge: Badge,
+    badge_at: f64, // dernier changement : la pastille s'affiche un instant
+    opacity: f32,  // 1 = opaque ; plus bas, on voit à travers (calque posé sur une autre appli)
+    layered: bool, // fenêtre déjà rendue transparente (WS_EX_LAYERED)
+    anim: Option<crate::gifplay::GifPlayer>, // GIF épinglé : il reste animé
 }
 
 /// Fenêtre flottante, toujours au premier plan, qui affiche une capture (référence, carte, tuto…).
-/// Glisser = déplacer · bords, coins ou molette = taille · double-clic = taille réelle · + / − par
-/// paliers · clic droit ou Échap = fermer.
+/// Glisser = déplacer · bords, coins ou molette = taille · Ctrl + molette = opacité · double-clic =
+/// taille réelle · + / − par paliers · Ctrl+C = copier · clic droit ou Échap = fermer.
 pub fn run(path: String) {
     let Ok(img) = image::open(&path) else { return };
     let img = img.to_rgba8();
@@ -43,6 +56,7 @@ pub fn run(path: String) {
             .with_title("Shirokap pin"),
         ..Default::default()
     };
+    let file = path.clone();
     let _ = eframe::run_native(
         "Shirokap pin",
         opts,
@@ -63,7 +77,22 @@ pub fn run(path: String) {
                 img.as_raw(),
             );
             let tex = cc.egui_ctx.load_texture("pin", ci, Default::default());
-            Ok(Box::new(Pin { tex, size, scale, start: scale, hwnd, eco: None, resize: None, last_press: -1.0, badge_at: -10.0 }))
+            Ok(Box::new(Pin {
+                path: file,
+                tex,
+                size,
+                scale,
+                start: scale,
+                hwnd,
+                eco: None,
+                resize: None,
+                last_press: -1.0,
+                badge: Badge::Size,
+                badge_at: -10.0,
+                opacity: 1.0,
+                layered: false,
+                anim: crate::gifplay::GifPlayer::open(std::path::Path::new(&path)),
+            }))
         }),
     );
 }
@@ -113,13 +142,61 @@ impl Pin {
         s.clamp(lo, (4.0 / ppp).max(lo))
     }
 
-    /// Nouvelle taille, coin haut-gauche fixe (molette, clavier, double-clic).
+    /// Nouvelle taille, coin haut-gauche fixe (clavier).
     fn set_scale(&mut self, ctx: &egui::Context, s: f32, now: f64) {
         let s = self.clamp(s, ctx.pixels_per_point());
         if (s - self.scale).abs() > 1e-4 {
             self.scale = s;
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(self.size * s));
         }
+        self.show(Badge::Size, now);
+    }
+
+    /// Nouvelle taille autour d'un point de l'écran (la souris) : ce qui est sous la souris y reste
+    /// (molette, double-clic).
+    fn scale_around(&mut self, ctx: &egui::Context, s: f32, now: f64, (ax, ay): (i32, i32)) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+        let ppp = ctx.pixels_per_point();
+        let Some(((l, t, r, b), extra)) = window_rect(self.hwnd) else {
+            return self.set_scale(ctx, s, now);
+        };
+        let s = self.clamp(s, ppp);
+        self.show(Badge::Size, now);
+        if (s - self.scale).abs() < 1e-4 {
+            return;
+        }
+        self.scale = s;
+        let (w0, h0) = ((r - l - extra.0).max(1) as f32, (b - t - extra.1).max(1) as f32);
+        let fx = ((ax - l) as f32 / w0).clamp(0.0, 1.0);
+        let fy = ((ay - t) as f32 / h0).clamp(0.0, 1.0);
+        let (w, h) = ((self.size.x * s * ppp).round() as i32, (self.size.y * s * ppp).round() as i32);
+        let x = ax - (fx * w as f32).round() as i32;
+        let y = ay - (fy * h as f32).round() as i32;
+        unsafe { SetWindowPos(self.hwnd as _, std::ptr::null_mut(), x, y, w + extra.0, h + extra.1, SWP_NOZORDER | SWP_NOACTIVATE) };
+    }
+
+    /// Opacité de toute la fenêtre (de 20 % à 100 %).
+    fn set_opacity(&mut self, o: f32, now: f64) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED,
+        };
+        self.opacity = o.clamp(0.2, 1.0);
+        self.show(Badge::Opacity, now);
+        if self.hwnd == 0 {
+            return;
+        }
+        unsafe {
+            if !self.layered {
+                let ex = GetWindowLongPtrW(self.hwnd as _, GWL_EXSTYLE);
+                SetWindowLongPtrW(self.hwnd as _, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
+                self.layered = true;
+            }
+            SetLayeredWindowAttributes(self.hwnd as _, 0, (self.opacity * 255.0).round() as u8, LWA_ALPHA);
+        }
+    }
+
+    fn show(&mut self, b: Badge, now: f64) {
+        self.badge = b;
         self.badge_at = now;
     }
 
@@ -150,7 +227,7 @@ impl Pin {
             return;
         }
         self.scale = s;
-        self.badge_at = now;
+        self.show(Badge::Size, now);
         let w = (self.size.x * s * ppp).round() as i32 + extra.0;
         let h = (self.size.y * s * ppp).round() as i32 + extra.1;
         let x = if dir.0 < 0 { rr - w } else { l };
@@ -190,6 +267,13 @@ impl eframe::App for Pin {
                 i.key_pressed(Key::Num0),
             )
         });
+        // Ctrl + molette : egui la transforme en zoom (facteur) ; Ctrl+C : événement Copy
+        let (fade, copy) = ctx.input(|i| {
+            (
+                i.zoom_delta(),
+                i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || (i.modifiers.command && i.key_pressed(Key::C)),
+            )
+        });
         if esc || rclick {
             ctx.send_viewport_cmd(ViewportCommand::Close);
             return;
@@ -222,7 +306,7 @@ impl eframe::App for Pin {
                     // double-clic : taille réelle, ou retour à la taille de départ si on y est déjà
                     self.last_press = -1.0;
                     let s = if self.percent(ppp) == 100.0 { self.start } else { 1.0 / ppp };
-                    self.set_scale(ctx, s, now);
+                    self.scale_around(ctx, s, now, cursor());
                 }
                 _ => {
                     self.last_press = now;
@@ -234,7 +318,23 @@ impl eframe::App for Pin {
         }
 
         if scroll != 0.0 && self.resize.is_none() {
-            self.set_scale(ctx, self.scale * (1.0 + scroll * 0.002), now);
+            self.scale_around(ctx, self.scale * (1.0 + scroll * 0.002), now, cursor());
+        }
+        if (fade - 1.0).abs() > 1e-4 && self.resize.is_none() {
+            self.set_opacity(self.opacity + fade.ln() * 0.5, now); // un cran de molette ≈ 10 %
+        }
+        if copy {
+            let p = std::path::PathBuf::from(&self.path);
+            if crate::common::is_gif(&p) {
+                crate::common::copy_files(&[p]); // en fichier : il reste animé une fois collé
+                self.show(Badge::Copied, now);
+            } else if let Ok(img) = image::open(&p) {
+                crate::common::copy_to_clipboard(&img.to_rgba8());
+                self.show(Badge::Copied, now);
+            }
+        }
+        if let Some(a) = self.anim.as_mut() {
+            a.tick(&mut self.tex, ctx, Default::default());
         }
         if bigger || smaller {
             let p = self.percent(ppp);
@@ -264,12 +364,16 @@ impl eframe::App for Pin {
                     p.line_segment([a, b], Stroke::new(1.5_f32, Color32::from_white_alpha(220)));
                 }
             }
-            // taille en % un court instant après chaque changement
+            // taille, opacité ou « Copiée » un court instant après chaque changement
             let age = (now - self.badge_at) as f32;
             if age < 1.2 {
                 let alpha = ((1.2 - age) / 0.3).clamp(0.0, 1.0);
                 let font = FontId::proportional(13.0);
-                let txt = format!("{} %", self.percent(ppp));
+                let txt = match self.badge {
+                    Badge::Size => format!("{} %", self.percent(ppp)),
+                    Badge::Opacity => format!("{} {} %", crate::i18n::tr("Opacité"), (self.opacity * 100.0).round()),
+                    Badge::Copied => crate::i18n::tr("Copiée").to_string(),
+                };
                 let g = ctx.fonts(|f| f.layout_no_wrap(txt.clone(), font.clone(), Color32::WHITE));
                 let pill = Rect::from_center_size(r.center(), g.size() + vec2(16.0, 8.0));
                 p.rect_filled(pill, 6.0, Color32::from_black_alpha((180.0 * alpha) as u8));

@@ -233,6 +233,18 @@ impl App {
         if self.full.as_ref().map(|f| f.0 != path).unwrap_or(true) {
             self.full = image::open(&path).ok().map(|i| (path.clone(), tex(ctx, "full", &i.to_rgba8())));
         }
+        // GIF animé : la texture suit l'animation
+        let gif = is_gif(&path);
+        if gif {
+            if self.gif_play.as_ref().map(|g| g.0 != path).unwrap_or(true) {
+                self.gif_play = crate::gifplay::GifPlayer::open(&path).map(|g| (path.clone(), g));
+            }
+            if let (Some((_, g)), Some((_, t))) = (self.gif_play.as_mut(), self.full.as_mut()) {
+                g.tick(t, ctx, Default::default());
+            }
+        } else {
+            self.gif_play = None;
+        }
         let handle = self.full.as_ref().map(|f| f.1.clone());
         let fav = self.favs.contains(&path);
         let (mut del, mut step, mut tfav, mut edit, mut ren, mut cpath) = (false, 0i32, false, false, false, false);
@@ -269,10 +281,12 @@ impl App {
                         });
                     },
                     |ui| {
-                        if pill(ui, icons::COPY, tr("Copier")).on_hover_text(tr("Copier l'image dans le presse-papiers")).clicked() {
+                        let copy_tip = if gif { tr("Copier le GIF (en fichier, il reste animé une fois collé)") } else { tr("Copier l'image dans le presse-papiers") };
+                        if pill(ui, icons::COPY, tr("Copier")).on_hover_text(copy_tip).clicked() {
                             copy = true;
                         }
-                        if accent_pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Ouvrir l'éditeur d'annotations")).clicked() {
+                        // un GIF n'a pas d'annotations : il perdrait son animation
+                        if !gif && accent_pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Ouvrir l'éditeur d'annotations")).clicked() {
                             annotate = true;
                         }
                         let (fav_tip, fav_col) = if fav { (tr("Retirer des favoris (F)"), gold) } else { (tr("Ajouter aux favoris (F)"), ui.visuals().text_color()) };
@@ -322,7 +336,10 @@ impl App {
             self.view = None;
             return;
         }
-        if copy {
+        if copy && gif {
+            copy_files(std::slice::from_ref(&path));
+            self.status = ic(icons::COPY, tr("GIF copié : Ctrl+V dans une discussion, un mail, l'Explorateur…"));
+        } else if copy {
             if let Ok(i) = image::open(&path) {
                 copy_to_clipboard(&i.to_rgba8());
                 self.status = ic(icons::COPY, tr("Image copiée dans le presse-papiers"));
