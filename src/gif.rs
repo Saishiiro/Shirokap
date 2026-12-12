@@ -18,7 +18,7 @@ use std::{
     io::BufWriter,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         mpsc::{self, Receiver, SyncSender},
         Arc,
     },
@@ -29,7 +29,7 @@ use std::{
 /// Durée maximale : au-delà, l'enregistrement s'arrête et le GIF est enregistré.
 const MAX_SECS: f64 = 60.0;
 /// Taille de la barre, en points.
-const BAR_W: f32 = 270.0;
+const BAR_W: f32 = 320.0;
 const BAR_H: f32 = 46.0;
 /// Verrou « un enregistrement est en cours » (le raccourci l'arrête alors au lieu d'en lancer un).
 const LOCK: &str = "Local\\ShirokapGif";
@@ -127,7 +127,10 @@ pub fn run(rect: String, title: String, app: String) {
                 t0: None,
                 elapsed: 0.0,
                 stopping: false,
+                countdown: if cfg.gif_countdown { 3.0 } else { 0.0 },
                 stop: Arc::new(AtomicBool::new(false)),
+                paused: Arc::new(AtomicBool::new(false)),
+                rec_ms: Arc::new(AtomicU64::new(0)),
                 cancel: Arc::new(AtomicBool::new(false)),
                 phase: Arc::new(AtomicU8::new(RECORDING)),
                 threads: Vec::new(),
@@ -149,9 +152,12 @@ struct Bar {
     opened: Instant,
     borders: Vec<isize>,
     t0: Option<Instant>, // début de la prise d'images
-    elapsed: f64,
+    elapsed: f64,        // durée enregistrée (sans les pauses)
     stopping: bool,
+    countdown: f64, // compte à rebours avant le début (secondes, 0 = aucun)
     stop: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
+    rec_ms: Arc<AtomicU64>, // durée enregistrée, tenue à jour par le fil de prise d'images
     cancel: Arc<AtomicBool>,
     phase: Arc<AtomicU8>,
     threads: Vec<JoinHandle<()>>,
@@ -172,7 +178,8 @@ impl Bar {
         let frame_bytes = (self.zone.2 as usize * self.zone.3 as usize * 4).max(1);
         let (tx, rx) = mpsc::sync_channel::<Msg>((150_000_000 / frame_bytes).clamp(2, 12));
         let (zone, fps, cursor, stop) = (self.zone, self.cfg.gif_fps.clamp(5, 30), self.cfg.gif_cursor, self.stop.clone());
-        self.threads.push(std::thread::spawn(move || grab(zone, fps, cursor, stop, tx, t0)));
+        let (paused, rec_ms) = (self.paused.clone(), self.rec_ms.clone());
+        self.threads.push(std::thread::spawn(move || grab(zone, fps, cursor, Clock { stop, paused, rec_ms }, tx, t0)));
         let (cancel, phase, cfg, title, app) = (self.cancel.clone(), self.phase.clone(), self.cfg.clone(), self.title.clone(), self.app.clone());
         let (w, h) = (zone.2 as u32, zone.3 as u32);
         self.threads.push(std::thread::spawn(move || {
@@ -224,8 +231,10 @@ impl eframe::App for Bar {
                 self.borders = show_borders(self.zone);
             }
         }
-        // la prise d'images commence un instant après : le temps que la sélection de zone disparaisse
-        if self.t0.is_none() && !self.stopping && self.placed >= 3 && self.opened.elapsed() >= Duration::from_millis(300) {
+        // la prise d'images commence un instant après (le temps que la sélection de zone disparaisse),
+        // ou après le compte à rebours
+        let wait = 0.3 + self.countdown;
+        if self.t0.is_none() && !self.stopping && self.placed >= 3 && self.opened.elapsed().as_secs_f64() >= wait {
             self.start();
         }
         // fermeture demandée (Alt+F4, fin de session…) : on enregistre ce qui a été pris
@@ -245,12 +254,10 @@ impl eframe::App for Bar {
                 }
             }
         }
-        if let Some(t0) = self.t0 {
-            if !self.stopping {
-                self.elapsed = t0.elapsed().as_secs_f64();
-                if self.elapsed >= MAX_SECS {
-                    self.finish(false); // durée maximale : le fil de prise s'est arrêté de lui-même
-                }
+        if self.t0.is_some() && !self.stopping {
+            self.elapsed = self.rec_ms.load(Ordering::Acquire) as f64 / 1000.0;
+            if self.elapsed >= MAX_SECS - 0.05 {
+                self.finish(false); // durée maximale : le fil de prise s'est arrêté de lui-même
             }
         }
         match self.phase.load(Ordering::Acquire) {
@@ -291,15 +298,29 @@ impl eframe::App for Bar {
                 p.text(full.center(), Align2::CENTER_CENTER, tr("Enregistrement du GIF…"), FontId::proportional(14.0), pal.text);
                 return;
             }
-            // point rouge qui clignote doucement, puis la durée
-            let blink = (ctx.input(|i| i.time) * 2.0).sin() as f32 * 0.5 + 0.5;
+            let paused = self.paused.load(Ordering::Acquire);
+            let amber = if pal.dark { Color32::from_rgb(251, 191, 36) } else { Color32::from_rgb(217, 119, 6) };
             let dot = full.left_center() + vec2(20.0, 0.0);
-            p.circle_filled(dot, 6.0, red.gamma_multiply(0.55 + 0.45 * blink));
-            let secs = self.elapsed as u64;
-            let label = if self.t0.is_some() { format!("{}:{:02}", secs / 60, secs % 60) } else { "0:00".to_string() };
-            p.text(dot + vec2(14.0, 0.0), Align2::LEFT_CENTER, label, FontId::monospace(15.0), pal.text);
-            p.text(dot + vec2(62.0, 0.0), Align2::LEFT_CENTER, "GIF", FontId::proportional(12.0), pal.text.gamma_multiply(0.6));
-            // Arrêter (enregistre le GIF) et Annuler
+            let waiting = self.t0.is_none();
+            if waiting && self.countdown > 0.0 {
+                // compte à rebours : 3, 2, 1
+                let left = (0.3 + self.countdown - self.opened.elapsed().as_secs_f64()).ceil().max(1.0) as u32;
+                p.circle_filled(dot, 6.0, amber);
+                p.text(dot + vec2(14.0, 0.0), Align2::LEFT_CENTER, trf("Début dans {0}…", &[&left]), FontId::proportional(14.0), pal.text);
+            } else {
+                // point rouge qui clignote doucement (fixe et orange en pause), puis la durée
+                let blink = (ctx.input(|i| i.time) * 2.0).sin() as f32 * 0.5 + 0.5;
+                if paused {
+                    p.circle_filled(dot, 6.0, amber);
+                } else {
+                    p.circle_filled(dot, 6.0, red.gamma_multiply(0.55 + 0.45 * blink));
+                }
+                let secs = self.elapsed as u64;
+                p.text(dot + vec2(14.0, 0.0), Align2::LEFT_CENTER, format!("{}:{:02}", secs / 60, secs % 60), FontId::monospace(15.0), pal.text);
+                let tag = if paused { tr("En pause") } else { "GIF" };
+                p.text(dot + vec2(62.0, 0.0), Align2::LEFT_CENTER, tag, FontId::proportional(12.0), if paused { amber } else { pal.text.gamma_multiply(0.6) });
+            }
+            // Pause / Reprendre, Arrêter (enregistre le GIF) et Annuler
             let x = Rect::from_center_size(full.right_center() - vec2(24.0, 0.0), vec2(30.0, 30.0));
             let stop = Rect::from_min_max(pos2(x.min.x - 8.0 - 104.0, full.min.y + 7.0), pos2(x.min.x - 8.0, full.max.y - 7.0));
             let rs = ui.interact(stop, ui.id().with("stop"), Sense::click());
@@ -315,10 +336,24 @@ impl eframe::App for Bar {
                 ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let rx = rx.on_hover_text(tr("Annuler"));
+            let pz = Rect::from_center_size(pos2(stop.min.x - 8.0 - 15.0, full.center().y), vec2(30.0, 30.0));
+            let mut toggle = false;
+            if !waiting {
+                let rp = ui.interact(pz, ui.id().with("pause"), Sense::click());
+                let hp = ui.ctx().animate_bool_with_time(rp.id.with("h"), rp.hovered(), 0.12);
+                p.rect_filled(pz, 8.0, pal.button.lerp_to_gamma(pal.hover, hp));
+                p.text(pz.center(), Align2::CENTER_CENTER, if paused { icons::PLAY } else { icons::PAUSE }, FontId::proportional(14.0), pal.text);
+                if rp.hovered() {
+                    ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                toggle = rp.on_hover_text(if paused { tr("Reprendre") } else { tr("Pause") }).clicked();
+            }
             if rs.clicked() {
                 self.finish(false);
             } else if rx.clicked() {
                 self.finish(true);
+            } else if toggle {
+                self.paused.store(!paused, Ordering::Release);
             }
         });
     }
@@ -326,9 +361,17 @@ impl eframe::App for Bar {
 
 // ---------- prise des images ----------
 
+/// Commandes et horloge partagées avec la barre.
+struct Clock {
+    stop: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
+    rec_ms: Arc<AtomicU64>, // durée enregistrée, publiée pour la barre
+}
+
 /// Prend la zone à intervalle régulier (GDI : rapide pour une partie de l'écran), avec la souris si
-/// demandé, et l'envoie au fil d'écriture. S'il est en retard, l'image est sautée.
-fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, stop: Arc<AtomicBool>, tx: SyncSender<Msg>, t0: Instant) {
+/// demandé, et l'envoie au fil d'écriture. S'il est en retard, l'image est sautée. Les pauses ne
+/// comptent pas : l'heure de chaque image est la durée enregistrée, sans elles.
+fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, clock: Clock, tx: SyncSender<Msg>, t0: Instant) {
     use windows_sys::Win32::{
         Graphics::Gdi::*,
         Media::{timeBeginPeriod, timeEndPeriod},
@@ -359,15 +402,31 @@ fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, stop: Arc<At
         let old = SelectObject(mem, dib);
         let len = (w * h * 4) as usize;
         let mut n: u64 = 0;
+        let mut paused_total = Duration::ZERO;
+        let mut pause_from: Option<Instant> = None;
         loop {
-            let due = t0 + Duration::from_secs_f64(n as f64 * interval);
+            let rec = |pt: Duration| t0.elapsed().saturating_sub(pt).as_secs_f64();
+            if clock.paused.load(Ordering::Acquire) && !clock.stop.load(Ordering::Acquire) {
+                pause_from.get_or_insert_with(Instant::now);
+                std::thread::sleep(Duration::from_millis(15));
+                continue;
+            }
+            if let Some(p) = pause_from.take() {
+                paused_total += p.elapsed();
+            }
+            let due = t0 + paused_total + Duration::from_secs_f64(n as f64 * interval);
             let now = Instant::now();
             if due > now {
                 std::thread::sleep(due - now);
             }
-            let t = t0.elapsed().as_secs_f64();
-            if stop.load(Ordering::Acquire) || t >= MAX_SECS {
-                let _ = tx.send(Msg::End(t.min(MAX_SECS)));
+            if clock.paused.load(Ordering::Acquire) && !clock.stop.load(Ordering::Acquire) {
+                continue; // mis en pause pendant l'attente
+            }
+            let t = rec(paused_total);
+            if clock.stop.load(Ordering::Acquire) || t >= MAX_SECS {
+                let t = t.min(MAX_SECS);
+                clock.rec_ms.store((t * 1000.0) as u64, Ordering::Release);
+                let _ = tx.send(Msg::End(t));
                 break;
             }
             BitBlt(mem, 0, 0, w, h, screen, x, y, SRCCOPY | CAPTUREBLT);
@@ -400,8 +459,9 @@ fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, stop: Arc<At
                 d[3] = 255;
             }
             let _ = tx.try_send(Msg::Frame(t, px)); // plein : image sautée
+            clock.rec_ms.store((t * 1000.0) as u64, Ordering::Release);
             // en retard (zone très grande, machine chargée) : on reprend au prochain créneau
-            n = (n + 1).max((t0.elapsed().as_secs_f64() / interval) as u64 + 1);
+            n = (n + 1).max((rec(paused_total) / interval) as u64 + 1);
         }
         SelectObject(mem, old);
         DeleteObject(dib);
@@ -437,49 +497,48 @@ fn cs(t: f64) -> i64 {
     (t * 100.0).round() as i64
 }
 
-/// Écrit le GIF dans `tmp` au fil des images reçues. Renvoie la première image (pour la miniature).
-fn write_gif(rx: Receiver<Msg>, w: u32, h: u32, tmp: &PathBuf, cancel: &AtomicBool) -> Result<image::RgbaImage, String> {
-    use gif::{DisposalMethod, Encoder, Frame, Repeat};
-    let (wu, hu) = (w as usize, h as usize);
-    let file = fs::File::create(tmp).map_err(|e| e.to_string())?;
-    let mut enc = Encoder::new(BufWriter::new(file), w as u16, h as u16, &[]).map_err(|e| e.to_string())?;
-    enc.set_repeat(Repeat::Infinite).map_err(|e| e.to_string())?;
-    let mut prev: Option<Vec<u8>> = None;
-    let mut first: Option<Vec<u8>> = None;
-    // image en attente : on n'écrit une image qu'une fois connue l'heure de la suivante (sa durée)
-    let mut pending: Option<(f64, Frame<'static>)> = None;
-    let mut end = None;
-    let write = |enc: &mut Encoder<BufWriter<fs::File>>, p: Option<(f64, Frame<'static>)>, until: f64| -> Result<(), String> {
-        if let Some((t, mut f)) = p {
+/// Écrit un GIF image par image : seule la partie qui a changé depuis l'image précédente est écrite,
+/// ses pixels identiques étant transparents. Une image n'est écrite qu'une fois connue l'heure de la
+/// suivante (sa durée) ; des images identiques à la précédente ne font qu'allonger sa durée.
+pub struct GifWriter {
+    enc: gif::Encoder<BufWriter<fs::File>>,
+    w: usize,
+    h: usize,
+    prev: Option<Vec<u8>>,
+    pending: Option<(f64, gif::Frame<'static>)>,
+}
+
+impl GifWriter {
+    pub fn new(path: &std::path::Path, w: u32, h: u32) -> Result<Self, String> {
+        let file = fs::File::create(path).map_err(|e| e.to_string())?;
+        let mut enc = gif::Encoder::new(BufWriter::new(file), w as u16, h as u16, &[]).map_err(|e| e.to_string())?;
+        enc.set_repeat(gif::Repeat::Infinite).map_err(|e| e.to_string())?;
+        Ok(Self { enc, w: w as usize, h: h as usize, prev: None, pending: None })
+    }
+
+    fn flush_pending(&mut self, until: f64) -> Result<(), String> {
+        if let Some((t, mut f)) = self.pending.take() {
             f.delay = (cs(until) - cs(t)).clamp(2, u16::MAX as i64) as u16;
-            enc.write_frame(&f).map_err(|e| e.to_string())?;
+            self.enc.write_frame(&f).map_err(|e| e.to_string())?;
         }
         Ok(())
-    };
-    for msg in rx.iter() {
-        if cancel.load(Ordering::Acquire) {
-            return Err("cancelled".into());
-        }
-        let (t, px) = match msg {
-            Msg::Frame(t, px) => (t, px),
-            Msg::End(t) => {
-                end = Some(t);
-                break;
-            }
-        };
-        let mut frame = match &prev {
+    }
+
+    /// Ajoute une image RGBA opaque de la taille du GIF, affichée à partir de `t` secondes.
+    pub fn push(&mut self, t: f64, px: Vec<u8>) -> Result<(), String> {
+        use gif::{DisposalMethod, Frame};
+        let (w, h) = (self.w, self.h);
+        let mut frame = match &self.prev {
             None => {
                 let mut buf = px.clone();
-                first = Some(px.clone());
                 Frame::from_rgba_speed(w as u16, h as u16, &mut buf, 10)
             }
             Some(old) => {
-                let Some((x0, y0, x1, y1)) = changed(old, &px, wu, hu) else { continue }; // rien n'a bougé
-                // la partie qui a changé ; ses pixels identiques sont transparents (on voit l'image d'avant)
+                let Some((x0, y0, x1, y1)) = changed(old, &px, w, h) else { return Ok(()) }; // rien n'a bougé
                 let (bw, bh) = (x1 - x0, y1 - y0);
                 let mut buf = Vec::with_capacity(bw * bh * 4);
                 for y in y0..y1 {
-                    let i = (y * wu + x0) * 4;
+                    let i = (y * w + x0) * 4;
                     for (o, n) in old[i..i + bw * 4].chunks_exact(4).zip(px[i..i + bw * 4].chunks_exact(4)) {
                         buf.extend_from_slice(if o == n { &[0, 0, 0, 0] } else { n });
                     }
@@ -491,18 +550,49 @@ fn write_gif(rx: Receiver<Msg>, w: u32, h: u32, tmp: &PathBuf, cancel: &AtomicBo
             }
         };
         frame.dispose = DisposalMethod::Keep;
-        write(&mut enc, pending.take(), t)?;
-        pending = Some((t, frame));
-        prev = Some(px);
+        self.flush_pending(t)?;
+        self.pending = Some((t, frame));
+        self.prev = Some(px);
+        Ok(())
+    }
+
+    /// Termine le GIF : la dernière image dure jusqu'à `end` secondes.
+    pub fn finish(mut self, end: f64) -> Result<(), String> {
+        let last = self.pending.as_ref().map(|p| p.0).unwrap_or(0.0);
+        self.flush_pending(end.max(last + 0.02))?;
+        use std::io::Write;
+        self.enc.into_inner().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())
+    }
+}
+
+/// Écrit le GIF dans `tmp` au fil des images reçues. Renvoie la première image (pour la miniature).
+fn write_gif(rx: Receiver<Msg>, w: u32, h: u32, tmp: &std::path::Path, cancel: &AtomicBool) -> Result<image::RgbaImage, String> {
+    let mut out = GifWriter::new(tmp, w, h)?;
+    let mut first: Option<Vec<u8>> = None;
+    let (mut last, mut end) = (0.0, None);
+    for msg in rx.iter() {
+        if cancel.load(Ordering::Acquire) {
+            return Err("cancelled".into());
+        }
+        match msg {
+            Msg::Frame(t, px) => {
+                if first.is_none() {
+                    first = Some(px.clone());
+                }
+                last = t;
+                out.push(t, px)?;
+            }
+            Msg::End(t) => {
+                end = Some(t);
+                break;
+            }
+        }
     }
     if cancel.load(Ordering::Acquire) {
         return Err("cancelled".into());
     }
-    let last = pending.as_ref().map(|p| p.0).unwrap_or(0.0);
-    write(&mut enc, pending.take(), end.unwrap_or(last + 0.1).max(last + 0.02))?;
-    use std::io::Write;
-    enc.into_inner().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())?;
     let first = first.ok_or("no frame")?;
+    out.finish(end.unwrap_or(last + 0.1))?;
     image::RgbaImage::from_raw(w, h, first).ok_or_else(|| "bad frame".to_string())
 }
 

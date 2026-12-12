@@ -285,8 +285,13 @@ impl App {
                         if pill(ui, icons::COPY, tr("Copier")).on_hover_text(copy_tip).clicked() {
                             copy = true;
                         }
-                        // un GIF n'a pas d'annotations : il perdrait son animation
-                        if !gif && accent_pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Ouvrir l'éditeur d'annotations")).clicked() {
+                        // un GIF n'a pas d'annotations (il perdrait son animation) : on peut le couper
+                        let (ai, al, at) = if gif {
+                            (icons::CUT, tr("Couper"), tr("Garder seulement un passage du GIF"))
+                        } else {
+                            (icons::ANNOTATE, tr("Annoter"), tr("Ouvrir l'éditeur d'annotations"))
+                        };
+                        if accent_pill(ui, ai, al).on_hover_text(at).clicked() {
                             annotate = true;
                         }
                         let (fav_tip, fav_col) = if fav { (tr("Retirer des favoris (F)"), gold) } else { (tr("Ajouter aux favoris (F)"), ui.visuals().text_color()) };
@@ -363,7 +368,7 @@ impl App {
             self.status = ic(icons::COPY, tr("Fichier copié"));
         }
         if annotate {
-            self.editor = Editor::open(ctx, &path);
+            self.editor = editor::Bench::open(ctx, &path);
             return;
         }
         if edit {

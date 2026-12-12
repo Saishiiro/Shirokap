@@ -232,10 +232,9 @@ impl eframe::App for Preview {
                 self.left = self.left.max(2.0);
             }
             if gif {
-                // un GIF : on l'ouvre (l'animation se voit dans l'appli par défaut) ou on montre son dossier
-                if action(ui, cell(1), icons::PLAY, tr("Ouvrir"), false, &pal).clicked() {
-                    let _ = std::process::Command::new("explorer").arg(&self.path).spawn();
-                    close = true;
+                // un GIF : on peut le couper (début et fin) ou montrer son dossier
+                if action(ui, cell(1), icons::CUT, tr("Couper"), false, &pal).clicked() {
+                    cmd = Some(format!("edit:{}", self.path.display()));
                 }
                 if action(ui, cell(2), icons::FOLDER_OPEN, tr("Dossier"), false, &pal).clicked() {
                     let _ = std::process::Command::new("explorer").arg("/select,").arg(&self.path).spawn();

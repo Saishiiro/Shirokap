@@ -20,11 +20,12 @@ impl App {
                 editor::Exit::Saved(p) => {
                     self.thumbs.remove(&p);
                     self.full = None;
+                    self.gif_play = None;
                     self.items = list_items(&self.cfg.save_dir);
                     self.view = self.items.iter().position(|i| i.path == p);
                     self.view_dir = 0.0;
                     self.editor = None;
-                    self.status = ic(icons::SUCCESS, tr("Image enregistrée"));
+                    self.status = ic(icons::SUCCESS, if is_gif(&p) { tr("GIF enregistré") } else { tr("Image enregistrée") });
                 }
             }
             return;
@@ -478,7 +479,11 @@ impl App {
                                     (icons::PIN, tr("Épingler à l'écran"), Act::Pin(path.clone())),
                                 ]
                                 .into_iter()
-                                .filter(|(_, _, a)| !(matches!(a, Act::Annotate(_)) && is_gif(&path))) // un GIF n'a pas d'annotations
+                                // un GIF n'a pas d'annotations (il perdrait son animation) : on peut le couper
+                                .map(|(i, l, a)| match a {
+                                    Act::Annotate(p) if is_gif(&p) => (icons::CUT, tr("Couper le GIF"), Act::Annotate(p)),
+                                    other => (i, l, other),
+                                })
                                 .collect(),
                                 vec![
                                     (icons::FOLDER, tr("Copier le fichier"), Act::CopyFile(path.clone())),
@@ -556,7 +561,7 @@ impl App {
                     let s = p.display().to_string();
                     let _ = spawn_self(&["--pin", s.as_str()]);
                 }
-                Act::Annotate(p) => self.editor = Editor::open(&ctx, &p),
+                Act::Annotate(p) => self.editor = editor::Bench::open(&ctx, &p),
                 Act::CopyFile(p) => {
                     copy_files(&[p]);
                     self.status = ic(icons::COPY, tr("Fichier copié : Ctrl+V dans l'Explorateur, un mail…"));

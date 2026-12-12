@@ -104,6 +104,7 @@ impl App {
                 c.loupe = d.loupe;
                 c.gif_fps = d.gif_fps;
                 c.gif_cursor = d.gif_cursor;
+                c.gif_countdown = d.gif_countdown;
                 c.interval_secs = d.interval_secs;
                 c.clipboard = d.clipboard;
                 c.flash = d.flash;
@@ -185,7 +186,7 @@ impl App {
                 (icons::ZOOM_IN, tr("Zoom : molette  ·  + et − par paliers  ·  0 ajuster  ·  1 taille réelle  ·  double-clic (visionneuse) : ajuster / taille réelle")),
                 (icons::PEN, tr("Éditeur : Ctrl+Z annuler  ·  Ctrl+Y rétablir  ·  clic molette ou Espace + glisser : déplacer l'image")),
                 (icons::PIN, tr("Capture épinglée : glisser pour déplacer  ·  bords, coins ou molette pour la taille  ·  Ctrl + molette : opacité  ·  double-clic : taille réelle  ·  + et − par paliers  ·  Ctrl+C : copier  ·  clic droit ou Échap pour fermer")),
-                (icons::GIF, tr("Zone → GIF : choisis la zone, puis une barre montre la durée ; Arrêter (ou le même raccourci) enregistre le GIF, ✕ annule")),
+                (icons::GIF, tr("Zone → GIF : choisis la zone, puis une barre montre la durée ; pause, Arrêter (ou le même raccourci) enregistre le GIF, ✕ annule. Pour enlever le début ou la fin : « Couper » dans la galerie")),
                 (icons::MENU, tr("Icône du tray : clic gauche = galerie  ·  clic molette = capture  ·  clic droit = menu")),
             ] {
                 row_info(ui, rows, icon, l);
@@ -238,6 +239,7 @@ impl App {
                 segmented(ui, &mut c.gif_fps, &[(10, "10"), (15, "15"), (20, "20"), (25, "25")]);
             });
             toggle_row(ui, rows, tr("Montrer la souris"), tr("Le pointeur de la souris apparaît dans le GIF : pratique pour un tuto."), &mut c.gif_cursor);
+            toggle_row(ui, rows, tr("Compte à rebours"), tr("3 secondes avant le début de l'enregistrement, le temps de se préparer."), &mut c.gif_countdown);
         });
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {
@@ -621,7 +623,7 @@ impl App {
                 }
                 if let (Some(other), false) = (self.admin_other.clone(), busy) {
                     // version portable déplacée, ou nouvelle version téléchargée ailleurs
-                    let desc = trf("Elle lance encore {} : mets-la à jour pour qu'elle lance celui-ci.", &[&other]);
+                    let desc = trf("Elle lance encore {0} : mets-la à jour pour qu'elle lance celui-ci.", &[&other]);
                     row(ui, rows, tr("La tâche lance un autre Shirokap"), &desc, |ui| {
                         if pill(ui, icons::SHIELD, tr("Mettre à jour")).clicked() {
                             let (tx, rx) = std::sync::mpsc::channel();

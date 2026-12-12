@@ -4,6 +4,13 @@
 
 ## English
 
+### 1.4.4 — in progress
+
+- **Cut a GIF**: keep only part of a GIF, for example to remove the click on "Stop" at the end. In the gallery: "Cut" in the viewer (in place of "Annotate"), "Cut the GIF" in the right-click menu, or "Cut" in the floating preview right after a recording. A timeline shows the kept part between two handles to drag; "Start here" and "End here" set them at the frame shown, Play loops the kept part (Space), ← and → move frame by frame. "Save" writes a copy (name_edit.gif), "More… > Replace the original" overwrites it after confirmation.
+- **Pause during a GIF recording**: a pause button in the recording bar; paused time is not recorded and does not count in the 60 seconds.
+- **Countdown before a GIF recording** (Settings > Capture > Animated GIF, off by default): 3 seconds to get ready, shown in the bar.
+- Fix: the message shown when the administrator task starts another Shirokap, and the setting that points the task to this exe, showed "{}" instead of the exe's path.
+
 ### 1.4.3 — December 2026
 
 - **Region → GIF**: record a region of the screen as an animated GIF (hotkey Ctrl+Shift+F11, or the tray: Capture > Region → GIF). A small bar next to the region shows the duration, with Stop and ✕ (cancel); a red frame shows what is recorded. Neither appears in the GIF. Pressing the same hotkey again also stops, and the tray entry becomes "Stop the GIF and save it" during a recording. A recording lasts 60 seconds at most. The GIF is saved like a screenshot (folder, name, thumbnail, beep, preview); "Copy to clipboard" copies it as a file, so it stays animated when pasted in a chat or an email. Settings > Capture > Animated GIF: frames per second (10, 15, 20 or 25) and whether the mouse pointer appears. Only the parts that change are stored, so a GIF of an interface stays small.
@@ -215,6 +222,13 @@ First stable release.
 ---
 
 ## Français
+
+### 1.4.4 — en cours
+
+- **Couper un GIF** : garder seulement un passage d'un GIF, par exemple pour enlever le clic sur « Arrêter » à la fin. Dans la galerie : « Couper » dans la visionneuse (à la place d'« Annoter »), « Couper le GIF » dans le menu du clic droit, ou « Couper » dans l'aperçu flottant juste après un enregistrement. Une frise montre le passage gardé entre deux poignées à tirer ; « Début ici » et « Fin ici » les placent sur l'image affichée, Lecture joue le passage en boucle (Espace), ← et → avancent image par image. « Enregistrer » écrit une copie (nom_edit.gif), « Plus… > Remplacer l'original » l'écrase après confirmation.
+- **Pause pendant un enregistrement GIF** : un bouton pause dans la barre d'enregistrement ; le temps en pause n'est pas enregistré et ne compte pas dans les 60 secondes.
+- **Compte à rebours avant un enregistrement GIF** (Paramètres > Capture > GIF animé, désactivé par défaut) : 3 secondes pour se préparer, affichées dans la barre.
+- Correction : le message affiché quand la tâche en administrateur lance un autre Shirokap, et le réglage qui la fait pointer vers cet exe, montraient « {} » au lieu du chemin de l'exe.
 
 ### 1.4.3 — décembre 2026
 

@@ -53,8 +53,9 @@ src/
   capture.rs     screen capture (Windows.Graphics.Capture, desktop duplication as a fallback)
   ocr.rs         text recognition of an image (Windows.Media.Ocr, offline)
   region.rs      region capture, to a file, the clipboard, text or a GIF (fullscreen window on the chosen screen)
-  gif.rs         GIF recording of a region (bar, red frame, frame grabbing and encoding)
+  gif.rs         GIF recording of a region (bar, red frame, pause, frame grabbing and encoding)
   gifplay.rs     animated GIF playback, one frame at a time (viewer, pin, preview)
+  giftrim.rs     cut a GIF (keep only part of it), opened from the gallery
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture
   trayui.rs      modern tray menu (window drawn by the app)
@@ -156,8 +157,9 @@ src/
   capture.rs     capture d'écran (Windows.Graphics.Capture, duplication du bureau en secours)
   ocr.rs         reconnaissance du texte d'une image (Windows.Media.Ocr, hors ligne)
   region.rs      capture de zone, vers un fichier, le presse-papiers, du texte ou un GIF (fenêtre plein écran sur l'écran choisi)
-  gif.rs         enregistrement d'une zone en GIF (barre, cadre rouge, prise et écriture des images)
+  gif.rs         enregistrement d'une zone en GIF (barre, cadre rouge, pause, prise et écriture des images)
   gifplay.rs     lecture d'un GIF animé, image par image (visionneuse, épingle, aperçu)
+  giftrim.rs     couper un GIF (garder seulement un passage), ouvert depuis la galerie
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)

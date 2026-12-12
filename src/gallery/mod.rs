@@ -1,6 +1,6 @@
 use crate::common::*;
 use crate::i18n::*;
-use crate::editor::{self, Editor};
+use crate::editor;
 use crate::picker::{color_button, on_accent};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use eframe::egui::{
@@ -142,7 +142,7 @@ struct App {
     slide_at: Instant,
     slide_new_first: bool,
     fullscreen: bool,
-    editor: Option<Editor>,
+    editor: Option<editor::Bench>, // éditeur d'annotations, ou coupe d'un GIF
     compare: Option<Cmp>,
     recording: Option<usize>, // raccourci en cours d'enregistrement
     toast: Option<(String, Instant, Option<Undo>)>,
@@ -203,7 +203,7 @@ pub fn run(settings: bool, edit: Option<String>, system: bool) {
                 app.set_cat = SetCat::System;
             }
             if let Some(p) = edit {
-                app.editor = Editor::open(&cc.egui_ctx, std::path::Path::new(&p));
+                app.editor = editor::Bench::open(&cc.egui_ctx, std::path::Path::new(&p));
             }
             Ok(Box::new(app))
         }),
@@ -638,7 +638,7 @@ impl eframe::App for App {
                         self.toggle_fullscreen(ctx);
                     }
                     self.tab = Tab::Gallery;
-                    self.editor = Editor::open(ctx, std::path::Path::new(&s[5..]));
+                    self.editor = editor::Bench::open(ctx, std::path::Path::new(&s[5..]));
                 }
                 _ => {}
             }

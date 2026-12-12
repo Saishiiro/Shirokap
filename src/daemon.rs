@@ -99,7 +99,7 @@ fn other_instance_notice(other: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
     let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let text = trf(
-        "Un autre Shirokap tourne déjà en administrateur, lancé depuis cet emplacement :\n{}\n\nPour utiliser celui-ci, quitte l'autre depuis son icône du tray, relance celui-ci, puis mets à jour le démarrage en administrateur dans Paramètres > Système.",
+        "Un autre Shirokap tourne déjà en administrateur, lancé depuis cet emplacement :\n{0}\n\nPour utiliser celui-ci, quitte l'autre depuis son icône du tray, relance celui-ci, puis mets à jour le démarrage en administrateur dans Paramètres > Système.",
         &[&other],
     );
     unsafe { MessageBoxW(std::ptr::null_mut(), w(&text).as_ptr(), w("Shirokap").as_ptr(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST) };

@@ -102,3 +102,6 @@ pub const CROP: &str = "\u{f75f}"; // crop
 pub const PREVIEW: &str = "\u{f760}"; // picture-in-picture-2
 pub const GIF: &str = "\u{f761}"; // film
 pub const STOP: &str = "\u{f762}"; // circle-stop
+pub const CUT: &str = "\u{f763}"; // scissors
+pub const MARK_IN: &str = "\u{f764}"; // step-back (début ici)
+pub const MARK_OUT: &str = "\u{f765}"; // step-forward (fin ici)

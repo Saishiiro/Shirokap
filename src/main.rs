@@ -16,6 +16,7 @@ mod daemon;
 mod editor;
 mod gif;
 mod gifplay;
+mod giftrim;
 mod gallery;
 mod i18n;
 mod icons;
