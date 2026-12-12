@@ -290,8 +290,10 @@ impl eframe::App for Bar {
             let p = ui.painter().clone();
             p.rect_stroke(full.shrink(0.5), 8.0, Stroke::new(1.0_f32, pal.line));
             let red = if pal.dark { Color32::from_rgb(248, 113, 113) } else { Color32::from_rgb(220, 38, 38) };
+            // le point rouge se voit mal sur certains fonds (thème Shirokap) : un anneau du texte l'entoure
+            let ring = crate::gallery::ui_kit::contrast(red, pal.bg) < 3.0;
             if phase == FAILED {
-                p.text(full.center(), Align2::CENTER_CENTER, tr("Échec de l'enregistrement du GIF (voir le journal)"), FontId::proportional(13.0), red);
+                p.text(full.center(), Align2::CENTER_CENTER, tr("Échec de l'enregistrement du GIF (voir le journal)"), FontId::proportional(13.0), pal.text);
                 return;
             }
             if self.stopping {
@@ -299,7 +301,10 @@ impl eframe::App for Bar {
                 return;
             }
             let paused = self.paused.load(Ordering::Acquire);
-            let amber = if pal.dark { Color32::from_rgb(251, 191, 36) } else { Color32::from_rgb(217, 119, 6) };
+            let amber = crate::gallery::ui_kit::warn_col(pal.dark);
+            if ring {
+                p.circle_stroke(full.left_center() + vec2(20.0, 0.0), 7.5, Stroke::new(1.5_f32, pal.text.gamma_multiply(0.8)));
+            }
             let dot = full.left_center() + vec2(20.0, 0.0);
             let waiting = self.t0.is_none();
             if waiting && self.countdown > 0.0 {
@@ -318,16 +323,18 @@ impl eframe::App for Bar {
                 let secs = self.elapsed as u64;
                 p.text(dot + vec2(14.0, 0.0), Align2::LEFT_CENTER, format!("{}:{:02}", secs / 60, secs % 60), FontId::monospace(15.0), pal.text);
                 let tag = if paused { tr("En pause") } else { "GIF" };
-                p.text(dot + vec2(62.0, 0.0), Align2::LEFT_CENTER, tag, FontId::proportional(12.0), if paused { amber } else { pal.text.gamma_multiply(0.6) });
+                p.text(dot + vec2(62.0, 0.0), Align2::LEFT_CENTER, tag, FontId::proportional(12.0), if paused { pal.text } else { pal.text.gamma_multiply(0.8) });
             }
             // Pause / Reprendre, Arrêter (enregistre le GIF) et Annuler
             let x = Rect::from_center_size(full.right_center() - vec2(24.0, 0.0), vec2(30.0, 30.0));
             let stop = Rect::from_min_max(pos2(x.min.x - 8.0 - 104.0, full.min.y + 7.0), pos2(x.min.x - 8.0, full.max.y - 7.0));
             let rs = ui.interact(stop, ui.id().with("stop"), Sense::click());
             let hov = ui.ctx().animate_bool_with_time(rs.id.with("h"), rs.hovered(), 0.12);
-            p.rect_filled(stop, 8.0, red.gamma_multiply(0.16 + 0.14 * hov));
-            p.text(stop.left_center() + vec2(18.0, 0.0), Align2::CENTER_CENTER, icons::STOP, FontId::proportional(15.0), red);
-            p.text(stop.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, tr("Arrêter"), FontId::proportional(13.5), red);
+            // bouton rouge plein, texte blanc : lisible sur tous les thèmes (contraste 4,8, 6,4 au survol)
+            let fill = Color32::from_rgb(220, 38, 38).lerp_to_gamma(Color32::from_rgb(185, 28, 28), hov);
+            p.rect_filled(stop, 8.0, fill);
+            p.text(stop.left_center() + vec2(18.0, 0.0), Align2::CENTER_CENTER, icons::STOP, FontId::proportional(15.0), Color32::WHITE);
+            p.text(stop.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, tr("Arrêter"), FontId::proportional(13.5), Color32::WHITE);
             let rx = ui.interact(x, ui.id().with("cancel"), Sense::click());
             let hx = ui.ctx().animate_bool_with_time(rx.id.with("h"), rx.hovered(), 0.12);
             p.rect_filled(x, 8.0, pal.button.lerp_to_gamma(pal.hover, hx));

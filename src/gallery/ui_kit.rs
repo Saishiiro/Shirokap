@@ -889,6 +889,24 @@ pub(crate) fn warn(ui: &egui::Ui) -> Color32 {
     warn_col(ui.visuals().dark_mode)
 }
 
+/// Contraste entre deux couleurs (rapport WCAG : 1 = aucun, 21 = noir sur blanc ; 4,5 pour du texte,
+/// 3 pour un repère graphique).
+pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
+    let lum = |c: Color32| {
+        let ch = |v: u8| {
+            let v = v as f32 / 255.0;
+            if v <= 0.039_28 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * ch(c.r()) + 0.7152 * ch(c.g()) + 0.0722 * ch(c.b())
+    };
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
 pub(crate) fn warn_col(dark: bool) -> Color32 {
     if dark {
         Color32::from_rgb(251, 191, 36)

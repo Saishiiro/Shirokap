@@ -344,7 +344,9 @@ impl GifTrim {
                     if ghost(ui, icons::BACK, tr("← Fermer").trim_start_matches("← ")).clicked() {
                         exit = Exit::Close;
                     }
-                    ui.label(egui::RichText::new(format!("{}  {}", icons::CUT, tr("Couper le GIF"))).size(16.0).strong());
+                    // couleur du texte du thème (le « texte fort » d'egui est celui posé sur la couleur d'accent)
+                    let title = crate::gallery::ui_kit::bold_text(&format!("{}  {}", icons::CUT, tr("Couper le GIF")), 16.0);
+                    ui.label(title.color(ui.visuals().text_color()));
                 },
                 |ui| {
                     ui.add_enabled_ui(ready, |ui| {
@@ -436,7 +438,7 @@ impl GifTrim {
             }
         }
         if busy {
-            ui.painter().text(area.center() + vec2(0.0, area.height() / 2.0 - 16.0), Align2::CENTER_CENTER, tr("Enregistrement du GIF…"), FontId::proportional(14.0), ui.visuals().strong_text_color());
+            ui.painter().text(area.center() + vec2(0.0, area.height() / 2.0 - 16.0), Align2::CENTER_CENTER, tr("Enregistrement du GIF…"), FontId::proportional(14.0), ui.visuals().text_color());
             ctx.request_repaint_after(Duration::from_millis(100));
         }
 
@@ -508,27 +510,38 @@ impl GifTrim {
         }
         let p = ui.painter();
         let v = ui.visuals();
-        p.rect_filled(track, 8.0, v.extreme_bg_color);
-        // repères des images (s'il n'y en a pas trop)
+        let (bg, text) = (v.extreme_bg_color, v.text_color());
+        p.rect_filled(track, 8.0, bg);
+        // repères des images (s'il n'y en a pas trop), dans la couleur du texte : visibles sur tous les thèmes
         if n <= 400 {
             for k in 1..n {
                 let x = x_of(an.start[k]);
-                p.line_segment([pos2(x, track.bottom() - 8.0), pos2(x, track.bottom() - 3.0)], Stroke::new(1.0_f32, v.weak_text_color().gamma_multiply(0.5)));
+                p.line_segment([pos2(x, track.bottom() - 8.0), pos2(x, track.bottom() - 3.0)], Stroke::new(1.0_f32, text.gamma_multiply(0.35)));
             }
         }
+        // passage gardé : couleur d'accent, ou couleur du texte si l'accent se voit mal sur ce fond
+        // (accent blanc sur un thème clair, noir sur un thème sombre…)
+        let mark = if crate::gallery::ui_kit::contrast(acc, bg) >= 3.0 { acc } else { text };
         let kept = Rect::from_min_max(pos2(xa, track.top()), pos2(xb, track.bottom()));
         p.rect_filled(kept, 6.0, acc.gamma_multiply(0.25));
-        p.rect_stroke(kept, 6.0, Stroke::new(1.5_f32, acc));
+        p.rect_stroke(kept, 6.0, Stroke::new(1.5_f32, mark));
         for x in [xa, xb] {
             let hdl = Rect::from_center_size(pos2(x, track.center().y), vec2(10.0, track.height() + 4.0));
             p.rect_filled(hdl, 4.0, acc);
+            if mark != acc {
+                p.rect_stroke(hdl, 4.0, Stroke::new(1.5_f32, mark));
+            }
             for dy in [-5.0, 0.0, 5.0] {
                 p.line_segment([pos2(x - 2.0, track.center().y + dy), pos2(x + 2.0, track.center().y + dy)], Stroke::new(1.0_f32, crate::picker::on_accent(acc)));
             }
         }
+        // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond
         let xh = x_of(an.start[self.cur] + an.delay[self.cur] / 2);
-        p.line_segment([pos2(xh, track.top() - 4.0), pos2(xh, track.bottom() + 4.0)], Stroke::new(2.0_f32, v.strong_text_color()));
-        p.circle_filled(pos2(xh, track.top() - 4.0), 4.0, v.strong_text_color());
+        let (top, bot) = (pos2(xh, track.top() - 6.0), pos2(xh, track.bottom() + 4.0));
+        p.line_segment([top, bot], Stroke::new(4.0_f32, Color32::from_black_alpha(190)));
+        p.line_segment([top, bot], Stroke::new(2.0_f32, Color32::WHITE));
+        p.circle_filled(top, 5.5, Color32::from_black_alpha(190));
+        p.circle_filled(top, 4.0, Color32::WHITE);
         exit
     }
 
