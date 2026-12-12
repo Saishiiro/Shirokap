@@ -367,9 +367,59 @@ pub fn send_to_daemon(cmd: &str) -> bool {
     fs::write(&tmp, cmd).is_ok() && fs::rename(&tmp, &path).is_ok()
 }
 
+/// Emplacement ACTUEL de l'exe de Shirokap. Windows laisse déplacer l'exe d'un programme qui tourne
+/// (dans le même disque), mais `current_exe` donne toujours l'emplacement du lancement : relancer
+/// Shirokap (galerie, menu, zone…) échouerait. On garde donc un accès au fichier lui-même, ouvert au
+/// premier appel, qui suit ses déplacements. À appeler tôt (le démon le fait au démarrage).
+pub fn self_exe() -> Option<PathBuf> {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, GetFinalPathNameByHandleW, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    static HANDLE: OnceLock<isize> = OnceLock::new();
+    let launched = std::env::current_exe().ok();
+    let h = *HANDLE.get_or_init(|| {
+        let Some(p) = launched.as_ref() else { return 0 };
+        let w: Vec<u16> = p.as_os_str().to_string_lossy().encode_utf16().chain([0]).collect();
+        // partage complet : ce handle n'empêche ni de déplacer, ni de renommer, ni de remplacer l'exe
+        let h = unsafe {
+            CreateFileW(
+                w.as_ptr(),
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS,
+                std::ptr::null_mut(),
+            )
+        };
+        if h.is_null() || h as isize == -1 {
+            0
+        } else {
+            h as isize
+        }
+    });
+    if h != 0 {
+        let mut buf = vec![0u16; 1024];
+        let n = unsafe { GetFinalPathNameByHandleW(h as _, buf.as_mut_ptr(), buf.len() as u32, FILE_NAME_NORMALIZED) } as usize;
+        if n > 0 && n < buf.len() {
+            let s = String::from_utf16_lossy(&buf[..n]);
+            // « \\?\C:\… » → « C:\… » ; « \\?\UNC\serveur\… » → « \\serveur\… »
+            let s = if let Some(r) = s.strip_prefix("\\\\?\\UNC\\") {
+                format!("\\\\{r}")
+            } else {
+                s.strip_prefix("\\\\?\\").unwrap_or(&s).to_string()
+            };
+            return Some(PathBuf::from(s));
+        }
+    }
+    launched
+}
+
 pub fn spawn_self(args: &[&str]) -> Option<Child> {
     allow_foreground();
-    match Command::new(std::env::current_exe().ok()?).args(args).spawn() {
+    match Command::new(self_exe()?).args(args).spawn() {
         Ok(c) => Some(c),
         Err(e) => {
             log(&format!("could not start ({args:?}): {e}"));
@@ -745,7 +795,7 @@ pub fn set_run_key(on: bool) {
             "Shirokap",
             "/f",
         ]));
-        let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+        let exe = self_exe().map(|p| p.display().to_string()).unwrap_or_default();
         let val = format!("\"{exe}\"");
         hidden(Command::new("reg").args(["add", RUN_KEY, "/v", "Shirokap", "/t", "REG_SZ", "/d", val.as_str(), "/f"]));
     } else {
@@ -866,7 +916,7 @@ pub fn admin_task_target() -> Option<String> {
 pub fn admin_task_other() -> Option<String> {
     let target = admin_task_target()?;
     let target = target.trim().trim_matches('"').to_string();
-    let me = std::env::current_exe().ok()?;
+    let me = self_exe()?;
     let norm = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase();
     (norm(Path::new(&target)) != norm(&me)).then_some(target)
 }
@@ -915,7 +965,7 @@ pub fn set_admin_start(on: bool) -> Result<(), String> {
         set_run_key(true);
         return Ok(());
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?.display().to_string();
+    let exe = self_exe().ok_or("exe not found")?.display().to_string();
     let user = user_sid().unwrap_or_else(|| format!("{}\\{}", std::env::var("USERDOMAIN").unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default()));
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     // réglages complets : sinon Windows arrêterait Shirokap après 3 jours, ou ne le lancerait pas sur batterie

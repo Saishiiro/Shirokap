@@ -56,6 +56,7 @@ enum Mode {
 enum Cmd {
     Gallery,
     Settings,
+    SettingsSystem, // Paramètres > Système (exe déplacé : mettre à jour la tâche en administrateur)
     Snap(Mode),
     Delayed(Mode),
     Zone,
@@ -700,6 +701,7 @@ fn exe_of(pid: u32) -> Option<String> {
 /// Fenêtres visibles des autres processus Shirokap (galerie, zone, captures épinglées…).
 struct Scan {
     me: String,
+    now: String,
     my_pid: u32,
     ours: HashMap<u32, bool>,
     wins: Vec<*mut c_void>,
@@ -710,8 +712,8 @@ unsafe extern "system" fn scan_window(h: *mut c_void, lp: isize) -> i32 {
     let mut pid = 0u32;
     GetWindowThreadProcessId(h, &mut pid);
     if pid != 0 && pid != s.my_pid && IsWindowVisible(h) != 0 {
-        let me = s.me.clone();
-        let ours = *s.ours.entry(pid).or_insert_with(|| exe_of(pid).as_deref() == Some(me.as_str()));
+        let (me, now) = (s.me.clone(), s.now.clone());
+        let ours = *s.ours.entry(pid).or_insert_with(|| exe_of(pid).is_some_and(|e| e == me || e == now));
         if ours {
             s.wins.push(h);
         }
@@ -722,9 +724,12 @@ unsafe extern "system" fn scan_window(h: *mut c_void, lp: isize) -> i32 {
 /// « Quitter » ferme toute l'appli : on demande poliment aux fenêtres de se fermer (comme le bouton ✕,
 /// la galerie enregistre donc son état), puis on arrête au bout de 2 s celles qu'on a lancées et qui traînent.
 fn close_app_windows(children: &mut [&mut Option<Child>]) {
-    let me = std::env::current_exe().map(|p| p.display().to_string().to_lowercase()).unwrap_or_default();
+    // l'exe de lancement, et son emplacement actuel s'il a été déplacé depuis (fenêtres lancées après)
+    let low = |p: Option<PathBuf>| p.map(|p| p.display().to_string().to_lowercase()).unwrap_or_default();
+    let me = low(std::env::current_exe().ok());
+    let now = low(self_exe());
     if !me.is_empty() {
-        let mut s = Scan { me, my_pid: std::process::id(), ours: HashMap::new(), wins: Vec::new() };
+        let mut s = Scan { me, now, my_pid: std::process::id(), ours: HashMap::new(), wins: Vec::new() };
         unsafe {
             EnumWindows(Some(scan_window), &mut s as *mut Scan as isize);
             for &h in &s.wins {
@@ -751,6 +756,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
     Some(match t.trim() {
         "gallery" => Cmd::Gallery,
         "settings" => Cmd::Settings,
+        "settings_system" => Cmd::SettingsSystem,
         "snap" => Cmd::Snap(Mode::Screen),
         "snap_last" => Cmd::Snap(Mode::LastZone),
         "delayed_screen" => Cmd::Delayed(Mode::Screen),
@@ -799,14 +805,28 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
 
 pub fn run() {
     let by_task = std::env::args().any(|a| a == ELEVATED_ARG);
+    let _ = self_exe(); // garde la trace de l'exe : il peut être déplacé pendant que Shirokap tourne
     let Some(mut lock) = lock_instance() else {
-        // déjà lancé. Si c'est la tâche « en administrateur » qui a lancé un AUTRE exe (ancienne version
-        // portable gardée ailleurs), on le dit : sinon on croirait avoir lancé celui-ci
-        if !by_task && admin_task_exists() {
+        // déjà lancé : on montre sa galerie (rien si c'est la tâche « en administrateur » qui relance)
+        if by_task {
+            return;
+        }
+        allow_foreground(); // la fenêtre que le Shirokap en cours va ouvrir peut passer au premier plan
+        if admin_task_exists() {
             if let Some(other) = admin_task_other() {
-                other_instance_notice(&other);
+                if std::path::Path::new(&other).exists() {
+                    // la tâche lance un AUTRE exe (ancienne version portable gardée ailleurs) : on le dit,
+                    // sinon on croirait avoir lancé celui-ci
+                    other_instance_notice(&other);
+                    return;
+                }
+                // l'exe que lance la tâche n'existe plus : c'est sans doute celui-ci, déplacé pendant qu'il
+                // tournait. Le Shirokap en cours ouvre Paramètres > Système pour mettre la tâche à jour.
+                send_to_daemon("settings_system");
+                return;
             }
         }
+        send_to_daemon("gallery");
         return;
     };
     // « En administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
@@ -1079,7 +1099,7 @@ pub fn run() {
     }
     // la tâche « en administrateur » lance un autre exe : paramètres ouverts sur Système, une fois par exe
     if task_moved {
-        let me = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+        let me = self_exe().map(|p| p.display().to_string()).unwrap_or_default();
         if std::fs::read_to_string(admin_notice_path()).ok().as_deref() != Some(me.as_str()) {
             let _ = std::fs::write(admin_notice_path(), &me);
             if gallery.is_none() {
@@ -1179,6 +1199,15 @@ pub fn run() {
             match cmd {
                 Cmd::Gallery => open_gallery(&mut gallery, false),
                 Cmd::Settings => open_gallery(&mut gallery, true),
+                Cmd::SettingsSystem => {
+                    // galerie déjà ouverte : elle passe sur Paramètres > Système ; sinon elle s'ouvre dessus
+                    if running(&mut gallery) {
+                        let _ = std::fs::write(gallery_cmd_path(), "settings:system");
+                        focus_gallery();
+                    } else {
+                        gallery = spawn_self(&["--gui", "--settings", "--system"]);
+                    }
+                }
                 Cmd::Snap(m) => {
                     std::thread::sleep(Duration::from_millis(400)); // laisse le menu se fermer
                     shoot(&cfg, m, &tx, false);

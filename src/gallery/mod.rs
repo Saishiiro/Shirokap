@@ -624,11 +624,17 @@ impl eframe::App for App {
         if let Ok(c) = std::fs::read_to_string(gallery_cmd_path()) {
             let _ = std::fs::remove_file(gallery_cmd_path());
             match c.trim() {
-                "settings" => {
+                c @ ("settings" | "settings:system") => {
                     if self.fullscreen && self.view.is_some() {
                         self.toggle_fullscreen(ctx); // visionneuse en plein écran : on en sort d'abord
                     }
                     self.tab = Tab::Settings;
+                    if c == "settings:system" {
+                        self.set_cat = SetCat::System;
+                        // la tâche « en administrateur » a pu changer d'état (exe déplacé)
+                        self.admin_start = admin_task_exists();
+                        self.admin_other = if self.admin_start { admin_task_other() } else { None };
+                    }
                 }
                 // « Ouvrir la galerie » : retour à l'onglet Galerie (visionneuse ou éditeur ouverts y restent)
                 "show" => self.tab = Tab::Gallery,
