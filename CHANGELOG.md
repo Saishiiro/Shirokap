@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.4.3 — in progress
+### 1.4.3 — December 2026
 
 - **Region → GIF**: record a region of the screen as an animated GIF (hotkey Ctrl+Shift+F11, or the tray: Capture > Region → GIF). A small bar next to the region shows the duration, with Stop and ✕ (cancel); a red frame shows what is recorded. Neither appears in the GIF. Pressing the same hotkey again also stops, and the tray entry becomes "Stop the GIF and save it" during a recording. A recording lasts 60 seconds at most. The GIF is saved like a screenshot (folder, name, thumbnail, beep, preview); "Copy to clipboard" copies it as a file, so it stays animated when pasted in a chat or an email. Settings > Capture > Animated GIF: frames per second (10, 15, 20 or 25) and whether the mouse pointer appears. Only the parts that change are stored, so a GIF of an interface stays small.
 - **GIFs everywhere**: the gallery lists GIFs with a "GIF" tag, and plays them in the viewer and the slideshow. A pinned GIF and the floating preview of a GIF are animated too. Copy (button, menu, Ctrl+C on a pin, last screenshot from the tray) copies a GIF as a file. The built-in annotation editor is not offered for GIFs (the animation would be lost). GIFs dropped onto the gallery are imported.
@@ -216,7 +216,7 @@ First stable release.
 
 ## Français
 
-### 1.4.3 — en cours
+### 1.4.3 — décembre 2026
 
 - **Zone → GIF** : enregistre une zone de l'écran en GIF animé (raccourci Ctrl+Shift+F11, ou le tray : Capturer > Zone → GIF). Une petite barre à côté de la zone montre la durée, avec Arrêter et ✕ (annuler) ; un cadre rouge montre ce qui est enregistré. Ni l'une ni l'autre n'apparaissent dans le GIF. Le même raccourci arrête aussi, et l'entrée du tray devient « Arrêter le GIF et l'enregistrer » pendant un enregistrement. Un enregistrement dure au plus 60 secondes. Le GIF est rangé comme une capture (dossier, nom, miniature, bip, aperçu) ; « Copier dans le presse-papiers » le copie en fichier, pour qu'il reste animé une fois collé dans une discussion ou un mail. Paramètres > Capture > GIF animé : images par seconde (10, 15, 20 ou 25) et pointeur de la souris visible ou non. Seules les parties qui changent sont enregistrées : un GIF d'interface reste léger.
 - **Les GIF partout** : la galerie montre les GIF avec une étiquette « GIF » et les anime dans la visionneuse et le diaporama. Un GIF épinglé et l'aperçu flottant d'un GIF sont animés aussi. Copier (bouton, menu, Ctrl+C sur une épingle, dernière capture depuis le tray) copie un GIF en fichier. L'éditeur d'annotations intégré n'est pas proposé pour les GIF (l'animation serait perdue). Les GIF glissés sur la galerie sont importés.
