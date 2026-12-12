@@ -1,5 +1,7 @@
 <div align="center">
 
+<sub>[Contributing](CONTRIBUTING.md) · [License](LICENSE) · [NOTICE](NOTICE.md) · [Changelog](CHANGELOG.md)</sub>
+
 <img src="assets/logo.png" width="96" alt="Shirokap">
 
 # Shirokap
@@ -9,8 +11,10 @@ Global hotkeys · animated gallery · annotation editor · 18 themes · command 
 
 [![Release](https://img.shields.io/github/v/release/Saishiiro/Shirokap?style=flat-square)](../../releases/latest)
 [![GPL-3.0 License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
+[![Notice: additional terms](https://img.shields.io/badge/notice-additional%20terms-blue?style=flat-square)](NOTICE.md)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-%23dea584?style=flat-square&logo=rust&logoColor=black)
+[![Changelog](https://img.shields.io/badge/changelog-all%20versions-7c3aed?style=flat-square)](CHANGELOG.md)
 
 [English](#english) · [Français](#français)
 
