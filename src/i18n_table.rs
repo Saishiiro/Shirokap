@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 505] = [
+pub static TABLE: [[&str; 5]; 509] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -495,7 +495,6 @@ pub static TABLE: [[&str; 5]; 505] = [
     ["Début dans {0}…", "Starting in {0}…", "Empieza en {0}…", "Beginnt in {0}…", "{0} 秒后开始…"],
     ["Pause", "Pause", "Pausa", "Pause", "暂停"],
     ["Reprendre", "Resume", "Reanudar", "Fortsetzen", "继续"],
-    ["Lecture", "Play", "Reproducir", "Abspielen", "播放"],
     ["Ce GIF est trop lourd pour être coupé ici.", "This GIF is too large to be cut here.", "Este GIF es demasiado pesado para recortarlo aquí.", "Dieses GIF ist zu groß, um hier geschnitten zu werden.", "此 GIF 太大，无法在这里剪切。"],
     ["Impossible de lire ce GIF.", "Cannot read this GIF.", "No se puede leer este GIF.", "Dieses GIF kann nicht gelesen werden.", "无法读取此 GIF。"],
     ["Chargement du GIF…", "Loading the GIF…", "Cargando el GIF…", "GIF wird geladen…", "正在加载 GIF…"],
@@ -506,6 +505,11 @@ pub static TABLE: [[&str; 5]; 505] = [
     ["Le GIF commencera à l'image affichée", "The GIF will start at the frame shown", "El GIF empezará en la imagen mostrada", "Das GIF beginnt beim angezeigten Bild", "GIF 将从当前显示的帧开始"],
     ["Le GIF finira à l'image affichée", "The GIF will end at the frame shown", "El GIF terminará en la imagen mostrada", "Das GIF endet beim angezeigten Bild", "GIF 将在当前显示的帧结束"],
     ["Le GIF d'origine sera remplacé par la version coupée.", "The original GIF will be replaced by the cut version.", "El GIF original se sustituirá por la versión recortada.", "Das ursprüngliche GIF wird durch die geschnittene Fassung ersetzt.", "原 GIF 将被剪切后的版本替换。"],
-    ["Lire le passage gardé en boucle (Espace)", "Play the kept part in a loop (Space)", "Reproducir en bucle la parte conservada (Espacio)", "Den behaltenen Teil in Schleife abspielen (Leertaste)", "循环播放保留的部分（空格键）"],
     ["{0} → {1}  ·  {2} gardés sur {3}  ·  {4} images", "{0} → {1}  ·  {2} kept out of {3}  ·  {4} frames", "{0} → {1}  ·  {2} conservados de {3}  ·  {4} imágenes", "{0} → {1}  ·  {2} von {3} behalten  ·  {4} Bilder", "{0} → {1}  ·  保留 {2}，共 {3}  ·  {4} 帧"],
+    ["Début du passage (Début)", "Start of the kept part (Home)", "Inicio de la parte conservada (Inicio)", "Anfang des behaltenen Teils (Pos1)", "保留部分的开头（Home）"],
+    ["Fin du passage (Fin)", "End of the kept part (End)", "Final de la parte conservada (Fin)", "Ende des behaltenen Teils (Ende)", "保留部分的结尾（End）"],
+    ["Image précédente (←)", "Previous frame (←)", "Imagen anterior (←)", "Vorheriges Bild (←)", "上一帧（←）"],
+    ["Image suivante (→)", "Next frame (→)", "Imagen siguiente (→)", "Nächstes Bild (→)", "下一帧（→）"],
+    ["Lecture (Espace)", "Play (Space)", "Reproducir (Espacio)", "Abspielen (Leertaste)", "播放（空格键）"],
+    ["Pause (Espace)", "Pause (Space)", "Pausa (Espacio)", "Pause (Leertaste)", "暂停（空格键）"],
 ];

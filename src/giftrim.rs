@@ -188,6 +188,16 @@ impl Anim {
     }
 }
 
+/// Boutons de lecture sous le GIF.
+#[derive(Clone, Copy, PartialEq)]
+enum Go {
+    Start,
+    Prev,
+    Play,
+    Next,
+    End,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Drag {
     Start,
@@ -421,7 +431,7 @@ impl GifTrim {
         }
 
         // image : toute la place au-dessus de la frise
-        let bottom = 132.0;
+        let bottom = 132.0 + 60.0; // boutons de lecture, puis boutons et frise
         let avail = ui.available_size();
         let (area, _) = ui.allocate_exact_size(vec2(avail.x, (avail.y - bottom).max(60.0)), Sense::hover());
         self.show(&ctx);
@@ -442,16 +452,28 @@ impl GifTrim {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
 
-        // boutons : lecture, début ici, fin ici ; à droite le passage gardé
         let fmt = |ms: u32| format!("{}:{:05.2}", ms / 60000, (ms % 60000) as f32 / 1000.0);
+        // sous le GIF, au milieu : début du passage, image précédente, lecture, image suivante, fin du
+        // passage, et le moment affiché
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
+        if let Some(go) = self.transport(ui, row, &an, ready, &fmt) {
+            if go != Go::Play {
+                self.playing = false; // se déplacer arrête la lecture
+            }
+            match go {
+                Go::Start => self.cur = self.a,
+                Go::Prev => self.cur = self.cur.saturating_sub(1),
+                Go::Play => self.toggle_play(&an),
+                Go::Next => self.cur = (self.cur + 1).min(n - 1),
+                Go::End => self.cur = self.b,
+            }
+        }
+
+        // boutons : début ici, fin ici ; à droite le passage gardé
         contained(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             ui.add_enabled_ui(ready, |ui| {
                 ui.horizontal(|ui| {
-                    let (pi, pl) = if self.playing { (icons::PAUSE, tr("Pause")) } else { (icons::PLAY, tr("Lecture")) };
-                    if pill(ui, pi, pl).on_hover_text(tr("Lire le passage gardé en boucle (Espace)")).clicked() {
-                        self.toggle_play(&an);
-                    }
                     if pill(ui, icons::MARK_IN, tr("Début ici")).on_hover_text(tr("Le GIF commencera à l'image affichée")).clicked() {
                         self.a = self.cur.min(self.b);
                     }
@@ -543,6 +565,59 @@ impl GifTrim {
         p.circle_filled(top, 5.5, Color32::from_black_alpha(190));
         p.circle_filled(top, 4.0, Color32::WHITE);
         exit
+    }
+
+    /// Boutons de lecture, en pilule centrée dans `row`. Renvoie le bouton cliqué.
+    fn transport(&self, ui: &mut egui::Ui, row: Rect, an: &Anim, ready: bool, fmt: &dyn Fn(u32) -> String) -> Option<Go> {
+        let v = ui.visuals().clone();
+        let (text, fill) = (v.text_color(), v.widgets.inactive.weak_bg_fill);
+        let acc = accent_of(&v);
+        let time = format!("{} / {}", fmt(an.start[self.cur]), fmt(an.total));
+        let tw = ui.painter().layout_no_wrap(time.clone(), FontId::monospace(13.0), text).size().x;
+        let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
+        let w = pad * 2.0 + b * 4.0 + play + gap * 5.0 + tw + 8.0;
+        let bar = Rect::from_center_size(row.center(), vec2(w, 52.0));
+        let p = ui.painter();
+        p.rect_filled(bar, 26.0, fill);
+        p.rect_stroke(bar, 26.0, v.widgets.noninteractive.bg_stroke);
+        let play_icon = if self.playing { icons::PAUSE } else { icons::PLAY };
+        let buttons = [
+            (Go::Start, icons::SKIP_BACK, tr("Début du passage (Début)"), b),
+            (Go::Prev, icons::PREV, tr("Image précédente (←)"), b),
+            (Go::Play, play_icon, if self.playing { tr("Pause (Espace)") } else { tr("Lecture (Espace)") }, play),
+            (Go::Next, icons::NEXT, tr("Image suivante (→)"), b),
+            (Go::End, icons::SKIP_FWD, tr("Fin du passage (Fin)"), b),
+        ];
+        let mut x = bar.left() + pad;
+        let mut out = None;
+        for (go, icon, tip, size) in buttons {
+            let r = Rect::from_center_size(pos2(x + size / 2.0, bar.center().y), vec2(size, size));
+            x += size + gap;
+            let resp = ui.interact(r, ui.id().with(("gif_transport", go as u8)), if ready { Sense::click() } else { Sense::hover() });
+            let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), 0.12);
+            let p = ui.painter();
+            if go == Go::Play {
+                // lecture : rond plein de la couleur d'accent (bordé du texte si l'accent se voit mal ici)
+                p.circle_filled(r.center(), size / 2.0, acc.lerp_to_gamma(crate::picker::on_accent(acc), 0.12 * hov));
+                if crate::gallery::ui_kit::contrast(acc, fill) < 3.0 {
+                    p.circle_stroke(r.center(), size / 2.0, Stroke::new(1.5_f32, text));
+                }
+                p.text(r.center(), Align2::CENTER_CENTER, icon, FontId::proportional(18.0), crate::picker::on_accent(acc));
+            } else {
+                if hov > 0.0 {
+                    p.circle_filled(r.center(), size / 2.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hov));
+                }
+                p.text(r.center(), Align2::CENTER_CENTER, icon, FontId::proportional(16.0), if ready { text } else { v.weak_text_color() });
+            }
+            if ready && resp.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            }
+            if resp.on_hover_text(tip).clicked() {
+                out = Some(go);
+            }
+        }
+        ui.painter().text(pos2(x + 2.0, bar.center().y), Align2::LEFT_CENTER, time, FontId::monospace(13.0), text);
+        out
     }
 
     fn toggle_play(&mut self, an: &Anim) {
