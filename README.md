@@ -4,12 +4,11 @@
 
 # Shirokap
 
-<sub>[Contributing](CONTRIBUTING.md) · [License](LICENSE) · [NOTICE](NOTICE.md) · [Changelog](CHANGELOG.md)</sub>
-
 **A lightweight screenshot tool for Windows, living in the system tray.**
 Global hotkeys · animated gallery · annotation editor · 18 themes · command palette · EN / FR / ES / DE / 中文
 
 [![Release](https://img.shields.io/github/v/release/Saishiiro/Shirokap?style=flat-square)](../../releases/latest)
+[![Contributing](https://img.shields.io/badge/contributing-guide-2ea44f?style=flat-square)](CONTRIBUTING.md)
 [![GPL-3.0 License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Notice: additional terms](https://img.shields.io/badge/notice-additional%20terms-blue?style=flat-square)](NOTICE.md)
 [![Changelog](https://img.shields.io/badge/changelog-all%20versions-7c3aed?style=flat-square)](CHANGELOG.md)
