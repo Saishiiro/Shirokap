@@ -841,12 +841,11 @@ pub fn run() {
     };
     // « En administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
     // la tâche planifiée le relance en administrateur, sans confirmation. Si elle lance un autre exe,
-    // on reste ici sans droits administrateur et on ouvre les paramètres pour la mettre à jour.
-    let mut task_moved = false;
+    // on reste ici sans droits administrateur, dans le tray seulement : le tray permet de la mettre à
+    // jour, et la galerie le signale quand on l'ouvre.
     if !by_task && admin_task_exists() {
         if let Some(other) = admin_task_other() {
             log(&format!("the administrator task starts another Shirokap ({other}): running without administrator rights"));
-            task_moved = true;
         } else if !is_elevated() {
             if hand_over_elevated(&mut lock) {
                 return;
@@ -1107,14 +1106,6 @@ pub fn run() {
         let _ = std::fs::remove_file(&reopen);
         if t.elapsed().map(|d| d.as_secs() < 30).unwrap_or(false) {
             gallery = spawn_self(if what.trim() == "gallery" { &["--gui"] } else { &["--gui", "--settings", "--system"] });
-        }
-    }
-    // la tâche « en administrateur » lance un autre exe : la galerie s'ouvre et le signale (une fois par
-    // emplacement de l'exe ; c'est elle qui le note)
-    if task_moved {
-        let me = self_exe().map(|p| p.display().to_string()).unwrap_or_default();
-        if gallery.is_none() && std::fs::read_to_string(admin_notice_path()).ok().as_deref() != Some(me.as_str()) {
-            gallery = spawn_self(&["--gui"]);
         }
     }
     let mut region: Option<Child> = None;
