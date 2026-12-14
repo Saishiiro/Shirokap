@@ -74,7 +74,7 @@ enum Cmd {
     LogsDir,
     Pause,
     Quit,
-    RestartAdmin, // relancer Shirokap en administrateur (tâche planifiée)
+    RestartAdmin(bool), // relancer Shirokap en administrateur (tâche planifiée) ; vrai : rouvrir la galerie (sinon Paramètres > Système)
     TogAdmin,     // démarrer en administrateur (tâche planifiée), oui / non
     TogClip,
     TogSound,
@@ -776,7 +776,8 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "logs_dir" => Cmd::LogsDir,
         "pause" => Cmd::Pause,
         "quit" => Cmd::Quit,
-        "restart_admin" => Cmd::RestartAdmin,
+        "restart_admin" => Cmd::RestartAdmin(false),
+        "restart_admin:gallery" => Cmd::RestartAdmin(true),
         "tog_admin" => Cmd::TogAdmin,
         "tog_clip" => Cmd::TogClip,
         "tog_sound" => Cmd::TogSound,
@@ -821,9 +822,7 @@ pub fn run() {
                     return;
                 }
                 // l'exe que lance la tâche n'existe plus : c'est sans doute celui-ci, déplacé pendant qu'il
-                // tournait. Le Shirokap en cours ouvre Paramètres > Système pour mettre la tâche à jour.
-                send_to_daemon("settings_system");
-                return;
+                // tournait. La galerie du Shirokap en cours s'ouvre et propose de mettre la tâche à jour.
             }
         }
         send_to_daemon("gallery");
@@ -1089,22 +1088,22 @@ pub fn run() {
     let mut auto_on = false;
     let mut auto_next: Option<Instant> = None;
     let mut gallery: Option<Child> = None;
-    // redémarrage en administrateur demandé depuis les paramètres : on les rouvre (page Système)
+    // redémarré en administrateur depuis la galerie : on la rouvre (sur Paramètres > Système si c'est
+    // de là que venait la demande)
     let reopen = reopen_settings_path();
     if let Ok(t) = std::fs::metadata(&reopen).and_then(|m| m.modified()) {
+        let what = std::fs::read_to_string(&reopen).unwrap_or_default();
         let _ = std::fs::remove_file(&reopen);
         if t.elapsed().map(|d| d.as_secs() < 30).unwrap_or(false) {
-            gallery = spawn_self(&["--gui", "--settings", "--system"]);
+            gallery = spawn_self(if what.trim() == "gallery" { &["--gui"] } else { &["--gui", "--settings", "--system"] });
         }
     }
-    // la tâche « en administrateur » lance un autre exe : paramètres ouverts sur Système, une fois par exe
+    // la tâche « en administrateur » lance un autre exe : la galerie s'ouvre et le signale (une fois par
+    // emplacement de l'exe ; c'est elle qui le note)
     if task_moved {
         let me = self_exe().map(|p| p.display().to_string()).unwrap_or_default();
-        if std::fs::read_to_string(admin_notice_path()).ok().as_deref() != Some(me.as_str()) {
-            let _ = std::fs::write(admin_notice_path(), &me);
-            if gallery.is_none() {
-                gallery = spawn_self(&["--gui", "--settings", "--system"]);
-            }
+        if gallery.is_none() && std::fs::read_to_string(admin_notice_path()).ok().as_deref() != Some(me.as_str()) {
+            gallery = spawn_self(&["--gui"]);
         }
     }
     let mut region: Option<Child> = None;
@@ -1188,7 +1187,7 @@ pub fn run() {
                     log(if on { "administrator start turned on" } else { "administrator start turned off" });
                     // activé depuis le menu : on passe tout de suite en administrateur
                     if on && !is_elevated() {
-                        todo.push(Cmd::RestartAdmin);
+                        todo.push(Cmd::RestartAdmin(false));
                     }
                 }
                 Err(e) => log(&format!("administrator start: {e}")),
@@ -1297,11 +1296,12 @@ pub fn run() {
                     });
                 }
                 Cmd::TogAutostart | Cmd::TogAdmin => sync(&it, &cfg, today), // confirmation déjà en attente
-                Cmd::RestartAdmin => {
+                Cmd::RestartAdmin(plain) => {
                     let reopen = running(&mut gallery);
                     close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
                     if reopen {
-                        let _ = std::fs::write(reopen_settings_path(), b"");
+                        // le nouveau Shirokap rouvre la galerie, ou les paramètres (page Système) d'où on venait
+                        let _ = std::fs::write(reopen_settings_path(), if plain { "gallery" } else { "system" });
                     }
                     // raccourcis libérés : le nouveau Shirokap doit pouvoir les prendre
                     for k in keys.iter_mut() {

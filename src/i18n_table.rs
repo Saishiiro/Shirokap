@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 509] = [
+pub static TABLE: [[&str; 5]; 516] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -512,4 +512,11 @@ pub static TABLE: [[&str; 5]; 509] = [
     ["Image suivante (→)", "Next frame (→)", "Imagen siguiente (→)", "Nächstes Bild (→)", "下一帧（→）"],
     ["Lecture (Espace)", "Play (Space)", "Reproducir (Espacio)", "Abspielen (Leertaste)", "播放（空格键）"],
     ["Pause (Espace)", "Pause (Space)", "Pausa (Espacio)", "Pause (Leertaste)", "暂停（空格键）"],
+    ["Démarrage en administrateur", "Administrator startup", "Inicio como administrador", "Start als Administrator", "以管理员身份启动"],
+    ["Au démarrage de Windows, la tâche en administrateur lance un autre Shirokap :", "When Windows starts, the administrator task starts another Shirokap:", "Al iniciar Windows, la tarea de administrador inicia otro Shirokap:", "Beim Start von Windows startet die Administrator-Aufgabe ein anderes Shirokap:", "Windows 启动时，管理员任务会启动另一个 Shirokap："],
+    ["Mets-la à jour pour qu'elle lance celui-ci (Windows demande une confirmation).", "Update it so it starts this one (Windows asks for confirmation).", "Actualízala para que inicie este (Windows pide una confirmación).", "Aktualisiere sie, damit sie dieses startet (Windows fragt nach einer Bestätigung).", "请更新它，使其启动当前这个（Windows 会请求确认）。"],
+    ["Mets-la à jour pour qu'elle lance celui-ci : Windows demande une confirmation, puis Shirokap redémarre en administrateur.", "Update it so it starts this one: Windows asks for confirmation, then Shirokap restarts as administrator.", "Actualízala para que inicie este: Windows pide una confirmación y luego Shirokap se reinicia como administrador.", "Aktualisiere sie, damit sie dieses startet: Windows fragt nach einer Bestätigung, dann startet Shirokap als Administrator neu.", "请更新它，使其启动当前这个：Windows 会请求确认，然后 Shirokap 以管理员身份重启。"],
+    ["Mettre à jour et redémarrer", "Update and restart", "Actualizar y reiniciar", "Aktualisieren und neu starten", "更新并重启"],
+    ["Démarrage en administrateur mis à jour", "Administrator startup updated", "Inicio como administrador actualizado", "Start als Administrator aktualisiert", "已更新以管理员身份启动"],
+    ["Sinon, c'est aussi dans Paramètres > Système > Démarrage.", "Otherwise, it is also in Settings > System > Startup.", "Si no, también está en Ajustes > Sistema > Inicio.", "Ansonsten findest du es auch unter Einstellungen > System > Autostart.", "也可以在“设置 > 系统 > 开机启动”中进行。"],
 ];

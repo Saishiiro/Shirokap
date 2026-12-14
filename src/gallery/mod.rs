@@ -128,6 +128,10 @@ struct App {
     autostart: bool,
     admin_start: bool, // tâche « lancer en administrateur » présente
     admin_other: Option<String>, // la tâche lance un autre exe que celui-ci (son chemin)
+    /// avertissement « la tâche en administrateur lance un autre Shirokap » (une fois par emplacement de l'exe)
+    admin_notice: Option<String>,
+    notice_job: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+    notice_err: bool,
     elevated: bool,    // cette fenêtre (et donc Shirokap) tourne en administrateur
     /// activation / désactivation en cours du démarrage en administrateur (confirmation de Windows)
     admin_job: Option<(bool, std::sync::mpsc::Receiver<Result<(), String>>)>,
@@ -202,6 +206,7 @@ pub fn run(settings: bool, edit: Option<String>, system: bool) {
             if system {
                 app.set_cat = SetCat::System;
             }
+            app.check_admin_notice();
             if let Some(p) = edit {
                 app.editor = editor::Bench::open(&cc.egui_ctx, std::path::Path::new(&p));
             }
@@ -261,6 +266,9 @@ impl App {
             autostart: autostart_enabled(),
             admin_start: admin_task_exists(),
             admin_other: admin_task_other(),
+            admin_notice: None,
+            notice_job: None,
+            notice_err: false,
             elevated: is_elevated(),
             admin_job: None,
             cfg_mtime: config_mtime(),
@@ -603,6 +611,119 @@ impl App {
     }
 }
 
+impl App {
+    /// La tâche « en administrateur » lance un autre exe (celui-ci a été déplacé, ou une autre version
+    /// est gardée ailleurs) : on prévient une seule fois par emplacement de cet exe.
+    fn check_admin_notice(&mut self) {
+        let Some(other) = self.admin_other.clone() else { return };
+        if self.admin_notice.is_some() {
+            return;
+        }
+        let me = self_exe().map(|p| p.display().to_string()).unwrap_or_default();
+        if std::fs::read_to_string(admin_notice_path()).ok().as_deref() == Some(me.as_str()) {
+            return; // déjà prévenu pour cet emplacement
+        }
+        let _ = std::fs::write(admin_notice_path(), &me);
+        self.admin_notice = Some(other);
+        self.notice_err = false;
+    }
+
+    /// Avertissement en haut à droite, par-dessus n'importe quel onglet : il ne bloque rien. « Mettre à
+    /// jour et redémarrer » fait pointer la tâche vers cet exe (confirmation de Windows), puis relance
+    /// Shirokap en administrateur ; la croix le ferme (Paramètres > Système le permet toujours).
+    fn admin_notice_ui(&mut self, ctx: &egui::Context) {
+        let Some(old) = self.admin_notice.clone() else { return };
+        if let Some(rx) = &self.notice_job {
+            match rx.try_recv() {
+                Ok(Ok(())) => {
+                    self.notice_job = None;
+                    self.admin_notice = None;
+                    self.admin_start = admin_task_exists();
+                    self.admin_other = if self.admin_start { admin_task_other() } else { None };
+                    if self.elevated {
+                        self.status = ic(icons::CHECK, tr("Démarrage en administrateur mis à jour"));
+                    } else {
+                        send_to_daemon("restart_admin:gallery");
+                        self.status = ic(icons::SHIELD, tr("Shirokap redémarre en administrateur…"));
+                    }
+                    return;
+                }
+                Ok(Err(e)) => {
+                    log(&format!("administrator start: {e}"));
+                    self.notice_job = None;
+                    self.notice_err = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.notice_job = None,
+            }
+        }
+        let busy = self.notice_job.is_some();
+        let (mut close, mut update) = (false, false);
+        egui::Area::new(egui::Id::new("admin_notice"))
+            .anchor(Align2::RIGHT_TOP, vec2(-22.0, 64.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(16.0)).show(ui, |ui| {
+                    ui.set_width(380.0);
+                    let (text, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(icons::SHIELD).size(18.0).color(warn(ui)));
+                        ui.label(bold_text(tr("Démarrage en administrateur"), 15.0).color(text));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            // croix : rouge plein au survol, croix blanche (lisible sur tous les thèmes)
+                            let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
+                            let h = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
+                            let red = Color32::from_rgb(220, 38, 38);
+                            ui.painter().rect_filled(r, 13.0, red.gamma_multiply(h));
+                            ui.painter().text(r.center(), Align2::CENTER_CENTER, icons::CLOSE, FontId::proportional(14.0), text.lerp_to_gamma(Color32::WHITE, h));
+                            if resp.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                            if resp.on_hover_text(tr("Fermer")).clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                    ui.add_space(4.0);
+                    ui.label(egui::RichText::new(tr("Au démarrage de Windows, la tâche en administrateur lance un autre Shirokap :")).color(text));
+                    ui.label(egui::RichText::new(&old).monospace().size(12.0).color(weak));
+                    ui.add_space(2.0);
+                    let how = if self.elevated {
+                        tr("Mets-la à jour pour qu'elle lance celui-ci (Windows demande une confirmation).")
+                    } else {
+                        tr("Mets-la à jour pour qu'elle lance celui-ci : Windows demande une confirmation, puis Shirokap redémarre en administrateur.")
+                    };
+                    ui.label(egui::RichText::new(how).color(text));
+                    if busy {
+                        ui.label(egui::RichText::new(tr("Confirme le changement dans la fenêtre de Windows…")).color(weak));
+                    } else if self.notice_err {
+                        ui.label(egui::RichText::new(tr("Annulé : Windows n'a pas confirmé le changement")).color(warn(ui)));
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let label = if self.elevated { tr("Mettre à jour") } else { tr("Mettre à jour et redémarrer") };
+                        if ui.add_enabled_ui(!busy, |ui| accent_pill(ui, icons::SHIELD, label)).inner.clicked() {
+                            update = true;
+                        }
+                    });
+                    ui.add_space(2.0);
+                    ui.label(egui::RichText::new(tr("Sinon, c'est aussi dans Paramètres > Système > Démarrage.")).size(12.5).color(weak));
+                });
+            });
+        if close {
+            self.admin_notice = None;
+        }
+        if update && !busy {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(set_admin_start(true));
+            });
+            self.notice_job = Some(rx);
+            self.notice_err = false;
+        }
+    }
+}
+
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save_state();
@@ -637,7 +758,13 @@ impl eframe::App for App {
                     }
                 }
                 // « Ouvrir la galerie » : retour à l'onglet Galerie (visionneuse ou éditeur ouverts y restent)
-                "show" => self.tab = Tab::Gallery,
+                "show" => {
+                    self.tab = Tab::Gallery;
+                    // relancé après avoir déplacé l'exe : la tâche en administrateur est peut-être à mettre à jour
+                    self.admin_start = admin_task_exists();
+                    self.admin_other = if self.admin_start { admin_task_other() } else { None };
+                    self.check_admin_notice();
+                }
                 // « Annoter » depuis l'aperçu flottant : l'éditeur s'ouvre sur cette capture
                 s if s.starts_with("edit:") => {
                     if self.fullscreen && self.view.is_some() {
@@ -674,6 +801,8 @@ impl eframe::App for App {
         if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::B)) && !ctx.wants_keyboard_input() {
             self.sidebar_open = !self.sidebar_open;
         }
+        // tâche « en administrateur » à mettre à jour (exe déplacé) : avertissement, sur tous les onglets
+        self.admin_notice_ui(ctx);
         // les messages d'état deviennent de petites notifications éphémères ; une action annulable
         // (corbeille, renommage, réinitialisation) y ajoute un bouton « Annuler »
         if !self.status.is_empty() {
