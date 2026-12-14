@@ -861,6 +861,16 @@ fn user_sid() -> Option<String> {
     }
 }
 
+/// Démarrage en administrateur pour CET exe : (actif, la tâche lance un autre exe — exe déplacé ou
+/// autre version gardée ailleurs : à mettre à jour).
+pub fn admin_start_state() -> (bool, bool) {
+    if !admin_task_exists() {
+        return (false, false);
+    }
+    let moved = admin_task_other().is_some();
+    (!moved, moved)
+}
+
 /// La tâche « lancer en administrateur » existe-t-elle ? Lu dans le registre (rapide) ; si Windows en
 /// refuse l'accès, on demande à schtasks.
 pub fn admin_task_exists() -> bool {

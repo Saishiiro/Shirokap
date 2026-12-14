@@ -147,7 +147,8 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         let parts: Vec<String> = p.components().rev().take(2).map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
         parts.into_iter().rev().collect::<Vec<_>>().join("\\")
     };
-    let quick = vec![
+    let (admin_on, admin_moved) = admin_start_state();
+    let mut quick = vec![
         It::Label(tr("Capture").to_string()),
         choice(icons::IMAGE, tr("Format"), vec![opt("fmt:png".into(), "PNG", cfg.format != "jpg"), opt("fmt:jpg".into(), "JPEG", cfg.format == "jpg")]),
         choice(
@@ -196,8 +197,9 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         It::Label("Shirokap".to_string()),
         act("set_dir", icons::FOLDER, &trf("Dossier : {0}", &[&dir_tail]), ""),
         chk("tog_autostart", icons::POWER, tr("Lancer avec Windows"), autostart_enabled()),
-        // ferme le menu : Windows demande une confirmation, puis Shirokap redémarre en administrateur
-        chk("tog_admin", icons::SHIELD, tr("Démarrer en administrateur"), admin_task_exists()),
+        // ferme le menu : Windows demande une confirmation, puis Shirokap redémarre en administrateur.
+        // Décoché si la tâche lance un autre exe (celui-ci a été déplacé) : la cocher la met à jour.
+        chk("tog_admin", icons::SHIELD, tr("Démarrer en administrateur"), admin_on),
         // langue : codes courts (« 中文 » demanderait la police chinoise, chargée seulement si besoin)
         choice(
             icons::LANGUAGE,
@@ -216,6 +218,21 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
             vec![opt("menu:modern".into(), tr("Moderne"), cfg.tray_menu != "native"), opt("menu:native".into(), tr("Système"), cfg.tray_menu == "native")],
         ),
     ];
+    // exe déplacé : la tâche en administrateur lance encore l'ancien emplacement ; on la met à jour d'ici
+    if admin_moved {
+        if let Some(i) = quick.iter().position(|it| matches!(it, It::Act { id, .. } if id == "tog_admin")) {
+            quick.insert(
+                i + 1,
+                It::Act {
+                    id: "admin_update".into(),
+                    icon: icons::REFRESH,
+                    label: tr("Mettre à jour et redémarrer").to_string(),
+                    hint: format!("{} {}", icons::ALERT, tr("exe déplacé")),
+                    checked: None,
+                },
+            );
+        }
+    }
     vec![
         It::Header { sub: today, paused },
         It::Tiles(vec![

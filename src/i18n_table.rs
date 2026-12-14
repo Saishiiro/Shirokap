@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 516] = [
+pub static TABLE: [[&str; 5]; 518] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -519,4 +519,6 @@ pub static TABLE: [[&str; 5]; 516] = [
     ["Mettre à jour et redémarrer", "Update and restart", "Actualizar y reiniciar", "Aktualisieren und neu starten", "更新并重启"],
     ["Démarrage en administrateur mis à jour", "Administrator startup updated", "Inicio como administrador actualizado", "Start als Administrator aktualisiert", "已更新以管理员身份启动"],
     ["Sinon, c'est aussi dans Paramètres > Système > Démarrage.", "Otherwise, it is also in Settings > System > Startup.", "Si no, también está en Ajustes > Sistema > Inicio.", "Ansonsten findest du es auch unter Einstellungen > System > Autostart.", "也可以在“设置 > 系统 > 开机启动”中进行。"],
+    ["Démarrer en administrateur : à mettre à jour (exe déplacé)", "Start as administrator: needs updating (exe moved)", "Iniciar como administrador: hay que actualizar (exe movido)", "Als Administrator starten: aktualisieren (Exe verschoben)", "以管理员身份启动：需要更新（exe 已移动）"],
+    ["exe déplacé", "exe moved", "exe movido", "Exe verschoben", "exe 已移动"],
 ];

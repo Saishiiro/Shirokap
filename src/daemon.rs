@@ -76,6 +76,7 @@ enum Cmd {
     Quit,
     RestartAdmin(bool), // relancer Shirokap en administrateur (tâche planifiée) ; vrai : rouvrir la galerie (sinon Paramètres > Système)
     TogAdmin,     // démarrer en administrateur (tâche planifiée), oui / non
+    AdminUpdate,  // la tâche lance un autre exe (celui-ci déplacé) : la faire pointer ici, puis redémarrer
     TogClip,
     TogSound,
     TogFlash,
@@ -405,7 +406,7 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     }
     it.s_style.set_text(format!("{} · {}", tr("Menu"), if native { tr("Système") } else { tr("Moderne") }));
     it.autostart.set_checked(autostart_enabled());
-    it.admin.set_checked(admin_task_exists());
+    sync_admin(it);
     it.setdir.set_text(tr("Changer le dossier des captures…"));
     let lang_name = |code: &str| match LANGUAGES.iter().find(|l| l.0 == code) {
         Some(("auto", _, _)) | None => tr("Automatique (langue de Windows)").to_string(),
@@ -643,6 +644,15 @@ fn open_gallery(child: &mut Option<Child>, settings: bool) {
     *child = spawn_self(args);
 }
 
+/// « Démarrer en administrateur » du menu système : coché s'il est actif pour cet exe ; si la tâche
+/// lance un autre exe (celui-ci a été déplacé), décoché et libellé « à mettre à jour » (le cocher la
+/// met à jour, puis Shirokap redémarre en administrateur).
+fn sync_admin(it: &Items) {
+    let (on, moved) = admin_start_state();
+    it.admin.set_checked(on);
+    it.admin.set_text(if moved { tr("Démarrer en administrateur : à mettre à jour (exe déplacé)") } else { tr("Démarrer en administrateur") });
+}
+
 /// Zone → GIF : choisir une zone à enregistrer ; si un enregistrement est en cours, l'arrêter (le GIF
 /// est enregistré).
 fn zone_gif(cfg: &Config, region: &mut Option<Child>) {
@@ -779,6 +789,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "restart_admin" => Cmd::RestartAdmin(false),
         "restart_admin:gallery" => Cmd::RestartAdmin(true),
         "tog_admin" => Cmd::TogAdmin,
+        "admin_update" => Cmd::AdminUpdate,
         "tog_clip" => Cmd::TogClip,
         "tog_sound" => Cmd::TogSound,
         "tog_flash" => Cmd::TogFlash,
@@ -1146,6 +1157,11 @@ pub fn run() {
             }
         }
         while let Ok(e) = TrayIconEvent::receiver().try_recv() {
+            // menu système : la souris arrive sur l'icône, on remet à jour « Démarrer en administrateur »
+            // (l'exe a pu être déplacé depuis) avant que le menu s'ouvre
+            if matches!(e, TrayIconEvent::Enter { .. }) && cfg.tray_menu == "native" {
+                sync_admin(&it);
+            }
             if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = e {
                 match button {
                     MouseButton::Left => open_gallery(&mut gallery, false),
@@ -1286,8 +1302,9 @@ pub fn run() {
                         set_autostart(on);
                     }
                 }
-                Cmd::TogAdmin if !admin_busy => {
-                    let on = !admin_task_exists();
+                c @ (Cmd::TogAdmin | Cmd::AdminUpdate) if !admin_busy => {
+                    // décoché aussi quand la tâche lance un autre exe : l'activer la met à jour pour celui-ci
+                    let on = c == Cmd::AdminUpdate || !admin_start_state().0;
                     it.admin.set_checked(on);
                     admin_busy = true;
                     let tx = admin_tx.clone();
@@ -1295,7 +1312,7 @@ pub fn run() {
                         let _ = tx.send((on, set_admin_start(on)));
                     });
                 }
-                Cmd::TogAutostart | Cmd::TogAdmin => sync(&it, &cfg, today), // confirmation déjà en attente
+                Cmd::TogAutostart | Cmd::TogAdmin | Cmd::AdminUpdate => sync(&it, &cfg, today), // confirmation déjà en attente
                 Cmd::RestartAdmin(plain) => {
                     let reopen = running(&mut gallery);
                     close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
