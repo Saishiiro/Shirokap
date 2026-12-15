@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.4.4 — in progress
+### 1.4.4 — December 2026
 
 - **Cut a GIF**: keep only part of a GIF, for example to remove the click on "Stop" at the end. In the gallery: "Cut" in the viewer (in place of "Annotate"), "Cut the GIF" in the right-click menu, or "Cut" in the floating preview right after a recording. Under the GIF, playback buttons: start of the kept part, previous frame, play/pause (loops the kept part, Space), next frame (← →), end of the kept part, with the current time. Below, a timeline shows the kept part between two handles to drag; "Start here" and "End here" set them at the frame shown. "Save" writes a copy (name_edit.gif), "More… > Replace the original" overwrites it after confirmation.
 - **Pause during a GIF recording**: a pause button in the recording bar; paused time is not recorded and does not count in the 60 seconds.
@@ -225,7 +225,7 @@ First stable release.
 
 ## Français
 
-### 1.4.4 — en cours
+### 1.4.4 — décembre 2026
 
 - **Couper un GIF** : garder seulement un passage d'un GIF, par exemple pour enlever le clic sur « Arrêter » à la fin. Dans la galerie : « Couper » dans la visionneuse (à la place d'« Annoter »), « Couper le GIF » dans le menu du clic droit, ou « Couper » dans l'aperçu flottant juste après un enregistrement. Sous le GIF, des boutons de lecture : début du passage, image précédente, lecture/pause (le passage en boucle, Espace), image suivante (← →), fin du passage, avec le moment affiché. En dessous, une frise montre le passage gardé entre deux poignées à tirer ; « Début ici » et « Fin ici » les placent sur l'image affichée. « Enregistrer » écrit une copie (nom_edit.gif), « Plus… > Remplacer l'original » l'écrase après confirmation.
 - **Pause pendant un enregistrement GIF** : un bouton pause dans la barre d'enregistrement ; le temps en pause n'est pas enregistré et ne compte pas dans les 60 secondes.
