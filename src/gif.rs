@@ -507,8 +507,8 @@ fn cs(t: f64) -> i64 {
 /// Écrit un GIF image par image : seule la partie qui a changé depuis l'image précédente est écrite,
 /// ses pixels identiques étant transparents. Une image n'est écrite qu'une fois connue l'heure de la
 /// suivante (sa durée) ; des images identiques à la précédente ne font qu'allonger sa durée.
-pub struct GifWriter {
-    enc: gif::Encoder<BufWriter<fs::File>>,
+pub struct GifWriter<W: std::io::Write = BufWriter<fs::File>> {
+    enc: gif::Encoder<W>,
     w: usize,
     h: usize,
     prev: Option<Vec<u8>>,
@@ -518,7 +518,14 @@ pub struct GifWriter {
 impl GifWriter {
     pub fn new(path: &std::path::Path, w: u32, h: u32) -> Result<Self, String> {
         let file = fs::File::create(path).map_err(|e| e.to_string())?;
-        let mut enc = gif::Encoder::new(BufWriter::new(file), w as u16, h as u16, &[]).map_err(|e| e.to_string())?;
+        GifWriter::to(BufWriter::new(file), w, h)
+    }
+}
+
+impl<W: std::io::Write> GifWriter<W> {
+    /// Écrit dans `out` (un fichier, ou un simple compteur d'octets pour estimer le poids).
+    pub fn to(out: W, w: u32, h: u32) -> Result<Self, String> {
+        let mut enc = gif::Encoder::new(out, w as u16, h as u16, &[]).map_err(|e| e.to_string())?;
         enc.set_repeat(gif::Repeat::Infinite).map_err(|e| e.to_string())?;
         Ok(Self { enc, w: w as usize, h: h as usize, prev: None, pending: None })
     }
@@ -563,12 +570,13 @@ impl GifWriter {
         Ok(())
     }
 
-    /// Termine le GIF : la dernière image dure jusqu'à `end` secondes.
-    pub fn finish(mut self, end: f64) -> Result<(), String> {
+    /// Termine le GIF : la dernière image dure jusqu'à `end` secondes. Renvoie la sortie.
+    pub fn finish(mut self, end: f64) -> Result<W, String> {
         let last = self.pending.as_ref().map(|p| p.0).unwrap_or(0.0);
         self.flush_pending(end.max(last + 0.02))?;
-        use std::io::Write;
-        self.enc.into_inner().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())
+        let mut out = self.enc.into_inner().map_err(|e| e.to_string())?;
+        out.flush().map_err(|e| e.to_string())?;
+        Ok(out)
     }
 }
 

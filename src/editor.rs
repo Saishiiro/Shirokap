@@ -62,16 +62,16 @@ pub enum Exit {
     Saved(PathBuf),
 }
 
-/// Ce qui s'ouvre pour modifier une capture : l'éditeur d'annotations, ou la coupe pour un GIF.
+/// Ce qui s'ouvre pour modifier une capture : l'éditeur d'annotations, ou l'éditeur de GIF.
 pub enum Bench {
     Annotate(Box<Editor>),
-    Trim(Box<crate::giftrim::GifTrim>),
+    Gif(Box<crate::gifedit::GifEdit>),
 }
 
 impl Bench {
     pub fn open(ctx: &egui::Context, path: &Path) -> Option<Bench> {
         if crate::common::is_gif(path) {
-            crate::giftrim::GifTrim::open(path).map(|t| Bench::Trim(Box::new(t)))
+            crate::gifedit::GifEdit::open(path).map(|t| Bench::Gif(Box::new(t)))
         } else {
             Editor::open(ctx, path).map(|e| Bench::Annotate(Box::new(e)))
         }
@@ -80,7 +80,7 @@ impl Bench {
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Exit {
         match self {
             Bench::Annotate(e) => e.ui(ui),
-            Bench::Trim(t) => t.ui(ui),
+            Bench::Gif(t) => t.ui(ui),
         }
     }
 }

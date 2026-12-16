@@ -471,6 +471,23 @@ pub(crate) fn chip(ui: &mut egui::Ui, on: bool, icon: &str, label: &str) -> egui
     ui.add(egui::Button::new(rich).fill(fill).stroke(Stroke::NONE).rounding(17.0).min_size(vec2(0.0, 34.0)))
 }
 
+/// Pastille de filtre avec un nombre discret après le nom (« Images 248 ») : plus petit et atténué,
+/// dans la couleur du texte de la pastille.
+pub(crate) fn count_chip(ui: &mut egui::Ui, on: bool, icon: &str, label: &str, count: Option<usize>) -> egui::Response {
+    use egui::text::{LayoutJob, TextFormat};
+    let acc = accent_of(ui.visuals());
+    let fg = if on { on_accent(acc) } else { ui.visuals().text_color() };
+    let font = |size: f32, bold: bool| egui::FontId::new(size, if bold { egui::FontFamily::Name("bold".into()) } else { egui::FontFamily::Proportional });
+    let mut job = LayoutJob::default();
+    let text = if icon.is_empty() { label.to_string() } else { ic(icon, label) };
+    job.append(&text, 0.0, TextFormat { font_id: font(14.0, on), color: fg, valign: egui::Align::Center, ..Default::default() });
+    if let Some(n) = count {
+        job.append(&n.to_string(), 7.0, TextFormat { font_id: font(12.0, false), color: fg.gamma_multiply(0.62), valign: egui::Align::Center, ..Default::default() });
+    }
+    let fill = if on { acc } else { ui.visuals().faint_bg_color };
+    ui.add(egui::Button::new(job).fill(fill).stroke(Stroke::NONE).rounding(17.0).min_size(vec2(0.0, 34.0)))
+}
+
 /// Pastille « Favoris » : jaune quand le filtre est actif.
 pub(crate) fn fav_chip(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Response {
     let gold = col(251, 191, 36);

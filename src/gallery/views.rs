@@ -287,7 +287,7 @@ impl App {
                         }
                         // un GIF n'a pas d'annotations (il perdrait son animation) : on peut le couper
                         let (ai, al, at) = if gif {
-                            (icons::CUT, tr("Couper"), tr("Garder seulement un passage du GIF"))
+                            (icons::GIF, tr("Modifier"), tr("Couper, accélérer, recadrer ou redimensionner le GIF"))
                         } else {
                             (icons::ANNOTATE, tr("Annoter"), tr("Ouvrir l'éditeur d'annotations"))
                         };
@@ -460,12 +460,23 @@ impl App {
                 self.status = ic(icons::PLAY, &trf("Diaporama : {0}", &[&self.slide_label()]));
             }
         }
+        // diaporama : durée de la capture affichée ; un GIF peut rester jusqu'à la fin de son animation
+        let slide = Duration::from_secs(self.cfg.slide_secs.max(1) as u64);
+        let gif_wait = gif && self.cfg.slide_gif_full;
+        let player = self.gif_play.as_ref().filter(|g| g.0 == path).map(|g| &g.1);
+        let need = match player.and_then(|p| p.total()) {
+            Some(t) if gif_wait => slide.max(t),
+            _ => slide,
+        };
+        // le GIF a fini un tour (ou on attend depuis bien plus longtemps que prévu : lecture bloquée)
+        let gif_done = !gif_wait || player.map(|p| p.played_once()).unwrap_or(true) || self.slide_at.elapsed() >= need + Duration::from_secs(2);
+        let slide_frac = (self.slide_at.elapsed().as_secs_f32() / need.as_secs_f32().max(0.1)).min(1.0);
         if self.slideshow {
             // la barre de progression a besoin d'images régulières ; cachée, on attend juste l'image suivante
-            let left = Duration::from_secs(self.cfg.slide_secs.max(1) as u64).saturating_sub(self.slide_at.elapsed());
+            let left = need.saturating_sub(self.slide_at.elapsed());
             let shown = !self.fullscreen || self.zoom.awake(ui);
-            ctx.request_repaint_after(if shown { Duration::from_millis(100) } else { left });
-            if self.slide_at.elapsed() >= Duration::from_secs(self.cfg.slide_secs.max(1) as u64) {
+            ctx.request_repaint_after(if shown { Duration::from_millis(100) } else { left.max(Duration::from_millis(50)) });
+            if self.slide_at.elapsed() >= slide && gif_done {
                 self.slide_at = Instant::now();
                 self.view = Some(self.slide_next(vis, v));
                 self.view_dir = 1.0;
@@ -542,7 +553,7 @@ impl App {
             // barre du haut ; en plein écran (ou si la barre est trop étroite), elle flotte en haut de l'image
             // et, comme la barre de zoom, ne se montre que quand la souris bouge
             if self.slideshow {
-                let frac = (self.slide_at.elapsed().as_secs_f32() / self.cfg.slide_secs.max(1) as f32).min(1.0);
+                let frac = slide_frac;
                 let size = slide_pill_size(ui);
                 let clicked = match bar_gap.filter(|g| g.width() >= size.x) {
                     Some(g) => {

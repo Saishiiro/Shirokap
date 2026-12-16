@@ -67,6 +67,7 @@ pub struct Config {
     pub tray_menu: String,      // "modern" (menu dessiné par l'appli) | "native" (menu Windows)
     pub language: String,       // "auto" (langue de Windows) | "fr" | "en" | "es" | "de" | "zh"
     pub slide_secs: u32,        // durée d'affichage de chaque image du diaporama (secondes)
+    pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
 }
 
 /// Mode « efficacité » complet, celui du gestionnaire des tâches (la feuille verte) : économie d'énergie
@@ -193,6 +194,7 @@ impl Default for Config {
             tray_menu: "modern".into(),
             language: "auto".into(),
             slide_secs: 3,
+            slide_gif_full: true,
         }
     }
 }
@@ -1141,10 +1143,11 @@ pub struct UiState {
     pub sidebar: bool, // barre latérale ouverte ou réduite
     pub welcomed: bool, // écran d'accueil déjà vu
     pub slide_new_first: bool, // diaporama : du plus récent au plus ancien (sinon l'inverse)
+    pub kind: u8,              // galerie filtrée par type : 0 tout, 1 images, 2 GIF
 }
 impl Default for UiState {
     fn default() -> Self {
-        Self { thumb_w: 250.0, sort: 0, favs_only: false, sidebar: true, welcomed: false, slide_new_first: false }
+        Self { thumb_w: 250.0, sort: 0, favs_only: false, sidebar: true, welcomed: false, slide_new_first: false, kind: 0 }
     }
 }
 fn ui_path() -> PathBuf {

@@ -1,0 +1,1186 @@
+//! Éditeur de GIF : couper en morceaux et en enlever, changer la vitesse, recadrer, redimensionner, avec
+//! annuler / rétablir et le poids estimé du résultat. S'ouvre dans la galerie à la place de l'éditeur
+//! d'annotations quand la capture est un GIF.
+//!
+//! Le montage lui-même (morceaux, vitesse, recadrage, taille, historique) est dans `montage.rs`, sans
+//! rien de propre aux GIF : l'éditeur vidéo le reprendra. Ici : la lecture du GIF, l'affichage et
+//! l'écriture du résultat.
+//!
+//! Le GIF est lu une fois en entier (images brutes, petites pour un GIF enregistré par Shirokap), avec
+//! quelques images complètes mises de côté à intervalle régulier : afficher n'importe quel moment ne
+//! demande de recomposer que quelques images. À l'enregistrement, chaque image du montage est
+//! recomposée, recadrée, redimensionnée, puis écrite (seules les parties qui changent, comme à
+//! l'enregistrement d'un GIF).
+use crate::common::*;
+use crate::editor::Exit;
+use crate::gallery::form::{accent_pill, ghost, pill, split_row};
+use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
+use crate::i18n::*;
+use crate::icons;
+use crate::montage::{Edit, History, OutFrame, SPEED_MAX, SPEED_MIN};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Pos2, Rect, Sense, Stroke};
+use gif::DisposalMethod;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Arc,
+    },
+    time::{Duration, Instant},
+};
+
+/// Une image du GIF telle qu'elle est stockée : un rectangle de pixels (indices dans une palette).
+struct Raw {
+    left: usize,
+    top: usize,
+    w: usize,
+    h: usize,
+    idx: Vec<u8>,
+    pal: Option<Vec<u8>>,
+    transp: Option<u8>,
+    dispose: DisposalMethod,
+}
+
+/// L'écran du GIF après une image : ce qu'on voit, et ce qu'il faudra effacer avant la suivante.
+#[derive(Clone)]
+struct State {
+    canvas: Vec<u8>, // RGBA
+    pending: Option<((usize, usize, usize, usize), DisposalMethod)>,
+    saved: Option<Vec<u8>>, // pour « revenir à l'image d'avant »
+}
+
+struct Anim {
+    w: usize,
+    h: usize,
+    global: Option<Vec<u8>>,
+    frames: Vec<Raw>,
+    start: Vec<u32>, // début de chaque image (ms)
+    delay: Vec<u32>, // durée de chaque image (ms)
+    total: u32,
+    marks: Vec<(usize, State)>, // images complètes mises de côté
+}
+
+impl Anim {
+    /// Lit tout le GIF. Refuse un GIF trop lourd pour être modifié ici.
+    fn load(path: &Path) -> Result<Anim, String> {
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut opts = gif::DecodeOptions::new();
+        opts.set_color_output(gif::ColorOutput::Indexed);
+        let mut dec = opts.read_info(std::io::BufReader::new(file)).map_err(|e| e.to_string())?;
+        let (w, h) = (dec.width() as usize, dec.height() as usize);
+        let global = dec.global_palette().map(|p| p.to_vec());
+        let (mut frames, mut start, mut delay) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut t, mut bytes) = (0u32, 0usize);
+        while let Some(f) = dec.read_next_frame().map_err(|e| e.to_string())? {
+            bytes += f.buffer.len();
+            if bytes > 400_000_000 {
+                return Err("too big".into());
+            }
+            // comme les navigateurs : une durée de 0 ou 1 centième vaut 100 ms
+            let d = if f.delay < 2 { 100 } else { f.delay as u32 * 10 };
+            start.push(t);
+            delay.push(d);
+            t += d;
+            frames.push(Raw {
+                left: f.left as usize,
+                top: f.top as usize,
+                w: f.width as usize,
+                h: f.height as usize,
+                idx: f.buffer.to_vec(),
+                pal: f.palette.clone(),
+                transp: f.transparent,
+                dispose: f.dispose,
+            });
+        }
+        if frames.is_empty() {
+            return Err("no frame".into());
+        }
+        let mut a = Anim { w, h, global, frames, start, delay, total: t, marks: Vec::new() };
+        // une image complète mise de côté toutes les `every` images, sans dépasser ~96 Mo
+        let n = a.frames.len();
+        let every = ((n * w * h * 4) / 96_000_000 + 1).max(1);
+        let mut st = a.blank();
+        let mut marks = Vec::new();
+        for k in 0..n {
+            a.step(&mut st, k);
+            if k % every == 0 {
+                marks.push((k, st.clone()));
+            }
+        }
+        a.marks = marks;
+        Ok(a)
+    }
+
+    fn blank(&self) -> State {
+        State { canvas: vec![0; self.w * self.h * 4], pending: None, saved: None }
+    }
+
+    /// Dessine l'image `k` sur l'écran qui montre l'image `k - 1`.
+    fn step(&self, st: &mut State, k: usize) {
+        let w = self.w;
+        if let Some(((l, t, rw, rh), d)) = st.pending.take() {
+            match d {
+                DisposalMethod::Background => {
+                    for y in t..(t + rh).min(self.h) {
+                        for x in l..(l + rw).min(w) {
+                            st.canvas[(y * w + x) * 4..(y * w + x) * 4 + 4].fill(0);
+                        }
+                    }
+                }
+                DisposalMethod::Previous => {
+                    if let Some(s) = st.saved.take() {
+                        st.canvas = s;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let f = &self.frames[k];
+        if f.dispose == DisposalMethod::Previous {
+            st.saved = Some(st.canvas.clone());
+        }
+        let pal = f.pal.as_deref().or(self.global.as_deref()).unwrap_or(&[]);
+        for row in 0..f.h {
+            let y = f.top + row;
+            if y >= self.h {
+                break;
+            }
+            for col in 0..f.w {
+                let x = f.left + col;
+                if x >= w {
+                    break;
+                }
+                let Some(&i) = f.idx.get(row * f.w + col) else { break };
+                if Some(i) == f.transp {
+                    continue;
+                }
+                let c = i as usize * 3;
+                if c + 2 < pal.len() {
+                    let o = (y * w + x) * 4;
+                    st.canvas[o..o + 4].copy_from_slice(&[pal[c], pal[c + 1], pal[c + 2], 255]);
+                }
+            }
+        }
+        st.pending = Some(((f.left, f.top, f.w, f.h), f.dispose));
+    }
+
+    /// L'écran à l'image `k`, recomposé depuis l'image complète la plus proche avant elle.
+    fn state_at(&self, k: usize) -> State {
+        let i = self.marks.partition_point(|m| m.0 <= k).saturating_sub(1);
+        let (from, mut st) = match self.marks.get(i) {
+            Some((m, s)) => (*m + 1, s.clone()),
+            None => (0, self.blank()),
+        };
+        for j in from..=k {
+            self.step(&mut st, j);
+        }
+        st
+    }
+
+
+    /// L'image `canvas` (de la taille du GIF) recadrée et redimensionnée comme le veut le montage.
+    fn output(&self, canvas: &[u8], edit: &Edit) -> image::RgbaImage {
+        let full = image::RgbaImage::from_raw(self.w as u32, self.h as u32, canvas.to_vec()).unwrap_or_default();
+        let img = match edit.crop {
+            Some([x, y, w, h]) => image::imageops::crop_imm(&full, x, y, w, h).to_image(),
+            None => full,
+        };
+        let (ow, oh) = edit.out_size(self.w as u32, self.h as u32);
+        if (ow, oh) == img.dimensions() {
+            img
+        } else {
+            image::imageops::resize(&img, ow, oh, image::imageops::FilterType::Triangle)
+        }
+    }
+
+    /// Écrit le montage en GIF dans `out`. `stop` : abandonner (estimation dépassée). Renvoie la sortie et
+    /// la première image (pour la miniature).
+    fn render<W: std::io::Write>(&self, edit: &Edit, out: W, stop: &dyn Fn() -> bool) -> Result<(W, image::RgbaImage), String> {
+        let frames = edit.frames(&self.start, &self.delay);
+        let (ow, oh) = edit.out_size(self.w as u32, self.h as u32);
+        let mut gw = crate::gif::GifWriter::to(out, ow, oh)?;
+        let mut st: Option<(usize, State)> = None;
+        let mut first: Option<image::RgbaImage> = None;
+        let mut last_t: Option<f64> = None;
+        for f in &frames {
+            if stop() {
+                return Err("stopped".into());
+            }
+            // l'écran de l'image : à la suite de la précédente si possible, sinon recomposé
+            let state = match st.take() {
+                Some((k, mut s)) if k + 1 == f.src => {
+                    self.step(&mut s, f.src);
+                    s
+                }
+                Some((k, s)) if k == f.src => s,
+                _ => self.state_at(f.src),
+            };
+            let t = f.at as f64 / 1000.0 / edit.speed as f64;
+            // très accéléré : deux images à moins de 2 centièmes, la seconde est sautée (un GIF ne sait pas
+            // aller plus vite)
+            if last_t.is_none_or(|l| t - l >= 0.02) {
+                let img = self.output(&state.canvas, edit);
+                if first.is_none() {
+                    first = Some(img.clone());
+                }
+                gw.push(t, img.into_raw())?;
+                last_t = Some(t);
+            }
+            st = Some((f.src, state));
+        }
+        let first = first.ok_or("no frame")?;
+        let out = gw.finish(edit.len() as f64 / 1000.0 / edit.speed as f64)?;
+        Ok((out, first))
+    }
+}
+
+/// Compte les octets écrits : le poids du GIF sans l'écrire nulle part.
+struct Count(u64);
+impl std::io::Write for Count {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0 += b.len() as u64;
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Boutons de lecture sous le GIF.
+#[derive(Clone, Copy, PartialEq)]
+enum Go {
+    Start,
+    Prev,
+    Play,
+    Next,
+    End,
+}
+
+/// Recadrage en cours : le rectangle (pixels de la source) et la poignée tenue.
+struct Cropping {
+    rect: [f32; 4], // x, y, largeur, hauteur
+    grab: Option<(u8, Pos2, [f32; 4])>, // poignée (0 déplacer, 1..=8 bords et coins), souris et rectangle au départ
+}
+
+pub struct GifEdit {
+    path: PathBuf,
+    loading: Option<mpsc::Receiver<Result<Anim, String>>>,
+    anim: Option<Arc<Anim>>,
+    error: Option<String>,
+    // montage
+    edit: Edit,
+    hist: History,
+    frames: Vec<OutFrame>,
+    frames_of: Option<Edit>,
+    cur: usize,         // image du montage affichée (tête de lecture)
+    sel: Option<usize>, // morceau choisi
+    playing: bool,
+    next_at: Instant,
+    // affichage
+    tex: Option<egui::TextureHandle>,
+    shown: Option<(usize, State)>, // image de la source affichée, et son écran
+    thumbs: HashMap<usize, egui::TextureHandle>,
+    thumbs_for: Option<[u32; 4]>, // recadrage des miniatures en cache
+    view: (f32, f32),             // partie de la frise visible : début et longueur (ms de montage)
+    cropping: Option<Cropping>,
+    // poids
+    orig: u64,
+    est: Option<u64>,
+    est_for: Option<Edit>,
+    est_due: Option<(Edit, Instant)>, // montage en attente de calcul, et quand le lancer
+    est_rx: Option<mpsc::Receiver<Option<u64>>>,
+    est_gen: Arc<AtomicU64>,
+    // enregistrement
+    confirm: bool,
+    saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
+}
+
+/// « 0:01.40 »
+fn fmt(ms: u32) -> String {
+    format!("{}:{:05.2}", ms / 60000, (ms % 60000) as f32 / 1000.0)
+}
+
+impl GifEdit {
+    pub fn open(path: &Path) -> Option<GifEdit> {
+        if !is_gif(path) || !path.exists() {
+            return None;
+        }
+        let (tx, rx) = mpsc::channel();
+        let p = path.to_path_buf();
+        std::thread::spawn(move || {
+            let _ = tx.send(Anim::load(&p));
+        });
+        Some(GifEdit {
+            path: path.to_path_buf(),
+            loading: Some(rx),
+            anim: None,
+            error: None,
+            edit: Edit::new(0),
+            hist: History::default(),
+            frames: Vec::new(),
+            frames_of: None,
+            cur: 0,
+            sel: None,
+            playing: false,
+            next_at: Instant::now(),
+            tex: None,
+            shown: None,
+            thumbs: HashMap::new(),
+            thumbs_for: None,
+            view: (0.0, 1.0),
+            cropping: None,
+            orig: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+            est: None,
+            est_for: None,
+            est_due: None,
+            est_rx: None,
+            est_gen: Arc::new(AtomicU64::new(0)),
+            confirm: false,
+            saving: None,
+        })
+    }
+
+    /// Change le montage (annulable). `kind` regroupe les petits changements qui se suivent.
+    fn change(&mut self, e: Edit, kind: &'static str) {
+        if e != self.edit {
+            self.hist.commit(&self.edit, kind);
+            self.edit = e;
+        }
+    }
+
+    /// Images du montage, recalculées quand il change ; la tête de lecture reste dans les bornes.
+    fn refresh_frames(&mut self, an: &Anim) {
+        if self.frames_of.as_ref() == Some(&self.edit) {
+            return;
+        }
+        // garder la tête de lecture au même moment du montage
+        let t = self.frames.get(self.cur).map(|f| f.at).unwrap_or(0);
+        self.frames = self.edit.frames(&an.start, &an.delay);
+        self.frames_of = Some(self.edit.clone());
+        self.cur = self.frame_at(t);
+        if self.sel.is_some_and(|s| s >= self.edit.pieces.len()) {
+            self.sel = None;
+        }
+        let len = self.edit.len().max(1) as f32;
+        self.view.1 = self.view.1.min(len);
+        self.view.0 = self.view.0.clamp(0.0, (len - self.view.1).max(0.0));
+    }
+
+    /// L'image du montage affichée au temps `t` (ms de montage).
+    fn frame_at(&self, t: u32) -> usize {
+        self.frames.partition_point(|f| f.at <= t).saturating_sub(1).min(self.frames.len().saturating_sub(1))
+    }
+
+    /// Met la texture à jour si l'image affichée a changé.
+    fn show(&mut self, ctx: &egui::Context, an: &Anim) {
+        let Some(src) = self.frames.get(self.cur).map(|f| f.src) else { return };
+        if self.shown.as_ref().is_some_and(|s| s.0 == src) && self.tex.is_some() {
+            return;
+        }
+        let st = match self.shown.take() {
+            Some((k, mut st)) if k + 1 == src => {
+                an.step(&mut st, src); // image suivante (lecture) : rien à recomposer
+                st
+            }
+            _ => an.state_at(src),
+        };
+        let img = egui::ColorImage::from_rgba_unmultiplied([an.w, an.h], &st.canvas);
+        match &mut self.tex {
+            Some(t) => t.set(img, egui::TextureOptions::LINEAR),
+            None => self.tex = Some(ctx.load_texture("gif_edit", img, egui::TextureOptions::LINEAR)),
+        }
+        self.shown = Some((src, st));
+    }
+
+    /// Miniature d'une image de la source pour la frise (recadrée comme le montage), en cache.
+    fn thumb(&mut self, ctx: &egui::Context, an: &Anim, src: usize, h: u32, budget: &mut u32) -> Option<egui::TextureId> {
+        if self.thumbs_for != self.edit.crop {
+            self.thumbs.clear();
+            self.thumbs_for = self.edit.crop;
+        }
+        if let Some(t) = self.thumbs.get(&src) {
+            return Some(t.id());
+        }
+        if *budget == 0 {
+            return None;
+        }
+        *budget -= 1;
+        if self.thumbs.len() > 600 {
+            self.thumbs.clear();
+        }
+        let st = an.state_at(src);
+        let full = image::RgbaImage::from_raw(an.w as u32, an.h as u32, st.canvas).unwrap_or_default();
+        let img = match self.edit.crop {
+            Some([x, y, w, h]) => image::imageops::crop_imm(&full, x, y, w, h).to_image(),
+            None => full,
+        };
+        let w = ((img.width() as f32 / img.height().max(1) as f32) * h as f32).round().max(1.0) as u32;
+        let small = image::imageops::thumbnail(&img, w, h);
+        let ci = egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw());
+        let t = ctx.load_texture(format!("gif_thumb_{src}"), ci, egui::TextureOptions::LINEAR);
+        let id = t.id();
+        self.thumbs.insert(src, t);
+        Some(id)
+    }
+
+    /// Chemin de la copie : « nom_edit.gif » (puis _edit2…), comme l'éditeur d'annotations.
+    fn copy_path(&self) -> PathBuf {
+        let stem = self.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let mut p = self.path.with_file_name(format!("{stem}_edit.gif"));
+        let mut n = 2;
+        while p.exists() {
+            p = self.path.with_file_name(format!("{stem}_edit{n}.gif"));
+            n += 1;
+        }
+        p
+    }
+
+    fn save(&mut self, replace: bool) {
+        let Some(an) = self.anim.clone() else { return };
+        let edit = self.edit.clone();
+        let target = if replace { self.path.clone() } else { self.copy_path() };
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            // écrit à côté, puis remplace : l'original reste intact si quelque chose échoue
+            let tmp = target.with_extension("gif.part");
+            let r = (|| -> Result<PathBuf, String> {
+                let file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+                let (_, first) = an.render(&edit, std::io::BufWriter::new(file), &|| false)?;
+                std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+                make_thumb(&first, &thumb_path(&target));
+                Ok(target.clone())
+            })();
+            if r.is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            let _ = tx.send(r);
+        });
+        self.playing = false;
+        self.saving = Some(rx);
+    }
+
+    /// Poids estimé du résultat : calculé dans un fil à part, un instant après le dernier changement
+    /// (un calcul en cours est abandonné si le montage change encore).
+    fn estimate(&mut self, ctx: &egui::Context, an: &Arc<Anim>) {
+        if let Some(rx) = &self.est_rx {
+            match rx.try_recv() {
+                Ok(r) => {
+                    self.est = r;
+                    self.est_rx = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+                Err(mpsc::TryRecvError::Disconnected) => self.est_rx = None,
+            }
+        }
+        if self.est_for.as_ref() == Some(&self.edit) {
+            return;
+        }
+        if self.edit.is_identity(an.total) {
+            // rien de changé : c'est le fichier d'origine
+            self.est_gen.fetch_add(1, Ordering::AcqRel);
+            self.est = Some(self.orig);
+            self.est_for = Some(self.edit.clone());
+            self.est_rx = None;
+            self.est_due = None;
+            return;
+        }
+        if self.est_due.as_ref().is_none_or(|(e, _)| *e != self.edit) {
+            // nouveau changement : l'ancien calcul s'arrête, le nouveau attend que ça se calme
+            self.est_gen.fetch_add(1, Ordering::AcqRel);
+            self.est = None;
+            self.est_rx = None;
+            self.est_due = Some((self.edit.clone(), Instant::now() + Duration::from_millis(400)));
+        }
+        let due = self.est_due.as_ref().map(|d| d.1).unwrap_or_else(Instant::now);
+        if Instant::now() < due {
+            ctx.request_repaint_after(due - Instant::now());
+            return;
+        }
+        self.est_due = None;
+        self.est_for = Some(self.edit.clone());
+        let gen = self.est_gen.fetch_add(1, Ordering::AcqRel) + 1;
+        let (an, edit, flag) = (an.clone(), self.edit.clone(), self.est_gen.clone());
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let r = an.render(&edit, Count(0), &|| flag.load(Ordering::Acquire) != gen).ok().map(|(c, _)| c.0);
+            let _ = tx.send(r);
+        });
+        self.est_rx = Some(rx);
+    }
+
+    fn toggle_play(&mut self) {
+        self.playing = !self.playing;
+        if self.playing {
+            if self.cur + 1 >= self.frames.len() {
+                self.cur = 0;
+            }
+            self.next_at = Instant::now() + self.dur(self.cur);
+        }
+    }
+
+    /// Durée d'affichage d'une image du montage, vitesse comprise.
+    fn dur(&self, i: usize) -> Duration {
+        let ms = self.frames.get(i).map(|f| f.dur).unwrap_or(100) as f32 / self.edit.speed;
+        Duration::from_millis(ms.max(10.0) as u64)
+    }
+
+    /// Couper à la tête de lecture.
+    fn split(&mut self) {
+        let Some(t) = self.frames.get(self.cur).map(|f| f.at) else { return };
+        if let Some(e) = self.edit.split(t) {
+            self.change(e, "split");
+            self.sel = None;
+        }
+    }
+
+    /// Enlever le morceau choisi.
+    fn delete(&mut self) {
+        let Some(i) = self.sel else { return };
+        if let Some(e) = self.edit.delete(i) {
+            self.change(e, "delete");
+            self.sel = None;
+        }
+    }
+
+    fn undo(&mut self) {
+        if self.hist.undo(&mut self.edit) {
+            self.sel = None;
+            self.cropping = None;
+        }
+    }
+
+    fn redo(&mut self) {
+        if self.hist.redo(&mut self.edit) {
+            self.sel = None;
+            self.cropping = None;
+        }
+    }
+
+    pub fn ui(&mut self, ui: &mut egui::Ui) -> Exit {
+        let ctx = ui.ctx().clone();
+        let mut exit = Exit::None;
+        // chargement terminé ?
+        if let Some(rx) = &self.loading {
+            match rx.try_recv() {
+                Ok(Ok(an)) => {
+                    self.edit = Edit::new(an.total);
+                    self.view = (0.0, an.total.max(1) as f32);
+                    self.anim = Some(Arc::new(an));
+                    self.loading = None;
+                }
+                Ok(Err(e)) => {
+                    log(&format!("GIF editor: cannot read {}: {e}", self.path.display()));
+                    self.error = Some(if e == "too big" { tr("Ce GIF est trop lourd pour être modifié ici.").to_string() } else { tr("Impossible de lire ce GIF.").to_string() });
+                    self.loading = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(50)),
+                Err(mpsc::TryRecvError::Disconnected) => self.loading = None,
+            }
+        }
+        // enregistrement terminé ?
+        if let Some(rx) = &self.saving {
+            match rx.try_recv() {
+                Ok(Ok(p)) => return Exit::Saved(p),
+                Ok(Err(e)) => {
+                    log(&format!("GIF editor: save failed: {e}"));
+                    self.error = Some(tr("Échec de l'enregistrement du GIF (voir le journal)").to_string());
+                    self.saving = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(50)),
+                Err(mpsc::TryRecvError::Disconnected) => self.saving = None,
+            }
+        }
+        let busy = self.saving.is_some();
+        let ready = self.anim.is_some() && !busy;
+        if let Some(an) = self.anim.clone() {
+            self.refresh_frames(&an);
+            self.estimate(&ctx, &an);
+        }
+
+        // ---------- barre du haut : outils … Enregistrer ----------
+        let (mut save, mut confirm) = (None, false);
+        let (mut do_split, mut do_delete, mut do_undo, mut do_redo, mut do_crop) = (false, false, false, false, false);
+        let (w, h) = self.anim.as_ref().map(|a| (a.w as u32, a.h as u32)).unwrap_or((1, 1));
+        let tools = ready && self.cropping.is_none();
+        let (can_undo, can_redo) = (self.hist.can_undo(), self.hist.can_redo());
+        contained(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            split_row(
+                ui,
+                "gifedit_bar",
+                |ui| {
+                    if ghost(ui, icons::BACK, tr("← Fermer").trim_start_matches("← ")).clicked() {
+                        exit = Exit::Close;
+                    }
+                    ui.add_enabled_ui(tools, |ui| {
+                        do_split = pill(ui, icons::CUT, tr("Couper")).on_hover_text(tr("Couper à la tête de lecture (S)")).clicked();
+                        let can_del = self.sel.is_some() && self.edit.pieces.len() > 1;
+                        let tip = if can_del { tr("Enlever le morceau choisi : le reste se recolle (Suppr)") } else { tr("Choisis d'abord un morceau sur la frise") };
+                        do_delete = ui.add_enabled_ui(can_del, |ui| pill(ui, icons::TRASH, tr("Supprimer"))).inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked();
+                        // vitesse : curseur et valeur précise
+                        let sp = format!("{}  {} ×{}", icons::SPEED, tr("Vitesse"), trim_num(self.edit.speed));
+                        dropdown(ui, &sp, self.edit.speed != 1.0, |ui| {
+                            ui.set_min_width(260.0);
+                            let mut v = self.edit.speed;
+                            ui.horizontal(|ui| {
+                                ui.add(egui::Slider::new(&mut v, SPEED_MIN..=SPEED_MAX).logarithmic(true).show_value(false));
+                                ui.add(egui::DragValue::new(&mut v).range(SPEED_MIN..=SPEED_MAX).speed(0.01).fixed_decimals(2).prefix("×"));
+                            });
+                            if ui.add_enabled(v != 1.0, egui::Button::new("×1")).on_hover_text(tr("Vitesse normale")).clicked() {
+                                v = 1.0;
+                            }
+                            if (v - self.edit.speed).abs() > 1e-4 {
+                                let mut e = self.edit.clone();
+                                e.speed = (v * 100.0).round() / 100.0;
+                                self.change(e, "speed");
+                            }
+                        });
+                        do_crop = pill(ui, icons::CROP, tr("Recadrer")).on_hover_text(tr("Garder seulement une partie de l'image")).clicked();
+                        // taille : pourcentages ou largeur en pixels (jamais plus grand que l'image recadrée)
+                        let (ow, oh) = self.edit.out_size(w, h);
+                        let pct = (self.edit.scale * 100.0).round() as u32;
+                        let label = if [100, 75, 50, 25].contains(&pct) && (self.edit.scale * 100.0 - pct as f32).abs() < 0.01 {
+                            format!("{}  {} {pct} %", icons::RESIZE, tr("Taille"))
+                        } else {
+                            format!("{}  {} {ow} × {oh}", icons::RESIZE, tr("Taille"))
+                        };
+                        dropdown(ui, &label, self.edit.scale != 1.0, |ui| {
+                            ui.set_min_width(260.0);
+                            let [_, _, cw, ch] = self.edit.crop.unwrap_or([0, 0, w, h]);
+                            let mut scale = self.edit.scale;
+                            ui.horizontal(|ui| {
+                                for p in [100u32, 75, 50, 25] {
+                                    let on = (scale * 100.0 - p as f32).abs() < 0.01;
+                                    if ui.selectable_label(on, format!("{p} %")).clicked() {
+                                        scale = p as f32 / 100.0;
+                                    }
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                let mut px = ((cw as f32 * scale).round() as u32).max(1);
+                                ui.label(tr("Largeur"));
+                                if ui.add(egui::DragValue::new(&mut px).range(8..=cw.max(8)).suffix(" px")).changed() {
+                                    scale = px as f32 / cw.max(1) as f32;
+                                }
+                                ui.label(egui::RichText::new(format!("× {} px", ((ch as f32 * scale).round() as u32).max(1))).color(ui.visuals().weak_text_color()));
+                            });
+                            if (scale - self.edit.scale).abs() > 1e-5 {
+                                let mut e = self.edit.clone();
+                                e.scale = scale.clamp(0.01, 1.0);
+                                self.change(e, "scale");
+                            }
+                        });
+                    });
+                },
+                |ui| {
+                    ui.add_enabled_ui(tools, |ui| {
+                        // comme l'éditeur d'annotations : annuler et rétablir à droite, avant Enregistrer
+                        do_undo = ui.add_enabled_ui(can_undo, |ui| pill(ui, "", icons::UNDO)).inner.on_hover_text(tr("Annuler (Ctrl+Z)")).clicked();
+                        do_redo = ui.add_enabled_ui(can_redo, |ui| pill(ui, "", icons::REDO)).inner.on_hover_text(tr("Rétablir (Ctrl+Y)")).clicked();
+                        if accent_pill(ui, icons::SAVE, tr("Enregistrer")).on_hover_text(tr("Enregistre une copie modifiée (l'original est conservé)")).clicked() {
+                            save = Some(false);
+                        }
+                        dropdown(ui, &format!("{}  {}", icons::MORE, tr("Plus…")), false, |ui| {
+                            if menu_item(ui, icons::REPLACE, tr("Remplacer l'original"), false, "").clicked() {
+                                confirm = true;
+                                close_dropdown(ui);
+                            }
+                        });
+                    });
+                },
+            );
+        });
+        if confirm {
+            self.confirm = true;
+        }
+        if self.confirm {
+            let lines = [tr("Le GIF d'origine sera remplacé par la version modifiée."), tr("C'est définitif. Pour garder l'original, utilise plutôt « Enregistrer ».")];
+            match confirm_dialog(&ctx, "gifedit_replace", icons::REPLACE, tr("Remplacer l'original ?"), &lines, tr("Remplacer"), false) {
+                Some(true) => {
+                    self.confirm = false;
+                    save = Some(true);
+                }
+                Some(false) => self.confirm = false,
+                None => {}
+            }
+        }
+        if let Some(r) = save {
+            self.save(r);
+        }
+
+        let Some(an) = self.anim.clone() else {
+            // chargement, ou GIF illisible
+            let (area, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
+            let msg = self.error.clone().unwrap_or_else(|| tr("Chargement du GIF…").to_string());
+            ui.painter().text(area.center(), Align2::CENTER_CENTER, msg, FontId::proportional(15.0), ui.visuals().weak_text_color());
+            return exit;
+        };
+        if do_split {
+            self.split();
+        }
+        if do_delete {
+            self.delete();
+        }
+        if do_undo {
+            self.undo();
+        }
+        if do_redo {
+            self.redo();
+        }
+        if do_crop {
+            self.playing = false;
+            let [x, y, cw, ch] = self.edit.crop.unwrap_or([0, 0, w, h]);
+            self.cropping = Some(Cropping { rect: [x as f32, y as f32, cw as f32, ch as f32], grab: None });
+        }
+        self.refresh_frames(&an);
+        let n = self.frames.len();
+
+        // lecture en boucle du montage
+        if self.playing && Instant::now() >= self.next_at {
+            self.cur = if self.cur + 1 >= n { 0 } else { self.cur + 1 };
+            self.next_at = Instant::now() + self.dur(self.cur);
+        }
+        if self.playing {
+            ctx.request_repaint_after(self.next_at.saturating_duration_since(Instant::now()));
+        }
+
+        // clavier, façon logiciel de montage
+        if ready && !ctx.wants_keyboard_input() && !self.confirm {
+            let k = |key: Key| ui.input(|i| i.key_pressed(key));
+            let (cmd, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            if self.cropping.is_some() {
+                if k(Key::Enter) {
+                    self.apply_crop(w, h);
+                } else if k(Key::Escape) {
+                    self.cropping = None;
+                }
+            } else {
+                if k(Key::Space) {
+                    self.toggle_play();
+                }
+                if k(Key::ArrowLeft) || k(Key::ArrowRight) || k(Key::Home) || k(Key::End) {
+                    self.playing = false;
+                    self.cur = if k(Key::Home) {
+                        0
+                    } else if k(Key::End) {
+                        n.saturating_sub(1)
+                    } else if k(Key::ArrowLeft) {
+                        self.cur.saturating_sub(1)
+                    } else {
+                        (self.cur + 1).min(n.saturating_sub(1))
+                    };
+                }
+                if k(Key::S) && !cmd {
+                    self.split();
+                }
+                if k(Key::Delete) || k(Key::Backspace) {
+                    self.delete();
+                }
+                if cmd && k(Key::Z) {
+                    if shift {
+                        self.redo();
+                    } else {
+                        self.undo();
+                    }
+                }
+                if cmd && k(Key::Y) {
+                    self.redo();
+                }
+                if k(Key::Escape) {
+                    self.sel = None;
+                }
+            }
+        }
+        self.refresh_frames(&an);
+
+        // ---------- image ----------
+        let bottom = 224.0; // boutons de lecture, ligne d'infos, frise (et leurs espacements)
+        let avail = ui.available_size();
+        let (area, _) = ui.allocate_exact_size(vec2(avail.x, (avail.y - bottom).max(80.0)), Sense::hover());
+        self.show(&ctx, &an);
+        if self.cropping.is_some() {
+            self.crop_ui(ui, area, &an);
+        } else if let Some(t) = &self.tex {
+            let [x, y, cw, ch] = self.edit.crop.unwrap_or([0, 0, w, h]);
+            let isz = vec2(cw as f32, ch as f32);
+            let s = ((area.width() - 24.0) / isz.x).min((area.height() - 24.0) / isz.y).clamp(0.01, 2.0);
+            let r = Rect::from_center_size(area.center(), isz * s);
+            let uv = Rect::from_min_max(pos2(x as f32 / w as f32, y as f32 / h as f32), pos2((x + cw) as f32 / w as f32, (y + ch) as f32 / h as f32));
+            ui.painter().rect_filled(r, 0.0, ui.visuals().extreme_bg_color);
+            ui.painter().image(t.id(), r, uv, Color32::WHITE);
+        }
+        if busy {
+            ui.painter().text(area.center_bottom() - vec2(0.0, 16.0), Align2::CENTER_CENTER, tr("Enregistrement du GIF…"), FontId::proportional(14.0), ui.visuals().text_color());
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+
+        // ---------- boutons de lecture ----------
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
+        if let Some(go) = self.transport(ui, row, ready && self.cropping.is_none()) {
+            if go != Go::Play {
+                self.playing = false; // se déplacer arrête la lecture
+            }
+            match go {
+                Go::Start => self.cur = 0,
+                Go::Prev => self.cur = self.cur.saturating_sub(1),
+                Go::Play => self.toggle_play(),
+                Go::Next => self.cur = (self.cur + 1).min(n.saturating_sub(1)),
+                Go::End => self.cur = n.saturating_sub(1),
+            }
+        }
+
+        // ---------- infos : durée, images, taille … poids ----------
+        let (ow, oh) = self.edit.out_size(w, h);
+        contained(ui, |ui| {
+            split_row(
+                ui,
+                "gifedit_info",
+                |ui| {
+                    let info = trf("{0}  ·  {1} images  ·  {2} × {3}", &[&fmt(self.edit.out_ms(self.edit.len())), &n, &ow, &oh]);
+                    ui.label(egui::RichText::new(info).color(ui.visuals().weak_text_color()));
+                },
+                |ui| {
+                    let after = match self.est {
+                        Some(b) => format!("≈ {}", human(b)),
+                        None => tr("calcul…").to_string(),
+                    };
+                    let txt = format!("{}  {} {} → {}", icons::WEIGHT, tr("Poids"), human(self.orig), after);
+                    ui.label(egui::RichText::new(txt).color(ui.visuals().weak_text_color())).on_hover_text(tr("Poids du GIF d'origine, et poids estimé du GIF modifié"));
+                },
+            );
+        });
+
+        // ---------- frise ----------
+        ui.add_space(4.0);
+        self.timeline(ui, &an, ready && self.cropping.is_none());
+        exit
+    }
+
+    /// Valide le recadrage en cours.
+    fn apply_crop(&mut self, w: u32, h: u32) {
+        let Some(c) = self.cropping.take() else { return };
+        let [x, y, cw, ch] = c.rect;
+        let r = [x.round().max(0.0) as u32, y.round().max(0.0) as u32, cw.round().max(1.0) as u32, ch.round().max(1.0) as u32];
+        let r = [r[0].min(w - 1), r[1].min(h - 1), r[2].min(w - r[0].min(w - 1)), r[3].min(h - r[1].min(h - 1))];
+        let mut e = self.edit.clone();
+        e.crop = if r == [0, 0, w, h] { None } else { Some(r) };
+        self.change(e, "crop");
+    }
+
+    /// Recadrage : l'image entière, le rectangle gardé (le reste assombri), ses poignées et sa taille.
+    fn crop_ui(&mut self, ui: &mut egui::Ui, area: Rect, an: &Anim) {
+        let (w, h) = (an.w as f32, an.h as f32);
+        let s = ((area.width() - 24.0) / w).min((area.height() - 64.0) / h).clamp(0.01, 2.0);
+        let img = Rect::from_center_size(area.center() + vec2(0.0, 18.0), vec2(w, h) * s);
+        if let Some(t) = &self.tex {
+            ui.painter().image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        let to_screen = |r: [f32; 4]| Rect::from_min_size(img.min + vec2(r[0], r[1]) * s, vec2(r[2], r[3]) * s);
+        let resp = ui.interact(img.expand(12.0), ui.id().with("gif_crop"), Sense::click_and_drag());
+        let Some(c) = self.cropping.as_mut() else { return };
+        let sr = to_screen(c.rect);
+        // poignées : 1 haut-gauche, 2 haut, 3 haut-droite, 4 droite, 5 bas-droite, 6 bas, 7 bas-gauche, 8 gauche
+        let handles = [
+            (1u8, sr.left_top()),
+            (2, sr.center_top()),
+            (3, sr.right_top()),
+            (4, sr.right_center()),
+            (5, sr.right_bottom()),
+            (6, sr.center_bottom()),
+            (7, sr.left_bottom()),
+            (8, sr.left_center()),
+        ];
+        let hit = |p: Pos2| handles.iter().find(|(_, q)| q.distance(p) <= 10.0).map(|(i, _)| *i).or(if sr.contains(p) { Some(0) } else { None });
+        if let Some(p) = resp.hover_pos() {
+            let icon = match hit(p) {
+                Some(1 | 5) => CursorIcon::ResizeNwSe,
+                Some(3 | 7) => CursorIcon::ResizeNeSw,
+                Some(2 | 6) => CursorIcon::ResizeVertical,
+                Some(4 | 8) => CursorIcon::ResizeHorizontal,
+                Some(_) => CursorIcon::Move,
+                None => CursorIcon::Crosshair,
+            };
+            ui.ctx().set_cursor_icon(icon);
+        }
+        if resp.drag_started() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                // en dehors du rectangle : on en trace un nouveau
+                let g = hit(p).unwrap_or_else(|| {
+                    let q = (p - img.min) / s;
+                    c.rect = [q.x.clamp(0.0, w), q.y.clamp(0.0, h), 0.0, 0.0];
+                    5
+                });
+                c.grab = Some((g, p, c.rect));
+            }
+        }
+        if let (Some((g, start, r0)), Some(p)) = (c.grab, resp.interact_pointer_pos()) {
+            let d = (p - start) / s;
+            let [mut x0, mut y0, mut x1, mut y1] = [r0[0], r0[1], r0[0] + r0[2], r0[1] + r0[3]];
+            match g {
+                0 => {
+                    let dx = d.x.clamp(-x0, w - x1);
+                    let dy = d.y.clamp(-y0, h - y1);
+                    x0 += dx;
+                    x1 += dx;
+                    y0 += dy;
+                    y1 += dy;
+                }
+                _ => {
+                    if matches!(g, 1 | 7 | 8) {
+                        x0 += d.x;
+                    }
+                    if matches!(g, 3..=5) {
+                        x1 += d.x;
+                    }
+                    if matches!(g, 1..=3) {
+                        y0 += d.y;
+                    }
+                    if matches!(g, 5..=7) {
+                        y1 += d.y;
+                    }
+                }
+            }
+            let (ax, bx) = (x0.min(x1).clamp(0.0, w), x0.max(x1).clamp(0.0, w));
+            let (ay, by) = (y0.min(y1).clamp(0.0, h), y0.max(y1).clamp(0.0, h));
+            c.rect = [ax.round(), ay.round(), (bx - ax).round().max(8.0).min(w - ax.round()), (by - ay).round().max(8.0).min(h - ay.round())];
+        }
+        if resp.drag_stopped() {
+            c.grab = None;
+        }
+        // dessin : extérieur assombri, cadre, poignées, taille
+        let sr = to_screen(c.rect);
+        let dim = Color32::from_black_alpha(150);
+        let p = ui.painter();
+        p.rect_filled(Rect::from_min_max(img.min, pos2(img.max.x, sr.min.y)), 0.0, dim);
+        p.rect_filled(Rect::from_min_max(pos2(img.min.x, sr.max.y), img.max), 0.0, dim);
+        p.rect_filled(Rect::from_min_max(pos2(img.min.x, sr.min.y), pos2(sr.min.x, sr.max.y)), 0.0, dim);
+        p.rect_filled(Rect::from_min_max(pos2(sr.max.x, sr.min.y), pos2(img.max.x, sr.max.y)), 0.0, dim);
+        p.rect_stroke(sr, 0.0, Stroke::new(3.0_f32, Color32::from_black_alpha(160)));
+        p.rect_stroke(sr, 0.0, Stroke::new(1.5_f32, Color32::WHITE));
+        for q in [sr.left_top(), sr.center_top(), sr.right_top(), sr.right_center(), sr.right_bottom(), sr.center_bottom(), sr.left_bottom(), sr.left_center()] {
+            p.circle_filled(q, 5.5, Color32::from_black_alpha(170));
+            p.circle_filled(q, 4.0, Color32::WHITE);
+        }
+        let size = format!("{} × {}", c.rect[2] as u32, c.rect[3] as u32);
+        let g = p.layout_no_wrap(size, FontId::proportional(13.0), Color32::WHITE);
+        let tag = Rect::from_min_size(pos2(sr.min.x, (sr.max.y + 6.0).min(img.max.y - g.size().y - 6.0)), g.size() + vec2(12.0, 6.0));
+        p.rect_filled(tag, 6.0, Color32::from_black_alpha(180));
+        p.galley(tag.min + vec2(6.0, 3.0), g, Color32::WHITE);
+        // en haut : Valider · Tout · Annuler
+        let bar = Rect::from_min_size(pos2(area.center().x - 170.0, area.min.y + 4.0), vec2(340.0, 30.0));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        child.spacing_mut().item_spacing = vec2(8.0, 0.0);
+        let (an_w, an_h) = (an.w as f32, an.h as f32);
+        if accent_pill(&mut child, icons::CHECK, tr("Valider")).on_hover_text(tr("Entrée")).clicked() {
+            self.apply_crop(an.w as u32, an.h as u32);
+            return;
+        }
+        if pill(&mut child, icons::CROP, tr("Tout")).on_hover_text(tr("Toute l'image")).clicked() {
+            if let Some(c) = self.cropping.as_mut() {
+                c.rect = [0.0, 0.0, an_w, an_h];
+            }
+        }
+        if pill(&mut child, icons::CLOSE, tr("Annuler")).on_hover_text(tr("Échap")).clicked() {
+            self.cropping = None;
+        }
+    }
+
+    /// Boutons de lecture, en pilule centrée dans `row`. Renvoie le bouton cliqué.
+    fn transport(&self, ui: &mut egui::Ui, row: Rect, ready: bool) -> Option<Go> {
+        let v = ui.visuals().clone();
+        let (text, fill) = (v.text_color(), v.widgets.inactive.weak_bg_fill);
+        let acc = accent_of(&v);
+        let now = self.frames.get(self.cur).map(|f| f.at).unwrap_or(0);
+        let time = format!("{} / {}", fmt(self.edit.out_ms(now)), fmt(self.edit.out_ms(self.edit.len())));
+        let tw = ui.painter().layout_no_wrap(time.clone(), FontId::monospace(13.0), text).size().x;
+        let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
+        let w = pad * 2.0 + b * 4.0 + play + gap * 5.0 + tw + 8.0;
+        let bar = Rect::from_center_size(row.center(), vec2(w, 52.0));
+        let p = ui.painter();
+        p.rect_filled(bar, 26.0, fill);
+        p.rect_stroke(bar, 26.0, v.widgets.noninteractive.bg_stroke);
+        let play_icon = if self.playing { icons::PAUSE } else { icons::PLAY };
+        let buttons = [
+            (Go::Start, icons::SKIP_BACK, tr("Début (Début)"), b),
+            (Go::Prev, icons::PREV, tr("Image précédente (←)"), b),
+            (Go::Play, play_icon, if self.playing { tr("Pause (Espace)") } else { tr("Lecture (Espace)") }, play),
+            (Go::Next, icons::NEXT, tr("Image suivante (→)"), b),
+            (Go::End, icons::SKIP_FWD, tr("Fin (Fin)"), b),
+        ];
+        let mut x = bar.left() + pad;
+        let mut out = None;
+        for (go, icon, tip, size) in buttons {
+            let r = Rect::from_center_size(pos2(x + size / 2.0, bar.center().y), vec2(size, size));
+            x += size + gap;
+            let resp = ui.interact(r, ui.id().with(("gif_transport", go as u8)), if ready { Sense::click() } else { Sense::hover() });
+            let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), 0.12);
+            let p = ui.painter();
+            if go == Go::Play {
+                // lecture : rond plein de la couleur d'accent (bordé du texte si l'accent se voit mal ici)
+                p.circle_filled(r.center(), size / 2.0, acc.lerp_to_gamma(crate::picker::on_accent(acc), 0.12 * hov));
+                if contrast(acc, fill) < 3.0 {
+                    p.circle_stroke(r.center(), size / 2.0, Stroke::new(1.5_f32, text));
+                }
+                p.text(r.center(), Align2::CENTER_CENTER, icon, FontId::proportional(18.0), crate::picker::on_accent(acc));
+            } else {
+                if hov > 0.0 {
+                    p.circle_filled(r.center(), size / 2.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hov));
+                }
+                p.text(r.center(), Align2::CENTER_CENTER, icon, FontId::proportional(16.0), if ready { text } else { v.weak_text_color() });
+            }
+            if ready && resp.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            }
+            if resp.on_hover_text(tip).clicked() {
+                out = Some(go);
+            }
+        }
+        ui.painter().text(pos2(x + 2.0, bar.center().y), Align2::LEFT_CENTER, time, FontId::monospace(13.0), text);
+        out
+    }
+
+    /// Frise : règle des temps, morceaux du montage avec des miniatures, tête de lecture. Clic ou glisser
+    /// pour se déplacer (aimanté aux coupes), clic sur un morceau pour le choisir, Ctrl + molette pour
+    /// zoomer, molette pour faire défiler.
+    fn timeline(&mut self, ui: &mut egui::Ui, an: &Anim, ready: bool) {
+        let ctx = ui.ctx().clone();
+        let v = ui.visuals().clone();
+        let (text, bg) = (v.text_color(), v.extreme_bg_color);
+        let acc = accent_of(&v);
+        let (full, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 88.0), Sense::click_and_drag());
+        let full = full.shrink2(vec2(24.0, 0.0));
+        let ruler = Rect::from_min_size(full.min, vec2(full.width(), 22.0));
+        let track = Rect::from_min_max(pos2(full.min.x, ruler.max.y + 4.0), full.max - vec2(0.0, 4.0));
+        let len = self.edit.len().max(1) as f32;
+        // zoom (Ctrl + molette, autour de la souris) et défilement (molette) au-dessus de la frise
+        if ready && resp.hovered() {
+            let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta));
+            if let Some(p) = resp.hover_pos() {
+                if (zoom - 1.0).abs() > 1e-4 {
+                    let at = self.view.0 + (p.x - track.left()) / track.width() * self.view.1;
+                    let min_len = (an.delay.iter().copied().min().unwrap_or(100) as f32 * 8.0).min(len);
+                    let nl = (self.view.1 / zoom).clamp(min_len, len);
+                    self.view.0 = at - (p.x - track.left()) / track.width() * nl;
+                    self.view.1 = nl;
+                }
+                let d = if scroll.x.abs() > scroll.y.abs() { scroll.x } else { scroll.y };
+                if d != 0.0 && self.view.1 < len {
+                    self.view.0 -= d / track.width() * self.view.1;
+                }
+            }
+        }
+        self.view.1 = self.view.1.clamp(1.0, len);
+        // pendant la lecture, la frise suit la tête de lecture
+        let head = self.frames.get(self.cur).map(|f| f.at).unwrap_or(0) as f32;
+        if self.playing && (head < self.view.0 || head > self.view.0 + self.view.1) {
+            self.view.0 = head;
+        }
+        self.view.0 = self.view.0.clamp(0.0, (len - self.view.1).max(0.0));
+        let (v0, vl) = self.view;
+        let x_of = |t: f32| track.left() + (t - v0) / vl * track.width();
+        let t_of = |x: f32| (v0 + (x - track.left()) / track.width() * vl).clamp(0.0, len - 1.0);
+        let spans = self.edit.spans();
+
+        // interactions : se déplacer (aimanté aux coupes à moins de 8 pixels), choisir un morceau
+        if ready {
+            if resp.is_pointer_button_down_on() || resp.clicked() {
+                self.playing = false;
+                if let Some(p) = resp.interact_pointer_pos() {
+                    let mut t = t_of(p.x);
+                    if let Some(&(s, _)) = spans.iter().find(|(s, _)| (x_of(*s as f32) - p.x).abs() <= 8.0) {
+                        t = s as f32;
+                    }
+                    self.cur = self.frame_at(t as u32);
+                    if track.contains(p) && resp.clicked() {
+                        let i = self.edit.piece_at(t_of(p.x) as u32);
+                        self.sel = if self.sel == Some(i) { None } else { Some(i) };
+                    }
+                }
+            }
+            if resp.hovered() {
+                ctx.set_cursor_icon(CursorIcon::PointingHand);
+            }
+        }
+
+        let p = ui.painter().with_clip_rect(full.expand2(vec2(8.0, 6.0)));
+        // règle : graduations et temps (de la sortie, vitesse comprise)
+        let speed = self.edit.speed;
+        let px_per_ms = track.width() / vl;
+        let step_out = [100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 30000.0, 60000.0]
+            .into_iter()
+            .find(|s| s * speed * px_per_ms >= 70.0)
+            .unwrap_or(60000.0);
+        let step = step_out * speed; // en ms de montage
+        let mut t = (v0 / step).floor() * step;
+        while t <= v0 + vl {
+            let x = x_of(t);
+            if x >= track.left() - 1.0 {
+                p.line_segment([pos2(x, ruler.bottom() - 6.0), pos2(x, ruler.bottom())], Stroke::new(1.0_f32, text.gamma_multiply(0.5)));
+                let out = (t / speed).round() as u32;
+                let label = if step_out >= 1000.0 { format!("{}:{:02}", out / 60000, (out % 60000) / 1000) } else { format!("{:.1}", out as f32 / 1000.0) };
+                p.text(pos2(x + 3.0, ruler.center().y - 2.0), Align2::LEFT_CENTER, label, FontId::proportional(11.0), text.gamma_multiply(0.7));
+            }
+            t += step;
+        }
+        // morceaux : fond, miniatures, bord (accent pour le morceau choisi)
+        let mark = if contrast(acc, bg) >= 3.0 { acc } else { text };
+        let th = (track.height() - 8.0).max(8.0);
+        let [_, _, cw, ch] = self.edit.crop.unwrap_or([0, 0, an.w as u32, an.h as u32]);
+        let tw = (th * cw as f32 / ch.max(1) as f32).clamp(16.0, th * 3.0);
+        let mut budget = 4; // miniatures créées par image de l'interface
+        let mut missing = false;
+        for (i, &(s, e)) in spans.iter().enumerate() {
+            let r = Rect::from_min_max(pos2(x_of(s as f32) + 1.5, track.top()), pos2(x_of(e as f32) - 1.5, track.bottom()));
+            if r.max.x < track.left() || r.min.x > track.right() || r.width() < 1.0 {
+                continue;
+            }
+            p.rect_filled(r, 6.0, bg);
+            // miniatures côte à côte, chacune montrant l'image au milieu de sa place
+            let inner = r.shrink(4.0);
+            let clip = p.with_clip_rect(inner.intersect(track));
+            let mut x = inner.left();
+            while x < inner.right() && x < track.right() {
+                if x + tw >= track.left() {
+                    let mid = t_of(x + tw / 2.0).clamp(s as f32, e as f32 - 1.0) as u32;
+                    let src = self.frames[self.frame_at(mid)].src;
+                    match self.thumb(&ctx, an, src, (th * 2.0) as u32, &mut budget) {
+                        Some(id) => {
+                            clip.image(id, Rect::from_min_size(pos2(x, inner.top()), vec2(tw, inner.height())), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                        }
+                        None => missing = true,
+                    }
+                }
+                x += tw;
+            }
+            let on = self.sel == Some(i);
+            if on {
+                p.rect_filled(r, 6.0, acc.gamma_multiply(0.18));
+            }
+            p.rect_stroke(r, 6.0, if on { Stroke::new(2.5_f32, mark) } else { Stroke::new(1.0_f32, text.gamma_multiply(0.35)) });
+        }
+        if missing {
+            ctx.request_repaint(); // les miniatures suivantes à la prochaine image
+        }
+        // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond
+        let xh = x_of(head);
+        if xh >= track.left() - 1.0 && xh <= track.right() + 1.0 {
+            let (top, bot) = (pos2(xh, ruler.top() + 2.0), pos2(xh, track.bottom() + 2.0));
+            p.line_segment([top, bot], Stroke::new(4.0_f32, Color32::from_black_alpha(190)));
+            p.line_segment([top, bot], Stroke::new(2.0_f32, Color32::WHITE));
+            p.circle_filled(top, 5.5, Color32::from_black_alpha(190));
+            p.circle_filled(top, 4.0, Color32::WHITE);
+        }
+        // zoomée : petite barre de défilement sous la frise
+        if vl < len {
+            let bar = Rect::from_min_max(pos2(track.left() + track.width() * v0 / len, full.max.y - 2.5), pos2(track.left() + track.width() * (v0 + vl) / len, full.max.y));
+            p.rect_filled(bar, 2.0, text.gamma_multiply(0.35));
+        }
+    }
+}
+
+/// « 1.5 », « 2 », « 0.25 »
+fn trim_num(v: f32) -> String {
+    let s = format!("{v:.2}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}

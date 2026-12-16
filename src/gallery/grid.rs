@@ -37,6 +37,7 @@ impl App {
         let cache = self.vis_groups();
         let vis = &cache.vis;
         let groups = &cache.groups;
+        let counts = cache.counts;
         self.stat = (vis.len(), vis.iter().map(|&i| self.items[i].size).sum());
         if let Some(v) = self.view {
             self.viewer(ui, &ctx, vis, v);
@@ -144,6 +145,28 @@ impl App {
                             }
                         });
                     });
+                }
+                // types : Tout · Images · GIF (un type sans capture est caché, sauf s'il est choisi ; rien
+                // à filtrer s'il n'y a qu'un seul type)
+                let [_, imgs, gifs] = counts;
+                if self.kind != 0 || (imgs > 0 && gifs > 0) {
+                    let sep = ui.allocate_exact_size(vec2(9.0, 22.0), Sense::hover()).0;
+                    ui.painter().line_segment([sep.center_top(), sep.center_bottom()], Stroke::new(1.0_f32, ui.visuals().weak_text_color().gamma_multiply(0.5)));
+                    let mut pick = None;
+                    if count_chip(ui, self.kind == 0, "", tr("Tout"), None).clicked() {
+                        pick = Some(0);
+                    }
+                    for (k, icon, label, n) in [(1u8, icons::IMAGE, tr("Images"), imgs), (2, icons::GIF, "GIF", gifs)] {
+                        if (n > 0 || self.kind == k) && count_chip(ui, self.kind == k, icon, label, Some(n)).clicked() {
+                            pick = Some(k);
+                        }
+                    }
+                    if let Some(k) = pick {
+                        self.kind = k;
+                        self.save_state(); // retenu à la prochaine ouverture
+                    }
+                    let sep = ui.allocate_exact_size(vec2(9.0, 22.0), Sense::hover()).0;
+                    ui.painter().line_segment([sep.center_top(), sep.center_bottom()], Stroke::new(1.0_f32, ui.visuals().weak_text_color().gamma_multiply(0.5)));
                 }
                 if fav_chip(ui, self.favs_only, tr("Favoris")).clicked() {
                     self.favs_only = !self.favs_only;
@@ -479,9 +502,9 @@ impl App {
                                     (icons::PIN, tr("Épingler à l'écran"), Act::Pin(path.clone())),
                                 ]
                                 .into_iter()
-                                // un GIF n'a pas d'annotations (il perdrait son animation) : on peut le couper
+                                // un GIF n'a pas d'annotations (il perdrait son animation) : il a son éditeur
                                 .map(|(i, l, a)| match a {
-                                    Act::Annotate(p) if is_gif(&p) => (icons::CUT, tr("Couper le GIF"), Act::Annotate(p)),
+                                    Act::Annotate(p) if is_gif(&p) => (icons::GIF, tr("Modifier le GIF"), Act::Annotate(p)),
                                     other => (i, l, other),
                                 })
                                 .collect(),

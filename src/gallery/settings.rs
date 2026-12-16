@@ -127,6 +127,7 @@ impl App {
                 c.accent = d.accent;
                 c.accent_auto = d.accent_auto;
                 c.slide_secs = d.slide_secs;
+                c.slide_gif_full = d.slide_gif_full;
                 c.tray_menu = d.tray_menu;
             }
             SetCat::Privacy => c.blocklist = d.blocklist,
@@ -186,7 +187,7 @@ impl App {
                 (icons::ZOOM_IN, tr("Zoom : molette  ·  + et − par paliers  ·  0 ajuster  ·  1 taille réelle  ·  double-clic (visionneuse) : ajuster / taille réelle")),
                 (icons::PEN, tr("Éditeur : Ctrl+Z annuler  ·  Ctrl+Y rétablir  ·  clic molette ou Espace + glisser : déplacer l'image")),
                 (icons::PIN, tr("Capture épinglée : glisser pour déplacer  ·  bords, coins ou molette pour la taille  ·  Ctrl + molette : opacité  ·  double-clic : taille réelle  ·  + et − par paliers  ·  Ctrl+C : copier  ·  clic droit ou Échap pour fermer")),
-                (icons::GIF, tr("Zone → GIF : choisis la zone, puis une barre montre la durée ; pause, Arrêter (ou le même raccourci) enregistre le GIF, ✕ annule. Pour enlever le début ou la fin : « Couper » dans la galerie")),
+                (icons::GIF, tr("Zone → GIF : choisis la zone, puis une barre montre la durée ; pause, Arrêter (ou le même raccourci) enregistre le GIF, ✕ annule. Pour couper, accélérer, recadrer ou redimensionner : « Modifier » dans la galerie")),
                 (icons::MENU, tr("Icône du tray : clic gauche = galerie  ·  clic molette = capture  ·  clic droit = menu")),
             ] {
                 row_info(ui, rows, icon, l);
@@ -514,6 +515,7 @@ impl App {
                     stepper(ui, "slide", &mut c.slide_secs, 1..=60, 1, "s");
                 },
             );
+            toggle_row(ui, rows, tr("Laisser les GIF se finir"), tr("Dans le diaporama, un GIF reste affiché jusqu'à la fin de son animation, même s'il dure plus longtemps."), &mut c.slide_gif_full);
         });
         group(ui, tr("Menu de l'icône du tray"), |ui, rows| {
             row(

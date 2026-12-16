@@ -117,6 +117,7 @@ struct App {
     search: String,
     sort: Sort,
     favs_only: bool,
+    kind: u8, // filtre par type : 0 tout, 1 images, 2 GIF (retenu)
     thumb_w: f32,
     thumbs: HashMap<PathBuf, Option<TextureHandle>>,
     thumb_born: HashMap<PathBuf, Instant>, // moment du chargement de chaque miniature (pour son fondu)
@@ -256,6 +257,7 @@ impl App {
                 _ => Sort::Newest,
             },
             favs_only: ui_state.favs_only,
+            kind: ui_state.kind.min(2),
             thumb_w: ui_state.thumb_w.clamp(120.0, 420.0),
             thumbs: HashMap::new(),
             thumb_born: HashMap::new(),
@@ -328,7 +330,7 @@ impl App {
             f.sort();
             f.hash(&mut h);
         }
-        (&self.search, &self.folder, self.sort as u8, self.favs_only, crate::i18n::lang()).hash(&mut h);
+        (&self.search, &self.folder, self.sort as u8, self.favs_only, self.kind, crate::i18n::lang()).hash(&mut h);
         chrono::Local::now().date_naive().hash(&mut h);
         let key = h.finish();
         if let Some((k, c)) = &self.vis_cache {
@@ -337,6 +339,15 @@ impl App {
             }
         }
         let vis = self.visible();
+        // nombre de captures de chaque type avec les autres filtres (dossier, favoris, recherche) : les
+        // pastilles de type montrent ce qu'on verrait en cliquant
+        let mut counts = [0usize; 3];
+        let q = self.search.to_lowercase();
+        for (i, it) in self.items.iter().enumerate() {
+            if self.passes(i, &q) {
+                counts[kind_of(&it.path) as usize] += 1;
+            }
+        }
         let by_date = matches!(self.sort, Sort::Newest | Sort::Oldest);
         let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
         for &i in &vis {
@@ -347,20 +358,23 @@ impl App {
                 groups.push((label, vec![i]));
             }
         }
-        let c = std::rc::Rc::new(VisGroups { vis, groups });
+        let c = std::rc::Rc::new(VisGroups { vis, groups, counts });
         self.vis_cache = Some((key, c.clone()));
         c
+    }
+
+    /// La capture passe-t-elle les filtres dossier, favoris et recherche (`q` en minuscules) ?
+    fn passes(&self, i: usize, q: &str) -> bool {
+        let it = &self.items[i];
+        (self.folder.is_empty() || it.folder == self.folder)
+            && (!self.favs_only || self.favs.contains(&it.path))
+            && (q.is_empty() || file_name(&it.path).to_lowercase().contains(q))
     }
 
     fn visible(&self) -> Vec<usize> {
         let q = self.search.to_lowercase();
         let mut v: Vec<usize> = (0..self.items.len())
-            .filter(|&i| {
-                let it = &self.items[i];
-                (self.folder.is_empty() || it.folder == self.folder)
-                    && (!self.favs_only || self.favs.contains(&it.path))
-                    && (q.is_empty() || file_name(&it.path).to_lowercase().contains(&q))
-            })
+            .filter(|&i| self.passes(i, &q) && (self.kind == 0 || kind_of(&self.items[i].path) == self.kind))
             .collect();
         match self.sort {
             Sort::Newest => {}
@@ -604,6 +618,7 @@ impl App {
                 Sort::Size => 3,
             },
             favs_only: self.favs_only,
+            kind: self.kind,
             sidebar: self.nav_restore.unwrap_or(self.sidebar_open), // pas le repli automatique
             welcomed: !self.show_welcome,
             slide_new_first: self.slide_new_first,
@@ -1331,6 +1346,16 @@ pub(crate) mod anim {
 struct VisGroups {
     vis: Vec<usize>,
     groups: Vec<(String, Vec<usize>)>,
+    counts: [usize; 3], // captures par type (1 images, 2 GIF) avec les autres filtres
+}
+
+/// Type d'une capture, pour le filtre de la galerie : 1 image (PNG, JPEG), 2 GIF.
+fn kind_of(p: &Path) -> u8 {
+    if is_gif(p) {
+        2
+    } else {
+        1
+    }
 }
 
 /// Image qui « vole » entre sa miniature et la visionneuse (ouverture et fermeture).

@@ -232,8 +232,8 @@ impl eframe::App for Preview {
                 self.left = self.left.max(2.0);
             }
             if gif {
-                // un GIF : on peut le couper (début et fin) ou montrer son dossier
-                if action(ui, cell(1), icons::CUT, tr("Couper"), false, &pal).clicked() {
+                // un GIF : on peut le modifier (couper, vitesse, recadrer…) ou montrer son dossier
+                if action(ui, cell(1), icons::GIF, tr("Modifier"), false, &pal).clicked() {
                     cmd = Some(format!("edit:{}", self.path.display()));
                 }
                 if action(ui, cell(2), icons::FOLDER_OPEN, tr("Dossier"), false, &pal).clicked() {

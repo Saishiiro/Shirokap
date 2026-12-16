@@ -4,6 +4,20 @@
 
 ## English
 
+### 1.4.5 — in progress
+
+- **GIF editor** (replaces the cut tool of 1.4.4): "Edit" in the viewer, "Edit the GIF" in the right-click menu, or "Edit" in the floating preview right after a recording. A toolbar at the top, like the annotation editor:
+  - **Cut** at the playhead (S): the GIF becomes pieces on the timeline. Click a piece to select it; "Delete" (Del) removes it and the rest joins up.
+  - **Speed** from ×0.25 to ×4, with a slider or an exact value.
+  - **Crop**: draw the part to keep on the image and adjust it with its handles; "Apply" (Enter) or "Cancel" (Esc).
+  - **Size**: 100, 75, 50 or 25 %, or a width in pixels (the height follows).
+  - **Undo / Redo** (Ctrl+Z, Ctrl+Y), for every change.
+  - Under the GIF: playback buttons, then the duration, number of frames and output size, and the **file size**: original → estimated after the changes.
+  - **Timeline with thumbnails**: click or drag to move the playhead (it snaps to the cuts), Ctrl + wheel to zoom, the wheel to scroll. Space plays or pauses, ← and → move frame by frame, Home and End go to the start and the end.
+  - "Save" writes a copy (name_edit.gif); "More… > Replace the original" overwrites it after confirmation.
+- **Gallery filter by type**: "All · Images · GIF" next to the folders, with the number of each. It combines with the folder, favorites and search, and is remembered. It only shows when the gallery has both images and GIFs.
+- **Slideshow**: a GIF stays on screen until its animation has finished, even if it lasts longer than the slideshow delay. Can be turned off: "Let GIFs finish" in Settings > Appearance > Viewer.
+
 ### 1.4.4 — December 2026
 
 - **Cut a GIF**: keep only part of a GIF, for example to remove the click on "Stop" at the end. In the gallery: "Cut" in the viewer (in place of "Annotate"), "Cut the GIF" in the right-click menu, or "Cut" in the floating preview right after a recording. Under the GIF, playback buttons: start of the kept part, previous frame, play/pause (loops the kept part, Space), next frame (← →), end of the kept part, with the current time. Below, a timeline shows the kept part between two handles to drag; "Start here" and "End here" set them at the frame shown. "Save" writes a copy (name_edit.gif), "More… > Replace the original" overwrites it after confirmation.
@@ -224,6 +238,20 @@ First stable release.
 ---
 
 ## Français
+
+### 1.4.5 — en cours
+
+- **Éditeur de GIF** (remplace l'outil de coupe de la 1.4.4) : « Modifier » dans la visionneuse, « Modifier le GIF » dans le menu du clic droit, ou « Modifier » dans l'aperçu flottant juste après un enregistrement. Une barre d'outils en haut, comme l'éditeur d'annotations :
+  - **Couper** à la tête de lecture (S) : le GIF devient des morceaux sur la frise. Un clic sur un morceau le choisit ; « Supprimer » (Suppr) l'enlève et le reste se recolle.
+  - **Vitesse** de ×0,25 à ×4, au curseur ou à la valeur près.
+  - **Recadrer** : tracer sur l'image la partie à garder et l'ajuster avec ses poignées ; « Valider » (Entrée) ou « Annuler » (Échap).
+  - **Taille** : 100, 75, 50 ou 25 %, ou une largeur en pixels (la hauteur suit).
+  - **Annuler / Rétablir** (Ctrl+Z, Ctrl+Y), pour chaque changement.
+  - Sous le GIF : les boutons de lecture, puis la durée, le nombre d'images et la taille de sortie, et le **poids** : d'origine → estimé après les changements.
+  - **Frise avec miniatures** : un clic ou un glisser déplace la tête de lecture (aimantée aux coupes), Ctrl + molette zoome, la molette fait défiler. Espace lance ou met en pause, ← et → avancent image par image, Début et Fin vont au début et à la fin.
+  - « Enregistrer » écrit une copie (nom_edit.gif) ; « Plus… > Remplacer l'original » l'écrase après confirmation.
+- **Filtre par type dans la galerie** : « Tout · Images · GIF » à côté des dossiers, avec le nombre de chacun. Il se combine avec le dossier, les favoris et la recherche, et il est retenu. Il n'apparaît que si la galerie contient à la fois des images et des GIF.
+- **Diaporama** : un GIF reste affiché jusqu'à la fin de son animation, même s'il dure plus longtemps que la durée du diaporama. Désactivable : « Laisser les GIF se finir » dans Paramètres > Apparence > Visionneuse.
 
 ### 1.4.4 — décembre 2026
 
