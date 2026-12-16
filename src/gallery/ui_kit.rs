@@ -728,6 +728,35 @@ pub(crate) fn menu_item_colored(ui: &mut egui::Ui, icon: &str, label: &str, sele
     resp
 }
 
+/// Ligne de menu avec un nombre discret à droite (« Images   248 »), avant la coche si elle est choisie.
+pub(crate) fn menu_item_count(ui: &mut egui::Ui, icon: &str, label: &str, selected: bool, count: usize) -> egui::Response {
+    let font = if selected { FontId::new(14.5, egui::FontFamily::Name("bold".into())) } else { FontId::proportional(14.5) };
+    let g = ui.painter().layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER);
+    let n = ui.painter().layout_no_wrap(count.to_string(), FontId::proportional(12.5), Color32::PLACEHOLDER);
+    let (rect, resp) = ui.allocate_at_least(vec2(40.0 + g.size().x + 28.0 + n.size().x + 36.0, 34.0), Sense::click());
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.12);
+    let v = ui.visuals();
+    let acc = accent_of(v);
+    let p = ui.painter();
+    if selected {
+        p.rect_filled(rect, 9.0, acc.gamma_multiply(if v.dark_mode { 0.22 } else { 0.15 }));
+    }
+    if hk > 0.01 {
+        p.rect_filled(rect, 9.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hk * if selected { 0.5 } else { 1.0 }));
+    }
+    let ic_col = if selected { v.text_color() } else { v.weak_text_color().lerp_to_gamma(v.text_color(), 0.35 + 0.65 * hk) };
+    p.text(pos2(rect.min.x + 14.0, rect.center().y), Align2::LEFT_CENTER, icon, FontId::proportional(15.5), ic_col);
+    p.galley(pos2(rect.min.x + 40.0, rect.center().y - g.size().y / 2.0), g, v.text_color());
+    p.galley(pos2(rect.right() - 36.0 - n.size().x, rect.center().y - n.size().y / 2.0), n, v.weak_text_color());
+    if selected {
+        icon_check(p, pos2(rect.right() - 18.0, rect.center().y), v.text_color());
+    }
+    resp
+}
+
 /// Petit titre de section dans un menu.
 pub(crate) fn menu_label(ui: &mut egui::Ui, text: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());

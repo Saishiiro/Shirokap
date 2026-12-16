@@ -1,12 +1,13 @@
 //! Montage d'une animation, indépendant de son format (GIF aujourd'hui, vidéo ensuite) : les morceaux
-//! gardés de la source, mis bout à bout, une vitesse, un recadrage et une taille de sortie, avec
-//! l'historique pour annuler et rétablir. Les temps sont en millisecondes de la source ; la vitesse ne
-//! change que la durée de la sortie.
+//! gardés de la source (ce qui est entre eux est enlevé), mis bout à bout dans la sortie, une vitesse,
+//! un recadrage et une taille de sortie, avec l'historique pour annuler et rétablir. Les temps sont en
+//! millisecondes de la source ; la vitesse ne change que la durée de la sortie.
 use std::time::{Duration, Instant};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Edit {
-    /// morceaux gardés, dans l'ordre : [début, fin) dans la source, sur des débuts d'images
+    /// morceaux gardés, dans l'ordre et sans chevauchement : [début, fin) dans la source, sur des bords
+    /// d'images ; entre deux morceaux, un passage enlevé
     pub pieces: Vec<(u32, u32)>,
     /// ×0,25 à ×4
     pub speed: f32,
@@ -43,23 +44,41 @@ impl Edit {
         (edit_ms as f32 / self.speed).round() as u32
     }
 
-    /// Place de chaque morceau dans le montage : [début, fin) en ms de montage.
-    pub fn spans(&self) -> Vec<(u32, u32)> {
-        let mut t = 0;
-        self.pieces
-            .iter()
-            .map(|(a, b)| {
-                let s = (t, t + (b - a));
-                t += b - a;
-                s
-            })
-            .collect()
+    /// Le morceau qui contient le temps `t` de la source ; None dans un passage enlevé.
+    pub fn piece_at(&self, t: u32) -> Option<usize> {
+        self.pieces.iter().position(|&(a, b)| t >= a && t < b)
     }
 
-    /// Le morceau qui contient le temps `t` du montage.
-    pub fn piece_at(&self, t: u32) -> usize {
-        let spans = self.spans();
-        spans.iter().position(|&(s, e)| t >= s && t < e).unwrap_or(spans.len().saturating_sub(1))
+    /// Temps du montage (avant la vitesse) d'un temps de la source ; dans un passage enlevé, celui où
+    /// la sortie reprend.
+    pub fn to_edit_time(&self, t: u32) -> u32 {
+        let mut acc = 0;
+        for &(a, b) in &self.pieces {
+            if t < a {
+                return acc;
+            }
+            if t < b {
+                return acc + (t - a);
+            }
+            acc += b - a;
+        }
+        acc
+    }
+
+    /// Les passages enlevés : [début, fin) dans une source de `total` ms.
+    pub fn gaps(&self, total: u32) -> Vec<(u32, u32)> {
+        let mut out = Vec::new();
+        let mut prev = 0;
+        for &(a, b) in &self.pieces {
+            if a > prev {
+                out.push((prev, a));
+            }
+            prev = b;
+        }
+        if prev < total {
+            out.push((prev, total));
+        }
+        out
     }
 
     /// Les images de la sortie. `start` et `delay` : début et durée de chaque image de la source (ms).
@@ -82,23 +101,44 @@ impl Edit {
         out
     }
 
-    /// Coupe le morceau qui contient `t` (ms de montage) en deux à cet endroit. None si `t` est déjà
-    /// le bord d'un morceau.
+    /// Coupe en deux, au temps `t` de la source, le morceau qui le contient. None si `t` est dans un
+    /// passage enlevé ou déjà au début d'un morceau.
     pub fn split(&self, t: u32) -> Option<Edit> {
-        let i = self.piece_at(t);
-        let (s, _) = self.spans()[i];
+        let i = self.piece_at(t)?;
         let (a, b) = self.pieces[i];
-        let cut = a + (t - s);
-        if cut <= a || cut >= b {
+        if t <= a {
             return None;
         }
         let mut e = self.clone();
-        e.pieces[i] = (a, cut);
-        e.pieces.insert(i + 1, (cut, b));
+        e.pieces[i] = (a, t);
+        e.pieces.insert(i + 1, (t, b));
         Some(e)
     }
 
-    /// Enlève un morceau ; le reste se recolle. Le dernier morceau ne peut pas être enlevé.
+    /// Où peut aller un bord du morceau `i` (le gauche si `left`) : jusqu'au morceau voisin, ou au
+    /// début / à la fin de la source (`total` ms), sans passer l'autre bord.
+    pub fn edge_range(&self, i: usize, left: bool, total: u32) -> (u32, u32) {
+        let (a, b) = self.pieces[i];
+        if left {
+            (if i == 0 { 0 } else { self.pieces[i - 1].1 }, b - 1)
+        } else {
+            (a + 1, self.pieces.get(i + 1).map(|p| p.0).unwrap_or(total))
+        }
+    }
+
+    /// Le montage avec un bord du morceau `i` déplacé à `t` (déjà dans `edge_range`).
+    pub fn with_edge(&self, i: usize, left: bool, t: u32) -> Edit {
+        let mut e = self.clone();
+        if left {
+            e.pieces[i].0 = t;
+        } else {
+            e.pieces[i].1 = t;
+        }
+        e
+    }
+
+    /// Enlève un morceau : il devient un passage enlevé, et la sortie passe directement au suivant. Le
+    /// dernier morceau ne peut pas être enlevé.
     pub fn delete(&self, i: usize) -> Option<Edit> {
         if self.pieces.len() <= 1 || i >= self.pieces.len() {
             return None;

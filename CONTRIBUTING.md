@@ -56,7 +56,7 @@ src/
   gif.rs         GIF recording of a region (bar, red frame, pause, frame grabbing and encoding)
   gifplay.rs     animated GIF playback, one frame at a time (viewer, pin, preview)
   gifedit.rs     GIF editor (cut, speed, crop, size, timeline), opened from the gallery
-  montage.rs     edit of an animation, independent of its format: pieces, speed, crop, size, undo
+  montage.rs     edit of an animation, independent of its format: kept pieces, speed, crop, size, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture
   trayui.rs      modern tray menu (window drawn by the app)
@@ -161,7 +161,7 @@ src/
   gif.rs         enregistrement d'une zone en GIF (barre, cadre rouge, pause, prise et écriture des images)
   gifplay.rs     lecture d'un GIF animé, image par image (visionneuse, épingle, aperçu)
   gifedit.rs     éditeur de GIF (couper, vitesse, recadrer, taille, frise), ouvert depuis la galerie
-  montage.rs     montage d'une animation, indépendant de son format : morceaux, vitesse, recadrage, taille, annulation
+  montage.rs     montage d'une animation, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)

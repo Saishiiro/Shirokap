@@ -263,6 +263,14 @@ struct Cropping {
     grab: Option<(u8, Pos2, [f32; 4])>, // poignée (0 déplacer, 1..=8 bords et coins), souris et rectangle au départ
 }
 
+/// Ce que fait le bouton de la souris enfoncé sur la frise.
+enum Drag {
+    /// déplacer la tête de lecture
+    Seek,
+    /// tirer un bord du morceau (le gauche si vrai) ; le montage d'avant, pour annuler le glisser en une fois
+    Edge(usize, bool, Edit),
+}
+
 pub struct GifEdit {
     path: PathBuf,
     loading: Option<mpsc::Receiver<Result<Anim, String>>>,
@@ -273,8 +281,8 @@ pub struct GifEdit {
     hist: History,
     frames: Vec<OutFrame>,
     frames_of: Option<Edit>,
-    cur: usize,         // image du montage affichée (tête de lecture)
-    sel: Option<usize>, // morceau choisi
+    cur: usize,         // image de la source sous la tête de lecture (gardée ou dans un passage enlevé)
+    sel: Option<usize>, // morceau choisi : ses poignées sont affichées
     playing: bool,
     next_at: Instant,
     // affichage
@@ -282,7 +290,8 @@ pub struct GifEdit {
     shown: Option<(usize, State)>, // image de la source affichée, et son écran
     thumbs: HashMap<usize, egui::TextureHandle>,
     thumbs_for: Option<[u32; 4]>, // recadrage des miniatures en cache
-    view: (f32, f32),             // partie de la frise visible : début et longueur (ms de montage)
+    view: (f32, f32),             // partie de la frise visible : début et longueur (ms de la source)
+    drag: Option<Drag>,
     cropping: Option<Cropping>,
     // poids
     orig: u64,
@@ -329,6 +338,7 @@ impl GifEdit {
             thumbs: HashMap::new(),
             thumbs_for: None,
             view: (0.0, 1.0),
+            drag: None,
             cropping: None,
             orig: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             est: None,
@@ -349,32 +359,40 @@ impl GifEdit {
         }
     }
 
-    /// Images du montage, recalculées quand il change ; la tête de lecture reste dans les bornes.
+    /// Images du montage, recalculées quand il change.
     fn refresh_frames(&mut self, an: &Anim) {
-        if self.frames_of.as_ref() == Some(&self.edit) {
-            return;
+        if self.frames_of.as_ref() != Some(&self.edit) {
+            self.frames = self.edit.frames(&an.start, &an.delay);
+            self.frames_of = Some(self.edit.clone());
         }
-        // garder la tête de lecture au même moment du montage
-        let t = self.frames.get(self.cur).map(|f| f.at).unwrap_or(0);
-        self.frames = self.edit.frames(&an.start, &an.delay);
-        self.frames_of = Some(self.edit.clone());
-        self.cur = self.frame_at(t);
         if self.sel.is_some_and(|s| s >= self.edit.pieces.len()) {
             self.sel = None;
         }
-        let len = self.edit.len().max(1) as f32;
-        self.view.1 = self.view.1.min(len);
-        self.view.0 = self.view.0.clamp(0.0, (len - self.view.1).max(0.0));
+        // un seul morceau : ses poignées restent visibles (rogner le début ou la fin tout de suite)
+        if self.edit.pieces.len() == 1 && self.drag.is_none() {
+            self.sel = Some(0);
+        }
     }
 
-    /// L'image du montage affichée au temps `t` (ms de montage).
-    fn frame_at(&self, t: u32) -> usize {
-        self.frames.partition_point(|f| f.at <= t).saturating_sub(1).min(self.frames.len().saturating_sub(1))
+    /// Place de l'image `src` de la source dans le montage, si elle est gardée.
+    fn pos_of(&self, src: usize) -> Option<usize> {
+        self.frames.binary_search_by_key(&src, |f| f.src).ok()
+    }
+
+    /// Place dans le montage de la première image gardée à partir de `src` (la première du montage s'il
+    /// n'y en a plus après).
+    fn next_kept(&self, src: usize) -> usize {
+        let i = self.frames.partition_point(|f| f.src < src);
+        if i < self.frames.len() {
+            i
+        } else {
+            0
+        }
     }
 
     /// Met la texture à jour si l'image affichée a changé.
     fn show(&mut self, ctx: &egui::Context, an: &Anim) {
-        let Some(src) = self.frames.get(self.cur).map(|f| f.src) else { return };
+        let src = self.cur.min(an.start.len() - 1);
         if self.shown.as_ref().is_some_and(|s| s.0 == src) && self.tex.is_some() {
             return;
         }
@@ -510,13 +528,25 @@ impl GifEdit {
     }
 
     fn toggle_play(&mut self) {
-        self.playing = !self.playing;
+        self.playing = !self.playing && !self.frames.is_empty();
         if self.playing {
-            if self.cur + 1 >= self.frames.len() {
-                self.cur = 0;
-            }
-            self.next_at = Instant::now() + self.dur(self.cur);
+            // dans un passage enlevé : à l'image gardée suivante ; sur la dernière : au début
+            let p = match self.pos_of(self.cur) {
+                Some(p) if p + 1 < self.frames.len() => p,
+                Some(_) => 0,
+                None => self.next_kept(self.cur),
+            };
+            self.cur = self.frames[p].src;
+            self.next_at = Instant::now() + self.dur(p);
         }
+    }
+
+    /// Image suivante de la lecture (les passages enlevés sont sautés, le montage tourne en boucle).
+    fn play_step(&mut self) {
+        let p = self.pos_of(self.cur).map(|p| p + 1).unwrap_or_else(|| self.next_kept(self.cur));
+        let p = if p >= self.frames.len() { 0 } else { p };
+        self.cur = self.frames[p].src;
+        self.next_at = Instant::now() + self.dur(p);
     }
 
     /// Durée d'affichage d'une image du montage, vitesse comprise.
@@ -525,12 +555,12 @@ impl GifEdit {
         Duration::from_millis(ms.max(10.0) as u64)
     }
 
-    /// Couper à la tête de lecture.
-    fn split(&mut self) {
-        let Some(t) = self.frames.get(self.cur).map(|f| f.at) else { return };
+    /// Couper à la tête de lecture ; le morceau qui commence là est choisi (Suppr l'enlève aussitôt).
+    fn split(&mut self, an: &Anim) {
+        let t = an.start[self.cur.min(an.start.len() - 1)];
         if let Some(e) = self.edit.split(t) {
             self.change(e, "split");
-            self.sel = None;
+            self.sel = self.edit.piece_at(t);
         }
     }
 
@@ -600,7 +630,7 @@ impl GifEdit {
 
         // ---------- barre du haut : outils … Enregistrer ----------
         let (mut save, mut confirm) = (None, false);
-        let (mut do_split, mut do_delete, mut do_undo, mut do_redo, mut do_crop) = (false, false, false, false, false);
+        let (mut do_delete, mut do_undo, mut do_redo, mut do_crop) = (false, false, false, false);
         let (w, h) = self.anim.as_ref().map(|a| (a.w as u32, a.h as u32)).unwrap_or((1, 1));
         let tools = ready && self.cropping.is_none();
         let (can_undo, can_redo) = (self.hist.can_undo(), self.hist.can_redo());
@@ -614,7 +644,6 @@ impl GifEdit {
                         exit = Exit::Close;
                     }
                     ui.add_enabled_ui(tools, |ui| {
-                        do_split = pill(ui, icons::CUT, tr("Couper")).on_hover_text(tr("Couper à la tête de lecture (S)")).clicked();
                         let can_del = self.sel.is_some() && self.edit.pieces.len() > 1;
                         let tip = if can_del { tr("Enlever le morceau choisi : le reste se recolle (Suppr)") } else { tr("Choisis d'abord un morceau sur la frise") };
                         do_delete = ui.add_enabled_ui(can_del, |ui| pill(ui, icons::TRASH, tr("Supprimer"))).inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked();
@@ -716,9 +745,6 @@ impl GifEdit {
             ui.painter().text(area.center(), Align2::CENTER_CENTER, msg, FontId::proportional(15.0), ui.visuals().weak_text_color());
             return exit;
         };
-        if do_split {
-            self.split();
-        }
         if do_delete {
             self.delete();
         }
@@ -735,11 +761,12 @@ impl GifEdit {
         }
         self.refresh_frames(&an);
         let n = self.frames.len();
+        let n_src = an.start.len();
+        let (first, last) = (self.frames.first().map(|f| f.src).unwrap_or(0), self.frames.last().map(|f| f.src).unwrap_or(0));
 
         // lecture en boucle du montage
         if self.playing && Instant::now() >= self.next_at {
-            self.cur = if self.cur + 1 >= n { 0 } else { self.cur + 1 };
-            self.next_at = Instant::now() + self.dur(self.cur);
+            self.play_step();
         }
         if self.playing {
             ctx.request_repaint_after(self.next_at.saturating_duration_since(Instant::now()));
@@ -759,20 +786,28 @@ impl GifEdit {
                 if k(Key::Space) {
                     self.toggle_play();
                 }
+                // ← → : image par image dans toute la source ; Début / Fin : première et dernière image gardées
                 if k(Key::ArrowLeft) || k(Key::ArrowRight) || k(Key::Home) || k(Key::End) {
                     self.playing = false;
                     self.cur = if k(Key::Home) {
-                        0
+                        first
                     } else if k(Key::End) {
-                        n.saturating_sub(1)
+                        last
                     } else if k(Key::ArrowLeft) {
                         self.cur.saturating_sub(1)
                     } else {
-                        (self.cur + 1).min(n.saturating_sub(1))
+                        (self.cur + 1).min(n_src - 1)
                     };
                 }
+                // + et − : zoom de la frise autour de la tête de lecture
+                let z = if k(Key::Plus) || k(Key::Equals) { 1.5 } else if k(Key::Minus) { 1.0 / 1.5 } else { 1.0 };
+                if z != 1.0 {
+                    let at = an.start[self.cur] as f32;
+                    let frac = ((at - self.view.0) / self.view.1).clamp(0.0, 1.0);
+                    self.zoom_view(&an, z, at, frac);
+                }
                 if k(Key::S) && !cmd {
-                    self.split();
+                    self.split(&an);
                 }
                 if k(Key::Delete) || k(Key::Backspace) {
                     self.delete();
@@ -795,7 +830,7 @@ impl GifEdit {
         self.refresh_frames(&an);
 
         // ---------- image ----------
-        let bottom = 224.0; // boutons de lecture, ligne d'infos, frise (et leurs espacements)
+        let bottom = 256.0; // boutons de lecture, ligne d'infos, frise (et leurs espacements)
         let avail = ui.available_size();
         let (area, _) = ui.allocate_exact_size(vec2(avail.x, (avail.y - bottom).max(80.0)), Sense::hover());
         self.show(&ctx, &an);
@@ -809,6 +844,14 @@ impl GifEdit {
             let uv = Rect::from_min_max(pos2(x as f32 / w as f32, y as f32 / h as f32), pos2((x + cw) as f32 / w as f32, (y + ch) as f32 / h as f32));
             ui.painter().rect_filled(r, 0.0, ui.visuals().extreme_bg_color);
             ui.painter().image(t.id(), r, uv, Color32::WHITE);
+            // image d'un passage enlevé : assombrie, pour voir ce qu'on récupérerait
+            if self.pos_of(self.cur).is_none() {
+                ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(150));
+                let g = ui.painter().layout_no_wrap(tr("Passage enlevé").to_string(), FontId::proportional(14.0), Color32::WHITE);
+                let tag = Rect::from_center_size(r.center(), g.size() + vec2(24.0, 12.0));
+                ui.painter().rect_filled(tag, 14.0, Color32::from_black_alpha(190));
+                ui.painter().galley(tag.center() - g.size() / 2.0, g, Color32::WHITE);
+            }
         }
         if busy {
             ui.painter().text(area.center_bottom() - vec2(0.0, 16.0), Align2::CENTER_CENTER, tr("Enregistrement du GIF…"), FontId::proportional(14.0), ui.visuals().text_color());
@@ -817,16 +860,16 @@ impl GifEdit {
 
         // ---------- boutons de lecture ----------
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
-        if let Some(go) = self.transport(ui, row, ready && self.cropping.is_none()) {
+        if let Some(go) = self.transport(ui, row, &an, ready && self.cropping.is_none()) {
             if go != Go::Play {
                 self.playing = false; // se déplacer arrête la lecture
             }
             match go {
-                Go::Start => self.cur = 0,
+                Go::Start => self.cur = first,
                 Go::Prev => self.cur = self.cur.saturating_sub(1),
                 Go::Play => self.toggle_play(),
-                Go::Next => self.cur = (self.cur + 1).min(n.saturating_sub(1)),
-                Go::End => self.cur = n.saturating_sub(1),
+                Go::Next => self.cur = (self.cur + 1).min(n_src - 1),
+                Go::End => self.cur = last,
             }
         }
 
@@ -853,7 +896,9 @@ impl GifEdit {
 
         // ---------- frise ----------
         ui.add_space(4.0);
-        self.timeline(ui, &an, ready && self.cropping.is_none());
+        if self.timeline(ui, &an, ready && self.cropping.is_none()) {
+            self.split(&an);
+        }
         exit
     }
 
@@ -987,11 +1032,11 @@ impl GifEdit {
     }
 
     /// Boutons de lecture, en pilule centrée dans `row`. Renvoie le bouton cliqué.
-    fn transport(&self, ui: &mut egui::Ui, row: Rect, ready: bool) -> Option<Go> {
+    fn transport(&self, ui: &mut egui::Ui, row: Rect, an: &Anim, ready: bool) -> Option<Go> {
         let v = ui.visuals().clone();
         let (text, fill) = (v.text_color(), v.widgets.inactive.weak_bg_fill);
         let acc = accent_of(&v);
-        let now = self.frames.get(self.cur).map(|f| f.at).unwrap_or(0);
+        let now = self.edit.to_edit_time(an.start[self.cur.min(an.start.len() - 1)]);
         let time = format!("{} / {}", fmt(self.edit.out_ms(now)), fmt(self.edit.out_ms(self.edit.len())));
         let tw = ui.painter().layout_no_wrap(time.clone(), FontId::monospace(13.0), text).size().x;
         let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
@@ -1040,144 +1085,317 @@ impl GifEdit {
         out
     }
 
-    /// Frise : règle des temps, morceaux du montage avec des miniatures, tête de lecture. Clic ou glisser
-    /// pour se déplacer (aimanté aux coupes), clic sur un morceau pour le choisir, Ctrl + molette pour
-    /// zoomer, molette pour faire défiler.
-    fn timeline(&mut self, ui: &mut egui::Ui, an: &Anim, ready: bool) {
+    /// Frise façon éditeur de montage : toute la source en miniatures, les morceaux gardés encadrés et
+    /// les passages enlevés grisés (toujours visibles, pour pouvoir les récupérer). Le morceau choisi
+    /// a deux poignées à tirer ; « Couper » est posé sur la tête de lecture. En dessous, la règle : un
+    /// trait par image et le temps. Clic ou glisser pour se déplacer (aimanté aux bords des morceaux),
+    /// Ctrl + molette pour zoomer, molette pour faire défiler. Renvoie vrai si « Couper » a été cliqué.
+    fn timeline(&mut self, ui: &mut egui::Ui, an: &Anim, ready: bool) -> bool {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
-        let (text, bg) = (v.text_color(), v.extreme_bg_color);
+        let (text, bg, panel) = (v.text_color(), v.extreme_bg_color, v.panel_fill);
         let acc = accent_of(&v);
-        let (full, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 88.0), Sense::click_and_drag());
+        let (full, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::click_and_drag());
         let full = full.shrink2(vec2(24.0, 0.0));
-        let ruler = Rect::from_min_size(full.min, vec2(full.width(), 22.0));
-        let track = Rect::from_min_max(pos2(full.min.x, ruler.max.y + 4.0), full.max - vec2(0.0, 4.0));
-        let len = self.edit.len().max(1) as f32;
+        let track = Rect::from_min_size(full.min + vec2(0.0, 32.0), vec2(full.width(), 56.0));
+        let ruler = Rect::from_min_max(pos2(full.min.x, track.max.y + 3.0), pos2(full.max.x, full.max.y - 6.0));
+        let total = an.total.max(1) as f32;
+        let n_src = an.start.len();
         // zoom (Ctrl + molette, autour de la souris) et défilement (molette) au-dessus de la frise
         if ready && resp.hovered() {
             let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta));
             if let Some(p) = resp.hover_pos() {
+                let frac = ((p.x - track.left()) / track.width()).clamp(0.0, 1.0);
                 if (zoom - 1.0).abs() > 1e-4 {
-                    let at = self.view.0 + (p.x - track.left()) / track.width() * self.view.1;
-                    let min_len = (an.delay.iter().copied().min().unwrap_or(100) as f32 * 8.0).min(len);
-                    let nl = (self.view.1 / zoom).clamp(min_len, len);
-                    self.view.0 = at - (p.x - track.left()) / track.width() * nl;
-                    self.view.1 = nl;
+                    self.zoom_view(an, zoom, self.view.0 + frac * self.view.1, frac);
                 }
                 let d = if scroll.x.abs() > scroll.y.abs() { scroll.x } else { scroll.y };
-                if d != 0.0 && self.view.1 < len {
+                if d != 0.0 && self.view.1 < total {
                     self.view.0 -= d / track.width() * self.view.1;
                 }
             }
         }
-        self.view.1 = self.view.1.clamp(1.0, len);
+        self.view.1 = self.view.1.clamp(1.0, total);
         // pendant la lecture, la frise suit la tête de lecture
-        let head = self.frames.get(self.cur).map(|f| f.at).unwrap_or(0) as f32;
-        if self.playing && (head < self.view.0 || head > self.view.0 + self.view.1) {
-            self.view.0 = head;
+        let head = an.start[self.cur.min(n_src - 1)];
+        if self.playing && ((head as f32) < self.view.0 || head as f32 > self.view.0 + self.view.1) {
+            self.view.0 = head as f32;
         }
-        self.view.0 = self.view.0.clamp(0.0, (len - self.view.1).max(0.0));
+        self.view.0 = self.view.0.clamp(0.0, (total - self.view.1).max(0.0));
         let (v0, vl) = self.view;
         let x_of = |t: f32| track.left() + (t - v0) / vl * track.width();
-        let t_of = |x: f32| (v0 + (x - track.left()) / track.width() * vl).clamp(0.0, len - 1.0);
-        let spans = self.edit.spans();
-
-        // interactions : se déplacer (aimanté aux coupes à moins de 8 pixels), choisir un morceau
-        if ready {
-            if resp.is_pointer_button_down_on() || resp.clicked() {
-                self.playing = false;
-                if let Some(p) = resp.interact_pointer_pos() {
-                    let mut t = t_of(p.x);
-                    if let Some(&(s, _)) = spans.iter().find(|(s, _)| (x_of(*s as f32) - p.x).abs() <= 8.0) {
-                        t = s as f32;
-                    }
-                    self.cur = self.frame_at(t as u32);
-                    if track.contains(p) && resp.clicked() {
-                        let i = self.edit.piece_at(t_of(p.x) as u32);
-                        self.sel = if self.sel == Some(i) { None } else { Some(i) };
-                    }
-                }
+        let t_of = |x: f32| (v0 + (x - track.left()) / track.width() * vl).clamp(0.0, total - 1.0);
+        // une poignée du morceau choisi sous la souris ?
+        let grip_at = |e: &Edit, sel: Option<usize>, p: Pos2| -> Option<(usize, bool)> {
+            let i = sel?;
+            let &(a, b) = e.pieces.get(i)?;
+            if p.y < track.top() - 6.0 || p.y > track.bottom() + 6.0 {
+                return None;
             }
-            if resp.hovered() {
+            let (da, db) = ((x_of(a as f32) - p.x).abs(), (x_of(b as f32) - p.x).abs());
+            if da <= 10.0 && da <= db {
+                Some((i, true))
+            } else if db <= 10.0 {
+                Some((i, false))
+            } else {
+                None
+            }
+        };
+
+        // « Couper » sur la tête de lecture, quand elle est dans un morceau (et pas à son début)
+        let xh = x_of(head as f32);
+        let can_split = self.edit.piece_at(head).is_some_and(|i| head > self.edit.pieces[i].0);
+        let mut split = false;
+        let bubble = (ready && can_split && xh >= track.left() - 1.0 && xh <= track.right() + 1.0).then(|| {
+            let on = crate::picker::on_accent(acc);
+            let g = ui.painter().layout_no_wrap(format!("{}  {}", icons::CUT, tr("Couper")), FontId::proportional(12.5), on);
+            let bw = g.size().x + 22.0;
+            let cx = xh.clamp(full.left() + bw / 2.0, full.right() - bw / 2.0);
+            let br = Rect::from_center_size(pos2(cx, track.top() - 17.0), vec2(bw, 24.0));
+            let r = ui.interact(br, ui.id().with("gif_split_here"), Sense::click());
+            let hov = ctx.animate_bool_with_time(r.id.with("h"), r.hovered(), 0.12);
+            if r.hovered() {
                 ctx.set_cursor_icon(CursorIcon::PointingHand);
             }
-        }
+            split = r.on_hover_text(tr("Couper ici (S)")).clicked();
+            (br, g, hov)
+        });
 
-        let p = ui.painter().with_clip_rect(full.expand2(vec2(8.0, 6.0)));
-        // règle : graduations et temps (de la sortie, vitesse comprise)
-        let speed = self.edit.speed;
-        let px_per_ms = track.width() / vl;
-        let step_out = [100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 30000.0, 60000.0]
-            .into_iter()
-            .find(|s| s * speed * px_per_ms >= 70.0)
-            .unwrap_or(60000.0);
-        let step = step_out * speed; // en ms de montage
-        let mut t = (v0 / step).floor() * step;
-        while t <= v0 + vl {
-            let x = x_of(t);
-            if x >= track.left() - 1.0 {
-                p.line_segment([pos2(x, ruler.bottom() - 6.0), pos2(x, ruler.bottom())], Stroke::new(1.0_f32, text.gamma_multiply(0.5)));
-                let out = (t / speed).round() as u32;
-                let label = if step_out >= 1000.0 { format!("{}:{:02}", out / 60000, (out % 60000) / 1000) } else { format!("{:.1}", out as f32 / 1000.0) };
-                p.text(pos2(x + 3.0, ruler.center().y - 2.0), Align2::LEFT_CENTER, label, FontId::proportional(11.0), text.gamma_multiply(0.7));
+        // souris : tirer une poignée, ou se déplacer ; un clic choisit le morceau (ou rien, dans un
+        // passage enlevé)
+        if ready {
+            let (pressed, down, pos) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.interact_pos()));
+            if let Some(p) = resp.hover_pos() {
+                let icon = if self.drag.is_none() && grip_at(&self.edit, self.sel, p).is_some() { CursorIcon::ResizeHorizontal } else { CursorIcon::PointingHand };
+                ctx.set_cursor_icon(icon);
             }
-            t += step;
-        }
-        // morceaux : fond, miniatures, bord (accent pour le morceau choisi)
-        let mark = if contrast(acc, bg) >= 3.0 { acc } else { text };
-        let th = (track.height() - 8.0).max(8.0);
-        let [_, _, cw, ch] = self.edit.crop.unwrap_or([0, 0, an.w as u32, an.h as u32]);
-        let tw = (th * cw as f32 / ch.max(1) as f32).clamp(16.0, th * 3.0);
-        let mut budget = 4; // miniatures créées par image de l'interface
-        let mut missing = false;
-        for (i, &(s, e)) in spans.iter().enumerate() {
-            let r = Rect::from_min_max(pos2(x_of(s as f32) + 1.5, track.top()), pos2(x_of(e as f32) - 1.5, track.bottom()));
-            if r.max.x < track.left() || r.min.x > track.right() || r.width() < 1.0 {
-                continue;
+            if pressed && resp.hovered() {
+                if let Some(p) = pos {
+                    self.playing = false;
+                    self.drag = Some(match grip_at(&self.edit, self.sel, p) {
+                        Some((i, left)) => Drag::Edge(i, left, self.edit.clone()),
+                        None => Drag::Seek,
+                    });
+                }
             }
-            p.rect_filled(r, 6.0, bg);
-            // miniatures côte à côte, chacune montrant l'image au milieu de sa place
-            let inner = r.shrink(4.0);
-            let clip = p.with_clip_rect(inner.intersect(track));
-            let mut x = inner.left();
-            while x < inner.right() && x < track.right() {
-                if x + tw >= track.left() {
-                    let mid = t_of(x + tw / 2.0).clamp(s as f32, e as f32 - 1.0) as u32;
-                    let src = self.frames[self.frame_at(mid)].src;
-                    match self.thumb(&ctx, an, src, (th * 2.0) as u32, &mut budget) {
-                        Some(id) => {
-                            clip.image(id, Rect::from_min_size(pos2(x, inner.top()), vec2(tw, inner.height())), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-                        }
-                        None => missing = true,
+            match (&self.drag, pos) {
+                (Some(Drag::Seek), Some(p)) if down => {
+                    // aimanté aux bords des morceaux à moins de 8 pixels
+                    let mut t = t_of(p.x);
+                    let edges = self.edit.pieces.iter().flat_map(|&(a, b)| [a, b]);
+                    if let Some(e) = edges.filter(|&e| (e as f32) < total).find(|&e| (x_of(e as f32) - p.x).abs() <= 8.0) {
+                        t = e as f32;
+                    }
+                    self.cur = frame_of(an, t as u32);
+                }
+                (Some(Drag::Edge(i, left, _)), Some(p)) if down => {
+                    let (i, left) = (*i, *left);
+                    let (lo, hi) = self.edit.edge_range(i, left, an.total);
+                    // sur le bord d'image le plus proche, ou sur la tête de lecture si elle est tout près
+                    let mut t = if (x_of(head as f32) - p.x).abs() <= 8.0 { head } else { boundary(an, t_of(p.x)) };
+                    t = t.clamp(lo, hi);
+                    if left {
+                        t = an.start[frame_of(an, t)].max(lo);
+                    } else {
+                        t = an.start.get(frame_of(an, t - 1) + 1).copied().unwrap_or(an.total).min(hi);
+                    }
+                    let e = self.edit.with_edge(i, left, t);
+                    if e != self.edit {
+                        self.edit = e;
+                    }
+                    // l'image montrée est celle du bord : la première gardée, ou la dernière
+                    self.cur = if left { frame_of(an, t) } else { frame_of(an, t - 1) };
+                }
+                _ => {}
+            }
+            if !down {
+                // poignée relâchée : une seule étape à annuler pour tout le glisser
+                if let Some(Drag::Edge(_, _, before)) = self.drag.take() {
+                    if before != self.edit {
+                        self.hist.commit(&before, "trim");
                     }
                 }
-                x += tw;
             }
-            let on = self.sel == Some(i);
-            if on {
-                p.rect_filled(r, 6.0, acc.gamma_multiply(0.18));
+            if resp.clicked() {
+                if let Some(p) = resp.interact_pointer_pos() {
+                    if track.expand2(vec2(0.0, 6.0)).contains(p) && grip_at(&self.edit, self.sel, p).is_none() {
+                        self.sel = self.edit.piece_at(t_of(p.x) as u32);
+                    }
+                }
             }
-            p.rect_stroke(r, 6.0, if on { Stroke::new(2.5_f32, mark) } else { Stroke::new(1.0_f32, text.gamma_multiply(0.35)) });
+        }
+
+        let p = ui.painter().with_clip_rect(full.expand2(vec2(10.0, 4.0)));
+        let clip = p.with_clip_rect(track);
+        clip.rect_filled(track, 4.0, bg);
+        // miniatures sur toute la source et toute la hauteur, calées sur le temps (elles ne glissent pas
+        // en zoomant)
+        let th = track.height();
+        let [_, _, cw, ch] = self.edit.crop.unwrap_or([0, 0, an.w as u32, an.h as u32]);
+        let tw = (th * cw as f32 / ch.max(1) as f32).clamp(16.0, th * 3.0);
+        let tile = tw / track.width() * vl; // ms par miniature
+        let mut budget = 4; // miniatures créées par image de l'interface
+        let mut missing = false;
+        let mut j = (v0 / tile).floor();
+        while x_of(j * tile) < track.right() {
+            let x = x_of(j * tile);
+            let mid = ((j + 0.5) * tile).clamp(0.0, total - 1.0) as u32;
+            if j * tile < total {
+                match self.thumb(&ctx, an, frame_of(an, mid), (th * 2.0) as u32, &mut budget) {
+                    Some(id) => {
+                        // la dernière miniature est coupée à la fin de la source
+                        let r = Rect::from_min_size(pos2(x, track.top()), vec2(tw, th));
+                        let shown = Rect::from_min_max(r.min, pos2(r.right().min(x_of(total)), r.bottom()));
+                        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(shown.width() / r.width(), 1.0));
+                        clip.image(id, shown, uv, Color32::WHITE);
+                    }
+                    None => missing = true,
+                }
+            }
+            j += 1.0;
         }
         if missing {
             ctx.request_repaint(); // les miniatures suivantes à la prochaine image
         }
-        // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond
-        let xh = x_of(head);
+        // passages enlevés : grisés et hachurés
+        for (a, b) in self.edit.gaps(an.total) {
+            let r = Rect::from_min_max(pos2(x_of(a as f32), track.top()), pos2(x_of(b as f32), track.bottom()));
+            if r.max.x < track.left() || r.min.x > track.right() {
+                continue;
+            }
+            clip.rect_filled(r, 0.0, Color32::from_black_alpha(170));
+            let hatch = p.with_clip_rect(r.intersect(track));
+            let mut x = r.left() - track.height();
+            while x < r.right() {
+                hatch.line_segment([pos2(x, track.bottom()), pos2(x + track.height(), track.top())], Stroke::new(1.0_f32, Color32::from_white_alpha(28)));
+                x += 9.0;
+            }
+        }
+        // coupes entre deux morceaux qui se touchent : une encoche de la couleur du fond
+        for w in self.edit.pieces.windows(2) {
+            if w[0].1 == w[1].0 {
+                let x = x_of(w[0].1 as f32);
+                clip.rect_filled(Rect::from_center_size(pos2(x, track.center().y), vec2(3.0, track.height())), 0.0, panel);
+            }
+        }
+        // morceaux gardés : un cadre fin ; le morceau choisi, un cadre épais et deux poignées (rien ne
+        // dépasse de la frise quand un morceau continue hors de la partie visible)
+        let p = p.with_clip_rect(Rect::from_min_max(pos2(track.left() - 7.0, full.top()), pos2(track.right() + 7.0, ruler.top() + 1.5)));
+        let mark = if contrast(acc, bg) >= 3.0 { acc } else { text };
+        for (i, &(a, b)) in self.edit.pieces.iter().enumerate() {
+            let r = Rect::from_min_max(pos2(x_of(a as f32) + 1.5, track.top()), pos2(x_of(b as f32) - 1.5, track.bottom()));
+            if r.max.x < track.left() - 12.0 || r.min.x > track.right() + 12.0 || self.sel == Some(i) {
+                continue;
+            }
+            p.rect_stroke(r, 4.0, Stroke::new(1.5_f32, text.gamma_multiply(0.55)));
+        }
+        if let Some(&(a, b)) = self.sel.and_then(|i| self.edit.pieces.get(i)) {
+            let r = Rect::from_min_max(pos2(x_of(a as f32), track.top() - 1.5), pos2(x_of(b as f32), track.bottom() + 1.5));
+            p.rect_stroke(r, 5.0, Stroke::new(2.5_f32, mark));
+            let on = crate::picker::on_accent(acc);
+            for x in [r.left(), r.right()] {
+                if x < track.left() - 12.0 || x > track.right() + 12.0 {
+                    continue;
+                }
+                let hdl = Rect::from_center_size(pos2(x, track.center().y), vec2(11.0, r.height() + 2.0));
+                p.rect_filled(hdl, 4.0, acc);
+                if mark != acc {
+                    p.rect_stroke(hdl, 4.0, Stroke::new(1.5_f32, mark));
+                }
+                for dy in [-6.0, 0.0, 6.0] {
+                    p.line_segment([pos2(x - 2.5, track.center().y + dy), pos2(x + 2.5, track.center().y + dy)], Stroke::new(1.5_f32, on));
+                }
+            }
+        }
+
+        // règle : un trait par image (un sur n s'ils sont trop serrés), un grand trait et le temps
+        let p = ui.painter().with_clip_rect(full.expand2(vec2(10.0, 4.0)));
+        let px_per_ms = track.width() / vl;
+        let avg = total / n_src as f32;
+        let every = ((4.0 / (avg * px_per_ms)).ceil() as usize).max(1);
+        let tick = text.gamma_multiply(0.45);
+        let mut k = frame_of(an, v0 as u32) / every * every;
+        while k < n_src {
+            let x = x_of(an.start[k] as f32);
+            if x > track.right() + 1.0 {
+                break;
+            }
+            if x >= track.left() - 1.0 {
+                p.line_segment([pos2(x, ruler.top()), pos2(x, ruler.top() + 4.0)], Stroke::new(1.0_f32, tick));
+            }
+            k += every;
+        }
+        let step = [100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 30000.0, 60000.0].into_iter().find(|s| s * px_per_ms >= 64.0).unwrap_or(60000.0);
+        let mut t = (v0 / step).floor() * step;
+        while t <= v0 + vl {
+            let x = x_of(t);
+            if x >= track.left() - 1.0 {
+                p.line_segment([pos2(x, ruler.top()), pos2(x, ruler.top() + 9.0)], Stroke::new(1.0_f32, text.gamma_multiply(0.75)));
+                let ms = t.round() as u32;
+                let label = if step >= 1000.0 { format!("{}:{:02}", ms / 60000, (ms % 60000) / 1000) } else { format!("{}:{:04.1}", ms / 60000, (ms % 60000) as f32 / 1000.0) };
+                let g = p.layout_no_wrap(label, FontId::proportional(11.0), text.gamma_multiply(0.8));
+                if x + 3.0 + g.size().x <= full.right() + 8.0 {
+                    p.galley(pos2(x + 3.0, ruler.top() + 6.0), g, text.gamma_multiply(0.8));
+                }
+            }
+            t += step;
+        }
+
+        // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond, avec « Couper »
         if xh >= track.left() - 1.0 && xh <= track.right() + 1.0 {
-            let (top, bot) = (pos2(xh, ruler.top() + 2.0), pos2(xh, track.bottom() + 2.0));
+            let top = pos2(xh, if bubble.is_some() { track.top() - 5.0 } else { track.top() - 6.0 });
+            let bot = pos2(xh, ruler.top() + 4.0);
             p.line_segment([top, bot], Stroke::new(4.0_f32, Color32::from_black_alpha(190)));
             p.line_segment([top, bot], Stroke::new(2.0_f32, Color32::WHITE));
-            p.circle_filled(top, 5.5, Color32::from_black_alpha(190));
-            p.circle_filled(top, 4.0, Color32::WHITE);
+            if bubble.is_none() {
+                p.circle_filled(top, 5.5, Color32::from_black_alpha(190));
+                p.circle_filled(top, 4.0, Color32::WHITE);
+            }
         }
-        // zoomée : petite barre de défilement sous la frise
-        if vl < len {
-            let bar = Rect::from_min_max(pos2(track.left() + track.width() * v0 / len, full.max.y - 2.5), pos2(track.left() + track.width() * (v0 + vl) / len, full.max.y));
+        if let Some((br, g, hov)) = bubble {
+            let on = crate::picker::on_accent(acc);
+            p.rect_filled(br, 12.0, acc.lerp_to_gamma(on, 0.12 * hov));
+            if contrast(acc, panel) < 3.0 {
+                p.rect_stroke(br, 12.0, Stroke::new(1.5_f32, text));
+            }
+            p.galley(br.center() - g.size() / 2.0, g, on);
+        }
+        // zoomée : petite barre de défilement sous la règle
+        if vl < total {
+            let bar = Rect::from_min_max(pos2(track.left() + track.width() * v0 / total, full.max.y - 3.0), pos2(track.left() + track.width() * (v0 + vl) / total, full.max.y));
             p.rect_filled(bar, 2.0, text.gamma_multiply(0.35));
         }
+        split
+    }
+
+    /// Zoom de la frise d'un facteur `z`, en gardant le temps `at` (ms de la source) à la même place
+    /// (`frac` : sa position dans la partie visible, de 0 à 1).
+    fn zoom_view(&mut self, an: &Anim, z: f32, at: f32, frac: f32) {
+        let total = an.total.max(1) as f32;
+        // au plus près : 8 images à l'écran
+        let min_len = (an.delay.iter().copied().min().unwrap_or(100) as f32 * 8.0).min(total);
+        let nl = (self.view.1 / z).clamp(min_len, total);
+        self.view = ((at - frac * nl).clamp(0.0, total - nl), nl);
     }
 }
+
+/// L'image de la source affichée au temps `t` (ms).
+fn frame_of(an: &Anim, t: u32) -> usize {
+    an.start.partition_point(|&s| s <= t).saturating_sub(1)
+}
+
+/// Le bord d'image (début d'une image, ou fin du GIF) le plus proche du temps `t`.
+fn boundary(an: &Anim, t: f32) -> u32 {
+    let k = an.start.partition_point(|&s| s as f32 <= t);
+    let before = an.start[k.saturating_sub(1)];
+    let after = an.start.get(k).copied().unwrap_or(an.total);
+    if t - before as f32 <= after as f32 - t {
+        before
+    } else {
+        after
+    }
+}
+
 
 /// « 1.5 », « 2 », « 0.25 »
 fn trim_num(v: f32) -> String {

@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 530] = [
+pub static TABLE: [[&str; 5]; 531] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -517,7 +517,6 @@ pub static TABLE: [[&str; 5]; 530] = [
     ["Dans le diaporama, un GIF reste affiché jusqu'à la fin de son animation, même s'il dure plus longtemps.", "In the slideshow, a GIF stays on screen until its animation ends, even if it lasts longer.", "En la presentación, un GIF se muestra hasta que termina su animación, aunque dure más.", "In der Diashow bleibt ein GIF sichtbar, bis seine Animation zu Ende ist, auch wenn sie länger dauert.", "幻灯片中，GIF 会一直显示到动画播放完毕，即使时间更长。"],
     ["Ce GIF est trop lourd pour être modifié ici.", "This GIF is too large to be edited here.", "Este GIF es demasiado pesado para editarlo aquí.", "Dieses GIF ist zu groß, um hier bearbeitet zu werden.", "此 GIF 太大，无法在这里编辑。"],
     ["Choisis d'abord un morceau sur la frise", "Pick a piece on the timeline first", "Elige primero un trozo en la línea de tiempo", "Wähle zuerst ein Stück auf der Zeitleiste", "请先在时间轴上选择一个片段"],
-    ["Couper à la tête de lecture (S)", "Cut at the playhead (S)", "Cortar en el cabezal (S)", "Am Abspielkopf schneiden (S)", "在播放头处剪切（S）"],
     ["Début (Début)", "Start (Home)", "Inicio (Inicio)", "Anfang (Pos1)", "开头（Home）"],
     ["Fin (Fin)", "End (End)", "Final (Fin)", "Ende (Ende)", "结尾（End）"],
     ["Enlever le morceau choisi : le reste se recolle (Suppr)", "Remove the chosen piece: the rest joins up (Del)", "Quitar el trozo elegido: el resto se une (Supr)", "Gewähltes Stück entfernen: der Rest wird zusammengefügt (Entf)", "删除选中的片段：其余部分会接在一起（Del）"],
@@ -533,4 +532,6 @@ pub static TABLE: [[&str; 5]; 530] = [
     ["Vitesse normale", "Normal speed", "Velocidad normal", "Normale Geschwindigkeit", "正常速度"],
     ["calcul…", "calculating…", "calculando…", "wird berechnet…", "计算中…"],
     ["{0}  ·  {1} images  ·  {2} × {3}", "{0}  ·  {1} frames  ·  {2} × {3}", "{0}  ·  {1} imágenes  ·  {2} × {3}", "{0}  ·  {1} Bilder  ·  {2} × {3}", "{0}  ·  {1} 帧  ·  {2} × {3}"],
+    ["Couper ici (S)", "Cut here (S)", "Cortar aquí (S)", "Hier schneiden (S)", "在此剪切（S）"],
+    ["Passage enlevé", "Removed part", "Parte quitada", "Entfernter Teil", "已删除的片段"],
 ];
