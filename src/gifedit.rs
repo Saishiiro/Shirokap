@@ -366,6 +366,7 @@ pub struct GifEdit {
     est_ask: bool,  // « Calculer » vient d'être cliqué
     // enregistrement
     confirm: bool,
+    close_ask: bool, // confirmation avant de fermer sans enregistrer
     saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
 }
 
@@ -421,11 +422,23 @@ impl GifEdit {
             est_due: None,
             est_rx: None,
             est_gen: Arc::new(AtomicU64::new(0)),
-            auto_est: crate::common::Config::load().gif_estimate,
+            auto_est: true, // suivi du réglage par la galerie (`set_auto_estimate`)
             est_ask: false,
             confirm: false,
+            close_ask: false,
             saving: None,
         })
+    }
+
+    /// Réglage « Poids estimé automatique », donné par la galerie à chaque image (il peut changer
+    /// pendant que l'éditeur est ouvert).
+    pub fn set_auto_estimate(&mut self, on: bool) {
+        self.auto_est = on;
+    }
+
+    /// Des changements pas encore enregistrés ?
+    fn dirty(&self) -> bool {
+        self.typing.is_some() || self.anim.as_ref().is_some_and(|an| !self.edit.is_identity(an.total))
     }
 
     /// Change le montage (annulable). `kind` regroupe les petits changements qui se suivent.
@@ -762,7 +775,12 @@ impl GifEdit {
                         return;
                     }
                     if ghost(ui, icons::BACK, tr("← Fermer").trim_start_matches("← ")).clicked() {
-                        exit = Exit::Close;
+                        // des changements pas encore enregistrés : on demande d'abord
+                        if self.dirty() {
+                            self.close_ask = true;
+                        } else {
+                            exit = Exit::Close;
+                        }
                     }
                     ui.add_enabled_ui(tools, |ui| {
                         let can_del = self.sel.is_some() && self.edit.pieces.len() > 1;
@@ -849,6 +867,17 @@ impl GifEdit {
         if confirm {
             self.confirm = true;
         }
+        if self.close_ask {
+            let lines = [tr("Les modifications pas encore enregistrées seront perdues."), tr("Pour les garder, utilise d'abord « Enregistrer ».")];
+            match confirm_dialog(&ctx, "gifedit_close", icons::ALERT, tr("Fermer sans enregistrer ?"), &lines, tr("Fermer sans enregistrer"), false) {
+                Some(true) => {
+                    self.close_ask = false;
+                    exit = Exit::Close;
+                }
+                Some(false) => self.close_ask = false,
+                None => {}
+            }
+        }
         if self.confirm {
             let lines = [tr("Le GIF d'origine sera remplacé par la version modifiée."), tr("C'est définitif. Pour garder l'original, utilise plutôt « Enregistrer ».")];
             match confirm_dialog(&ctx, "gifedit_replace", icons::REPLACE, tr("Remplacer l'original ?"), &lines, tr("Remplacer"), false) {
@@ -899,7 +928,7 @@ impl GifEdit {
         }
 
         // clavier, façon logiciel de montage
-        if ready && !ctx.wants_keyboard_input() && !self.confirm {
+        if ready && !ctx.wants_keyboard_input() && !self.confirm && !self.close_ask {
             let k = |key: Key| ui.input(|i| i.key_pressed(key));
             let (cmd, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
             if self.cropping.is_some() {
@@ -1328,6 +1357,19 @@ impl GifEdit {
         if ready {
             let (pressed, down, pos) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.interact_pos()));
             let bars = self.bar_rects(lanes, &x_of);
+            // au survol d'une barre : ce que c'est (en entier, même si la barre est trop courte) et son passage
+            if self.drag.is_none() {
+                if let Some(&(i, _)) = resp.hover_pos().and_then(|p| bars.iter().find(|(_, r)| r.contains(p))) {
+                    let n = &self.edit.notes[i];
+                    let (icon, name) = crate::annot::op_label(&n.op);
+                    let name = match &n.op {
+                        crate::annot::Op::Text { text, .. } => format!("« {} »", text.replace('\n', " ")),
+                        _ => name,
+                    };
+                    let when = trf("Visible de {0} à {1}", &[&fmt(n.from), &fmt(n.to)]);
+                    resp.clone().on_hover_text_at_pointer(format!("{icon}  {name}\n{when}"));
+                }
+            }
             if let Some(p) = resp.hover_pos() {
                 let on_bar = bars.iter().find(|(_, r)| r.contains(p)).map(|(i, r)| Some(*i) == self.nsel && ((p.x - r.left()).abs() <= 7.0 || (p.x - r.right()).abs() <= 7.0));
                 let icon = match &self.drag {
@@ -1361,6 +1403,8 @@ impl GifEdit {
                             let from = self.edit.notes[i].from;
                             self.drag = Some(Drag::Bar(i, part, t_of(p.x) - from as f32, self.edit.clone()));
                             self.select_note(i, an);
+                        } else {
+                            self.nsel = None; // clic dans le vide : plus rien de choisi
                         }
                     } else {
                         self.drag = Some(match grip_at(&self.edit, self.sel, p) {

@@ -8,9 +8,11 @@
 
 - **Annotations on GIFs**: "Annotate" in the GIF editor swaps the toolbar for the tools of the annotation editor (pen, shapes and arrows, highlighter, blur, text, numbered steps), with their color and size; "Done" (or Esc) goes back.
   - Each annotation stays editable: with "Select", click it to move it, drag its handles (corners of a rectangle, ends of an arrow), change its color or size, double-click a text to edit it, Del to remove it. Undo / Redo work as for the rest of the edit.
-  - An annotation is shown on the whole GIF by default. Under the timeline, each one has its bar: drag its ends to choose the part where it is shown (they snap to the playhead and the cuts), or drag the bar to move that part. Clicking a bar selects the annotation.
+  - An annotation is shown on the whole GIF by default. Under the timeline, each one has its bar: drag its ends to choose the part where it is shown (they snap to the playhead and the cuts), or drag the bar to move that part. Clicking a bar selects the annotation, clicking next to the bars deselects it, and hovering a bar shows what it is and when it is shown, even when the bar is too short for its name.
+  - During playback, the selected annotation loses its frame and handles: you see the result as it will be saved.
   - The preview shows the annotations exactly as they will be saved, blur included.
 - **Lighter in memory**: the GIF editor keeps the frames compressed, as in the file, and only decompresses the one it shows: about 5 to 10 times less memory, and large GIFs that used to be refused now open. The annotation editor keeps one copy less of the image.
+- **Closing with unsaved changes asks first**: "Close" in the GIF editor and the annotation editor now asks for confirmation when there are changes that haven't been saved, instead of losing them in one click.
 - **Estimated size on demand**: new setting "Automatic estimated size" (Settings > Capture > Animated GIF, on by default). Off, the GIF editor shows a "Calculate" button instead of recalculating the size in the background after each change.
 
 ### 1.4.5 — December 2026
@@ -252,9 +254,11 @@ First stable release.
 
 - **Annotations sur les GIF** : « Annoter » dans l'éditeur de GIF remplace la barre d'outils par les outils de l'éditeur d'annotations (stylo, formes et flèches, surligneur, flou, texte, étapes numérotées), avec leur couleur et leur taille ; « Terminé » (ou Échap) revient au montage.
   - Chaque annotation reste modifiable : avec « Choisir », un clic la choisit pour la déplacer, tirer ses poignées (coins d'un rectangle, bouts d'une flèche), changer sa couleur ou sa taille ; double-clic sur un texte pour le modifier, Suppr pour l'enlever. Annuler / Rétablir marchent comme pour le reste du montage.
-  - Une annotation est visible sur tout le GIF par défaut. Sous la frise, chacune a sa barre : tirer ses bouts choisit le passage où on la voit (aimantés à la tête de lecture et aux coupes), glisser la barre déplace ce passage. Un clic sur une barre choisit l'annotation.
+  - Une annotation est visible sur tout le GIF par défaut. Sous la frise, chacune a sa barre : tirer ses bouts choisit le passage où on la voit (aimantés à la tête de lecture et aux coupes), glisser la barre déplace ce passage. Un clic sur une barre choisit l'annotation, un clic à côté des barres ne choisit plus rien, et le survol d'une barre dit ce que c'est et quand on la voit, même si la barre est trop courte pour son nom.
+  - Pendant la lecture, l'annotation choisie perd son cadre et ses poignées : on voit le rendu tel qu'il sera enregistré.
   - L'aperçu montre les annotations exactement comme elles seront enregistrées, flou compris.
 - **Plus léger en mémoire** : l'éditeur de GIF garde les images compressées, comme dans le fichier, et ne décompresse que celle qu'il affiche : environ 5 à 10 fois moins de mémoire, et les gros GIF refusés jusqu'ici s'ouvrent. L'éditeur d'annotations garde une copie de l'image en moins.
+- **Fermer avec des modifications demande d'abord** : « Fermer » dans l'éditeur de GIF et dans l'éditeur d'annotations demande confirmation s'il y a des modifications pas encore enregistrées, au lieu de tout perdre en un clic.
 - **Poids estimé à la demande** : nouveau réglage « Poids estimé automatique » (Paramètres > Capture > GIF animé, activé par défaut). Désactivé, l'éditeur de GIF affiche un bouton « Calculer » au lieu de recalculer le poids en arrière-plan après chaque changement.
 
 ### 1.4.5 — décembre 2026

@@ -14,6 +14,9 @@ impl App {
             self.status = ic(icons::IMAGE_PLUS, &trf("{0} image(s) importée(s)", &[&n]));
         }
         if let Some(ed) = &mut self.editor {
+            if let editor::Bench::Gif(g) = ed {
+                g.set_auto_estimate(self.cfg.gif_estimate); // le réglage peut changer pendant que l'éditeur est ouvert
+            }
             match ed.ui(ui) {
                 editor::Exit::None => {}
                 editor::Exit::Close => self.editor = None,

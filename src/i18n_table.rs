@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 542] = [
+pub static TABLE: [[&str; 5]; 547] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -545,4 +545,9 @@ pub static TABLE: [[&str; 5]; 542] = [
     ["Revenir au montage (Échap)", "Back to editing (Esc)", "Volver a la edición (Esc)", "Zurück zur Bearbeitung (Esc)", "返回剪辑（Esc）"],
     ["Terminé", "Done", "Hecho", "Fertig", "完成"],
     ["Épaisseur", "Thickness", "Grosor", "Stärke", "粗细"],
+    ["Fermer sans enregistrer ?", "Close without saving?", "¿Cerrar sin guardar?", "Ohne Speichern schließen?", "不保存就关闭？"],
+    ["Les modifications pas encore enregistrées seront perdues.", "Changes that haven't been saved yet will be lost.", "Los cambios que aún no se han guardado se perderán.", "Noch nicht gespeicherte Änderungen gehen verloren.", "尚未保存的修改将会丢失。"],
+    ["Pour les garder, utilise d'abord « Enregistrer ».", "To keep them, use “Save” first.", "Para conservarlos, usa antes «Guardar».", "Um sie zu behalten, zuerst „Speichern“ verwenden.", "如需保留，请先点击“保存”。"],
+    ["Fermer sans enregistrer", "Close without saving", "Cerrar sin guardar", "Ohne Speichern schließen", "不保存并关闭"],
+    ["Visible de {0} à {1}", "Shown from {0} to {1}", "Visible de {0} a {1}", "Sichtbar von {0} bis {1}", "显示时间：{0} 至 {1}"],
 ];

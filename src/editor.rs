@@ -74,7 +74,8 @@ pub struct Editor {
     buf: String,
     caret_idx: usize, // position du curseur dans le texte en cours de saisie
     status: String,
-    confirm: bool, // confirmation avant de remplacer l'original
+    confirm: bool,   // confirmation avant de remplacer l'original
+    close_ask: bool, // confirmation avant de fermer sans enregistrer
     dirty: Option<[u32; 4]>, // zone à renvoyer à la carte graphique (gomme)
     zoom: crate::zoom::Zoom, // zoom et déplacement dans l'image
 }
@@ -123,6 +124,7 @@ impl Editor {
             caret_idx: 0,
             status: String::new(),
             confirm: false,
+            close_ask: false,
             dirty: None,
             zoom: Default::default(),
         })
@@ -246,7 +248,12 @@ impl Editor {
                 "editor_bar",
                 |ui| {
                     if ghost(ui, icons::BACK, tr("← Fermer").trim_start_matches("← ")).clicked() {
-                        exit = Exit::Close;
+                        // des annotations pas encore enregistrées : on demande d'abord
+                        if self.ops.is_empty() && self.cur.is_none() && (self.pending.is_none() || self.buf.trim().is_empty()) {
+                            exit = Exit::Close;
+                        } else {
+                            self.close_ask = true;
+                        }
                     }
                     // les outils, regroupés dans une pilule en retrait ; l'outil choisi est plein de la couleur d'accent
                     let inset = ui.visuals().extreme_bg_color;
@@ -414,6 +421,17 @@ impl Editor {
             self.caret_idx = 0;
         }
 
+        if self.close_ask {
+            let lines = [tr("Les modifications pas encore enregistrées seront perdues."), tr("Pour les garder, utilise d'abord « Enregistrer ».")];
+            match crate::gallery::ui_kit::confirm_dialog(ui.ctx(), "close_unsaved", icons::ALERT, tr("Fermer sans enregistrer ?"), &lines, tr("Fermer sans enregistrer"), false) {
+                Some(true) => {
+                    self.close_ask = false;
+                    exit = Exit::Close;
+                }
+                Some(false) => self.close_ask = false,
+                None => {}
+            }
+        }
         if self.confirm {
             // définitif : pas de validation à la touche Entrée, il faut cliquer sur le bouton rouge
             let lines = [tr("L'image d'origine sera écrasée par la version annotée."), tr("C'est définitif. Pour garder l'original, utilise plutôt « Enregistrer ».")];

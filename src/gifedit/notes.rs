@@ -376,7 +376,9 @@ impl GifEdit {
                         Op::Shape { a, b, .. } | Op::Highlight { a, b, .. } | Op::Blur { a, b } => a.distance(*b) * s < 4.0,
                         _ => false,
                     };
-                    if !tiny {
+                    if tiny {
+                        self.nsel = None; // simple clic sans tracer : plus rien de choisi
+                    } else {
                         self.add_note(op, an.total);
                     }
                 }
@@ -396,7 +398,7 @@ impl GifEdit {
             }
             None => {}
         }
-        if let Some(n) = self.nsel.and_then(|i| self.edit.notes.get(i)).filter(|n| visible(n) && self.typing.is_none()) {
+        if let Some(n) = self.nsel.and_then(|i| self.edit.notes.get(i)).filter(|n| visible(n) && self.typing.is_none() && !self.playing) {
             let b = op_bounds(&n.op);
             let rr = Rect::from_min_max(to_scr(b.min), to_scr(b.max)).expand(4.0);
             p.rect_stroke(rr, 3.0, Stroke::new(3.0_f32, Color32::from_black_alpha(150)));
