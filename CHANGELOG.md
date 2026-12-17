@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.4.5 — in progress
+### 1.4.5 — December 2026
 
 - **GIF editor** (replaces the cut tool of 1.4.4): "Edit" in the viewer, "Edit the GIF" in the right-click menu, or "Edit" in the floating preview right after a recording. A toolbar at the top, like the annotation editor:
   - **Trim and cut, like a video editor**: the timeline shows the whole GIF. The selected piece has two handles: drag them to trim its start or end. "Cut", next to the playhead, (or S) splits the piece there; each cut shows as a clear bar between the two pieces. "Delete" (Del) removes the selected piece. Removed parts stay visible on the timeline, greyed and hatched: drag a handle back over them to recover them. The saved GIF goes straight from one kept piece to the next.
@@ -239,7 +239,7 @@ First stable release.
 
 ## Français
 
-### 1.4.5 — en cours
+### 1.4.5 — décembre 2026
 
 - **Éditeur de GIF** (remplace l'outil de coupe de la 1.4.4) : « Modifier » dans la visionneuse, « Modifier le GIF » dans le menu du clic droit, ou « Modifier » dans l'aperçu flottant juste après un enregistrement. Une barre d'outils en haut, comme l'éditeur d'annotations :
   - **Rogner et couper, comme dans un logiciel de montage** : la frise montre tout le GIF. Le morceau choisi a deux poignées : les tirer rogne son début ou sa fin. « Couper », à côté de la tête de lecture, (ou S) coupe le morceau à cet endroit ; chaque coupe se voit par une barre nette entre les deux morceaux. « Supprimer » (Suppr) enlève le morceau choisi. Les passages enlevés restent visibles sur la frise, grisés et hachurés : tirer une poignée par-dessus les récupère. Le GIF enregistré passe directement d'un morceau gardé au suivant.
