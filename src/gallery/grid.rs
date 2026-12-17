@@ -149,13 +149,18 @@ impl App {
                         });
                     });
                 }
-                // type : une seule pastille-menu (Tout · Images · GIF, avec leur nombre). Rien à filtrer s'il
-                // n'y a qu'un seul type ; un type sans capture n'est pas proposé, sauf s'il est choisi.
-                let [_, imgs, gifs] = counts;
-                if self.kind != 0 || (imgs > 0 && gifs > 0) {
-                    let kinds = [(0u8, icons::LAYERS, tr("Tout"), imgs + gifs), (1, icons::IMAGE, tr("Images"), imgs), (2, icons::GIF, "GIF", gifs)];
+                // type : une seule pastille-menu (Tout · Images · GIF · Vidéos, avec leur nombre). Rien à
+                // filtrer s'il n'y a qu'un seul type ; un type sans capture n'est pas proposé, sauf s'il est choisi.
+                let [_, imgs, gifs, vids] = counts;
+                if self.kind != 0 || [imgs, gifs, vids].iter().filter(|&&n| n > 0).count() > 1 {
+                    let kinds = [
+                        (0u8, icons::LAYERS, tr("Tout"), imgs + gifs + vids),
+                        (1, icons::IMAGE, tr("Images"), imgs),
+                        (2, icons::GIF, "GIF", gifs),
+                        (3, icons::VIDEO, tr("Vidéos"), vids),
+                    ];
                     // la pastille montre aussi le nombre de captures du type choisi
-                    let (_, icon, label, count) = kinds[self.kind.min(2) as usize];
+                    let (_, icon, label, count) = kinds[self.kind.min(3) as usize];
                     let mut pick = None;
                     dropdown_count(ui, &ic(icon, label), count, self.kind != 0, |ui| {
                         for (k, icon, label, n) in kinds {
@@ -245,7 +250,7 @@ impl App {
                                             .min_size(vec2(0.0, 36.0)),
                                     )
                                 };
-                                if two && btn(ui, icons::COMPARE, tr("Comparer")).clicked() {
+                                if two && !self.sel.iter().any(|p| is_video(p)) && btn(ui, icons::COMPARE, tr("Comparer")).clicked() {
                                     acts.push(Act::Compare);
                                 }
                                 if btn(ui, icons::COPY, tr("Copier les fichiers")).clicked() {
@@ -447,7 +452,8 @@ impl App {
                         let p = &bp; // les boutons rapides suivent le fondu du survol
                         if show_btns > 0.01 {
                             let rt = ui.interact(r_trash, id.with(("trash", i)), Sense::click()).on_hover_text(tr("Mettre à la corbeille"));
-                            let rc = ui.interact(r_copy, id.with(("copy", i)), Sense::click()).on_hover_text(tr("Copier l'image"));
+                            let copy_tip = if is_video(&path) { tr("Copier la vidéo") } else { tr("Copier l'image") };
+                            let rc = ui.interact(r_copy, id.with(("copy", i)), Sense::click()).on_hover_text(copy_tip);
                             let rf = ui.interact(r_fav, id.with(("fav", i)), Sense::click()).on_hover_text(tr("Favori"));
                             if rt.clicked() {
                                 acts.push(Act::AskTrash(vec![path.clone()]));
@@ -475,14 +481,33 @@ impl App {
                                 if fav { Color32::GOLD } else { Color32::WHITE },
                             );
                         }
-                        // GIF animé : petite étiquette en haut à gauche (le cercle de sélection prend sa place au survol)
-                        if is_gif(&path) && show_pick < 0.99 {
+                        // GIF animé, vidéo : petite étiquette en haut à gauche (le cercle de sélection prend sa place au survol)
+                        let video = is_video(&path);
+                        if (is_gif(&path) || video) && show_pick < 0.99 {
                             let mut gp = ui.painter().clone();
                             gp.multiply_opacity(1.0 - show_pick);
-                            let g = gp.layout_no_wrap("GIF".into(), FontId::new(11.5, egui::FontFamily::Name("bold".into())), Color32::WHITE);
+                            let bold = FontId::new(11.5, egui::FontFamily::Name("bold".into()));
+                            let text = if video {
+                                // durée notée avec la vignette
+                                let d = *self.durs.entry(path.clone()).or_insert_with(|| crate::vdec::duration(&path));
+                                match d {
+                                    Some(d) => format!("{}  {}", icons::PLAY, crate::vidcfg::clock(d.round() as u64)),
+                                    None => icons::PLAY.to_string(),
+                                }
+                            } else {
+                                "GIF".to_string()
+                            };
+                            let g = gp.layout_no_wrap(text, bold.clone(), Color32::WHITE);
                             let tag = Rect::from_min_size(rect.min + vec2(10.0, 10.0), g.size() + vec2(12.0, 6.0));
                             gp.rect_filled(tag, 6.0, Color32::from_black_alpha(170));
                             gp.galley(tag.min + vec2(6.0, 3.0), g, Color32::WHITE);
+                            // un clip (gardé par le replay) : étiquette de la couleur d'accent à côté
+                            if video && is_clip(&path) {
+                                let g = gp.layout_no_wrap("Clip".into(), bold, on_accent(acc));
+                                let t2 = Rect::from_min_size(pos2(tag.max.x + 5.0, tag.min.y), g.size() + vec2(12.0, 6.0));
+                                gp.rect_filled(t2, 6.0, acc);
+                                gp.galley(t2.min + vec2(6.0, 3.0), g, on_accent(acc));
+                            }
                         }
                         if fav && show_btns < 0.99 {
                             let mut fp = ui.painter().clone();
@@ -504,10 +529,13 @@ impl App {
                                     (icons::PIN, tr("Épingler à l'écran"), Act::Pin(path.clone())),
                                 ]
                                 .into_iter()
-                                // un GIF n'a pas d'annotations (il perdrait son animation) : il a son éditeur
-                                .map(|(i, l, a)| match a {
-                                    Act::Annotate(p) if is_gif(&p) => (icons::GIF, tr("Modifier le GIF"), Act::Annotate(p)),
-                                    other => (i, l, other),
+                                // un GIF n'a pas d'annotations (il perdrait son animation) : il a son éditeur ;
+                                // une vidéo n'en a pas encore, et ne s'épingle pas
+                                .filter_map(|(i, l, a)| match a {
+                                    Act::Annotate(p) if is_gif(&p) => Some((icons::GIF, tr("Modifier le GIF"), Act::Annotate(p))),
+                                    Act::Annotate(p) | Act::Pin(p) if is_video(&p) => None,
+                                    Act::Copy(p) if is_video(&p) => Some((icons::COPY, tr("Copier la vidéo"), Act::Copy(p))),
+                                    other => Some((i, l, other)),
                                 })
                                 .collect(),
                                 vec![
@@ -515,7 +543,10 @@ impl App {
                                     (icons::LINK, tr("Copier le chemin"), Act::Path(path.clone())),
                                     (icons::EDIT_EXT, tr("Modifier dans l'éditeur"), Act::Edit(path.clone())),
                                     (icons::FOLDER_OPEN, tr("Afficher dans le dossier"), Act::Reveal(path.clone())),
-                                ],
+                                ]
+                                .into_iter()
+                                .filter(|(_, _, a)| !(matches!(a, Act::Edit(_)) && is_video(&path)))
+                                .collect(),
                             ];
                             for (n, group) in groups.into_iter().enumerate() {
                                 if n > 0 {
@@ -559,6 +590,10 @@ impl App {
                     }
                 }
                 Act::Fav(p) => self.toggle_fav(p),
+                Act::Copy(p) if is_video(&p) => {
+                    copy_files(&[p]);
+                    self.status = ic(icons::COPY, tr("Vidéo copiée : Ctrl+V dans une discussion, un mail, l'Explorateur…"));
+                }
                 Act::Copy(p) if is_gif(&p) => {
                     copy_files(&[p]); // en fichier : il reste animé une fois collé
                     self.status = ic(icons::COPY, tr("GIF copié : Ctrl+V dans une discussion, un mail, l'Explorateur…"));

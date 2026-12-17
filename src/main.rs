@@ -32,6 +32,7 @@ mod preview;
 mod region;
 mod toast;
 mod trayui;
+mod vdec;
 mod vidcfg;
 mod vidctl;
 mod video;

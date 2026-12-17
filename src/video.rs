@@ -302,6 +302,7 @@ impl Recorder {
         let cfg = Config::load(); // dossier et modèle de nom actuels
         let dst = capture_path(&cfg, title, app, "clip.mp4", self.size).ok_or("no destination")?;
         move_file(&saved, &dst)?;
+        crate::vdec::make_thumb(&dst); // vignette prête pour la galerie
         if self.reset {
             // le replay repart de zéro : le prochain clip ne reprendra pas celui-ci
             let _ = replay.stop();
@@ -349,7 +350,11 @@ impl Recorder {
         drop(rec.out);
         let cfg = Config::load();
         let res = capture_path(&cfg, &rec.title, &rec.app, "mp4", self.size).ok_or_else(|| "no destination".to_string());
-        Some(res.and_then(|dst| move_file(&rec.tmp, &dst).map(|_| (dst, secs))))
+        Some(res.and_then(|dst| {
+            move_file(&rec.tmp, &dst)?;
+            crate::vdec::make_thumb(&dst);
+            Ok((dst, secs))
+        }))
     }
 
     /// L'enregistrement s'est-il arrêté tout seul (disque plein, encodeur perdu) ?

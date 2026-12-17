@@ -810,7 +810,14 @@ pub(crate) fn tex(ctx: &egui::Context, name: &str, img: &image::RgbaImage) -> Te
 pub(crate) fn load_thumb(ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
     let tp = thumb_path(path);
     if !tp.exists() {
-        make_thumb(&image::open(path).ok()?.to_rgba8(), &tp); // miniature manquante : on la crée
+        // miniature manquante : on la crée (une image vers 1 s pour une vidéo)
+        if is_video(path) {
+            if !crate::vdec::make_thumb(path) {
+                return None;
+            }
+        } else {
+            make_thumb(&image::open(path).ok()?.to_rgba8(), &tp);
+        }
     }
     Some(tex(ctx, "t", &image::open(&tp).ok()?.to_rgba8()))
 }

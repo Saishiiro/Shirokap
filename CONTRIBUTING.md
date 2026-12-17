@@ -66,6 +66,7 @@ src/
   video.rs       video recorder (copy of the exe next to OBS, started by the tray): replay buffer in memory, recording
   vidctl.rs      tray side of the video: starts and stops the recorder, sends it the commands
   vidcfg.rs      video settings turned into OBS values (presets), size estimates, state shared with the menus
+  vdec.rs        video decoding with the Windows decoders (Media Foundation): duration, thumbnail, viewer player
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
@@ -87,6 +88,7 @@ src/
     welcome.rs   welcome screen
     keywin.rs    "Shortcut" window opened from the tray (modern style)
     video_set.rs Settings > Video page (engine, replay, quality, capture, notification)
+    vplayer.rs   video playback controls in the viewer
 tools/
   build-icons.py rebuilds the icon font (assets/fonts/Lucide-subset.ttf)
 ```
@@ -180,6 +182,7 @@ src/
   video.rs       enregistreur vidéo (copie de l'exe à côté d'OBS, lancée par le tray) : replay en mémoire, enregistrement
   vidctl.rs      côté tray de la vidéo : lance et arrête l'enregistreur, lui passe les commandes
   vidcfg.rs      réglages vidéo traduits pour OBS (presets), estimations de poids, état partagé avec les menus
+  vdec.rs        décodage des vidéos par les décodeurs de Windows (Media Foundation) : durée, vignette, lecteur de la visionneuse
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations
@@ -201,6 +204,7 @@ src/
     welcome.rs   écran d'accueil
     keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
     video_set.rs page Paramètres > Vidéo (moteur, replay, qualité, capture, notification)
+    vplayer.rs   commandes de lecture des vidéos dans la visionneuse
 tools/
   build-icons.py reconstruit la police d'icônes (assets/fonts/Lucide-subset.ttf)
 ```

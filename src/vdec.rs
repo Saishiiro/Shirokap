@@ -1,0 +1,435 @@
+//! Lecture des vidéos avec les décodeurs de Windows (Media Foundation) : durée, vignette, et un
+//! lecteur qui décode dans un fil à part pour la visionneuse de la galerie. Rien à télécharger :
+//! H.264 se lit sur tous les Windows ; HEVC et AV1 si leur extension Windows est installée.
+
+use eframe::egui::{self, Color32, ColorImage};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+use windows::{
+    core::HSTRING,
+    Win32::{
+        Media::MediaFoundation::*,
+        System::Com::{CoInitializeEx, StructuredStorage::PROPVARIANT, COINIT_MULTITHREADED},
+    },
+};
+
+/// Les vidéos ne sont jamais décodées plus grandes que ça (la visionneuse reste fluide).
+pub const MAX: (u32, u32) = (1920, 1080);
+
+const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+
+/// Media Foundation démarré pour ce processus, COM prêt pour ce fil. Toujours dans un fil à nous
+/// (jamais celui d'une fenêtre, qui a son propre mode COM).
+fn init() {
+    use std::sync::Once;
+    static START: Once = Once::new();
+    unsafe {
+        // déjà initialisé autrement sur ce fil (fenêtre) : sans importance, l'erreur est ignorée
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    START.call_once(|| unsafe {
+        let _ = MFStartup(MF_VERSION, MFSTARTUP_LITE);
+    });
+}
+
+/// Un fichier ouvert, décodé en images RGB32 (redimensionnées si besoin).
+struct Reader {
+    r: IMFSourceReader,
+    w: u32,
+    h: u32,
+    stride: i32,
+    duration: f64,
+}
+
+/// Une image décodée : son instant (secondes) et ses pixels.
+pub struct Frame {
+    pub pts: f64,
+    pub img: ColorImage,
+}
+
+enum Read {
+    Frame(Frame),
+    End,
+}
+
+impl Reader {
+    fn open(path: &Path, max: (u32, u32)) -> Option<Reader> {
+        init();
+        unsafe {
+            let mut attrs = None;
+            MFCreateAttributes(&mut attrs, 1).ok()?;
+            let attrs = attrs?;
+            // conversion en RGB et redimensionnement par Media Foundation
+            attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1).ok()?;
+            let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), &attrs).ok()?;
+            let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
+            r.SetStreamSelection(VIDEO, true).ok()?;
+            let native = r.GetNativeMediaType(VIDEO, 0).ok()?;
+            let fs = native.GetUINT64(&MF_MT_FRAME_SIZE).ok()?;
+            let (nw, nh) = ((fs >> 32) as u32, (fs & 0xffff_ffff) as u32);
+            let mt = MFCreateMediaType().ok()?;
+            mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).ok()?;
+            mt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32).ok()?;
+            let k = (max.0 as f64 / nw.max(1) as f64).min(max.1 as f64 / nh.max(1) as f64).min(1.0);
+            let (w, h) = (((nw as f64 * k) as u32).max(2) & !1, ((nh as f64 * k) as u32).max(2) & !1);
+            if (w, h) != (nw, nh) {
+                let _ = mt.SetUINT64(&MF_MT_FRAME_SIZE, ((w as u64) << 32) | h as u64);
+            }
+            if r.SetCurrentMediaType(VIDEO, None, &mt).is_err() {
+                // redimensionnement refusé : taille d'origine
+                let _ = mt.DeleteItem(&MF_MT_FRAME_SIZE);
+                r.SetCurrentMediaType(VIDEO, None, &mt).ok()?;
+            }
+            let duration = r
+                .GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION)
+                .ok()
+                .and_then(|v| u64::try_from(&v).ok())
+                .map(|d| d as f64 / 1e7)
+                .unwrap_or(0.0);
+            let mut rd = Reader { r, w: 0, h: 0, stride: 0, duration };
+            rd.read_format()?;
+            Some(rd)
+        }
+    }
+
+    /// Taille et pas des lignes des images en sortie (relus si le format change en route).
+    fn read_format(&mut self) -> Option<()> {
+        unsafe {
+            let cur = self.r.GetCurrentMediaType(VIDEO).ok()?;
+            let fs = cur.GetUINT64(&MF_MT_FRAME_SIZE).ok()?;
+            self.w = (fs >> 32) as u32;
+            self.h = (fs & 0xffff_ffff) as u32;
+            self.stride = cur.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|s| s as i32).unwrap_or(self.w as i32 * 4);
+        }
+        Some(())
+    }
+
+    fn seek(&self, secs: f64) {
+        let pos = PROPVARIANT::from((secs.max(0.0) * 1e7) as i64);
+        unsafe {
+            let _ = self.r.SetCurrentPosition(&windows::core::GUID::zeroed(), &pos);
+        }
+    }
+
+    fn read(&mut self) -> Option<Read> {
+        loop {
+            let (mut flags, mut ts, mut sample) = (0u32, 0i64, None);
+            unsafe { self.r.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).ok()? };
+            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                return Some(Read::End);
+            }
+            if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0 {
+                self.read_format()?;
+            }
+            let Some(sample) = sample else { continue }; // trou dans le flux
+            return self.convert(&sample, ts as f64 / 1e7).map(Read::Frame);
+        }
+    }
+
+    /// Pixels BGRA de Media Foundation → image egui (opaque).
+    fn convert(&self, sample: &IMFSample, pts: f64) -> Option<Frame> {
+        unsafe {
+            let buf = sample.ConvertToContiguousBuffer().ok()?;
+            let (w, h) = (self.w as usize, self.h as usize);
+            let mut px = vec![Color32::BLACK; w * h];
+            // tampon 2D : son vrai pas de ligne (une image peut être rangée de bas en haut)
+            let mut copied = false;
+            if let Ok(b2) = windows::core::Interface::cast::<IMF2DBuffer>(&buf) {
+                let (mut p, mut pitch) = (std::ptr::null_mut(), 0i32);
+                if b2.Lock2D(&mut p, &mut pitch).is_ok() {
+                    copy_rows(p, pitch, w, h, &mut px);
+                    let _ = b2.Unlock2D();
+                    copied = true;
+                }
+            }
+            if !copied {
+                let (mut p, mut len) = (std::ptr::null_mut(), 0u32);
+                buf.Lock(&mut p, None, Some(&mut len)).ok()?;
+                let pitch = if self.stride != 0 { self.stride } else { w as i32 * 4 };
+                let need = pitch.unsigned_abs() as usize * h;
+                if (len as usize) >= need {
+                    // pas négatif : la première ligne est la dernière du tampon
+                    let start = if pitch < 0 { p.add(need - pitch.unsigned_abs() as usize) } else { p };
+                    copy_rows(start, pitch, w, h, &mut px);
+                }
+                let _ = buf.Unlock();
+            }
+            Some(Frame { pts, img: ColorImage { size: [w, h], pixels: px } })
+        }
+    }
+}
+
+unsafe fn copy_rows(p: *const u8, pitch: i32, w: usize, h: usize, out: &mut [Color32]) {
+    for y in 0..h {
+        let row = std::slice::from_raw_parts(p.offset(y as isize * pitch as isize), w * 4);
+        let dst = &mut out[y * w..(y + 1) * w];
+        for (d, s) in dst.iter_mut().zip(row.chunks_exact(4)) {
+            *d = Color32::from_rgb(s[2], s[1], s[0]);
+        }
+    }
+}
+
+/// Une image de la vidéo vers `secs` (pour une vignette), au plus `max` pixels. Dans un fil à nous.
+fn frame_at(path: &Path, secs: f64, max: (u32, u32)) -> Option<(image::RgbaImage, f64)> {
+    let mut r = Reader::open(path, max)?;
+    let at = secs.min((r.duration - 0.1).max(0.0));
+    if at > 0.0 {
+        r.seek(at);
+    }
+    let mut last = None;
+    // depuis l'image clé d'avant : on avance jusqu'au bon instant (quelques images au plus)
+    for _ in 0..240 {
+        match r.read()? {
+            Read::Frame(f) => {
+                let done = f.pts + 0.02 >= at;
+                last = Some(f);
+                if done {
+                    break;
+                }
+            }
+            Read::End => break,
+        }
+    }
+    let f = last?;
+    let [w, h] = f.img.size;
+    let raw: Vec<u8> = f.img.pixels.iter().flat_map(|c| [c.r(), c.g(), c.b(), 255]).collect();
+    Some((image::RgbaImage::from_raw(w as u32, h as u32, raw)?, r.duration))
+}
+
+/// Fichier où la durée d'une vidéo est notée, à côté de sa vignette.
+pub fn meta_path(video: &Path) -> PathBuf {
+    crate::common::thumb_path(video).with_extension("dur")
+}
+
+/// Crée la vignette d'une vidéo (une image prise vers 1 s) et note sa durée. Le décodage se fait
+/// dans un fil à part (Media Foundation y a son propre mode COM).
+pub fn make_thumb(video: &Path) -> bool {
+    let video = video.to_path_buf();
+    std::thread::spawn(move || {
+        let Some((img, dur)) = frame_at(&video, 1.0, (960, 540)) else { return false };
+        crate::common::make_thumb(&img, &crate::common::thumb_path(&video));
+        let _ = std::fs::write(meta_path(&video), format!("{dur:.3}"));
+        true
+    })
+    .join()
+    .unwrap_or(false)
+}
+
+/// Durée notée avec la vignette (secondes).
+pub fn duration(video: &Path) -> Option<f64> {
+    std::fs::read_to_string(meta_path(video)).ok()?.trim().parse().ok()
+}
+
+// ---------- lecteur ----------
+enum Cmd {
+    /// aller à cet instant ; le numéro distingue les demandes (les images d'avant sont ignorées)
+    Seek(f64, u64),
+}
+
+enum Msg {
+    Frame(u64, Frame),
+    End(u64),
+}
+
+/// Lecteur de la visionneuse : un fil décode quelques images d'avance, l'interface montre celle qui
+/// correspond à l'horloge de lecture.
+pub struct Player {
+    cmd: mpsc::Sender<Cmd>,
+    rx: mpsc::Receiver<Msg>,
+    gen: u64,
+    pub duration: f64,
+    /// position (secondes) quand la lecture est en pause, ou au moment où elle a repris
+    base: f64,
+    since: Option<Instant>,
+    /// image décodée pas encore due
+    pending: Option<Frame>,
+    /// on attend la première image après un déplacement (montrée même en pause)
+    waiting: bool,
+    ended: bool,
+    /// une image a déjà été montrée
+    pub shown: bool,
+}
+
+impl Player {
+    pub fn open(path: &Path) -> Option<Player> {
+        let (cmd, cmd_rx) = mpsc::channel::<Cmd>();
+        let (tx, rx) = mpsc::sync_channel::<Msg>(3);
+        let (info_tx, info_rx) = mpsc::channel::<Option<f64>>();
+        let path = path.to_path_buf();
+        std::thread::spawn(move || {
+            let Some(mut r) = Reader::open(&path, MAX) else {
+                let _ = info_tx.send(None);
+                return;
+            };
+            let _ = info_tx.send(Some(r.duration));
+            let mut gen = 0u64;
+            let mut skip_to = 0.0f64;
+            let mut ended = false;
+            'run: loop {
+                // dernière demande de déplacement (les précédentes sont dépassées)
+                let mut seek = None;
+                let next = if ended { cmd_rx.recv().ok() } else { cmd_rx.try_recv().ok() };
+                if ended && next.is_none() {
+                    return; // lecteur fermé
+                }
+                if let Some(Cmd::Seek(t, g)) = next {
+                    seek = Some((t, g));
+                }
+                while let Ok(Cmd::Seek(t, g)) = cmd_rx.try_recv() {
+                    seek = Some((t, g));
+                }
+                if let Some((t, g)) = seek {
+                    gen = g;
+                    skip_to = t;
+                    ended = false;
+                    r.seek(t);
+                }
+                match r.read() {
+                    Some(Read::Frame(f)) => {
+                        // depuis l'image clé d'avant : on saute jusqu'à l'instant demandé
+                        if f.pts + 0.02 < skip_to {
+                            continue;
+                        }
+                        let mut msg = Msg::Frame(gen, f);
+                        loop {
+                            match tx.try_send(msg) {
+                                Ok(()) => break,
+                                Err(mpsc::TrySendError::Full(m)) => {
+                                    msg = m;
+                                    // file pleine : on attend, mais un déplacement passe avant
+                                    match cmd_rx.recv_timeout(Duration::from_millis(5)) {
+                                        Ok(Cmd::Seek(t, g)) => {
+                                            gen = g;
+                                            skip_to = t;
+                                            r.seek(t);
+                                            continue 'run;
+                                        }
+                                        Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                                    }
+                                }
+                                Err(mpsc::TrySendError::Disconnected(_)) => return,
+                            }
+                        }
+                    }
+                    Some(Read::End) | None => {
+                        ended = true;
+                        if tx.send(Msg::End(gen)).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        let duration = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
+        Some(Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false })
+    }
+
+    pub fn playing(&self) -> bool {
+        self.since.is_some()
+    }
+
+    /// Position de lecture (secondes).
+    pub fn pos(&self) -> f64 {
+        let p = self.base + self.since.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
+        if self.duration > 0.0 {
+            p.min(self.duration)
+        } else {
+            p
+        }
+    }
+
+    pub fn play(&mut self) {
+        if self.since.is_some() {
+            return;
+        }
+        if self.ended && self.pos() >= self.duration - 0.05 {
+            self.seek(0.0); // fini : on recommence
+        }
+        self.since = Some(Instant::now());
+    }
+
+    pub fn pause(&mut self) {
+        self.base = self.pos();
+        self.since = None;
+    }
+
+    pub fn toggle(&mut self) {
+        if self.playing() {
+            self.pause()
+        } else {
+            self.play()
+        }
+    }
+
+    pub fn seek(&mut self, secs: f64) {
+        let t = secs.clamp(0.0, self.duration.max(0.0));
+        self.gen += 1;
+        let _ = self.cmd.send(Cmd::Seek(t, self.gen));
+        self.base = t;
+        if self.since.is_some() {
+            self.since = Some(Instant::now());
+        }
+        self.pending = None;
+        self.waiting = true;
+        self.ended = false;
+    }
+
+    /// Met dans `tex` l'image due à la position de lecture. Vrai si l'image a changé.
+    pub fn tick(&mut self, ctx: &egui::Context, tex: &mut egui::TextureHandle) -> bool {
+        let now = self.pos();
+        let mut show: Option<Frame> = None;
+        loop {
+            let msg = match self.pending.take() {
+                Some(f) => Msg::Frame(self.gen, f),
+                None => match self.rx.try_recv() {
+                    Ok(m) => m,
+                    Err(_) => break,
+                },
+            };
+            match msg {
+                Msg::Frame(g, _) if g != self.gen => {}
+                Msg::Frame(_, f) => {
+                    if self.waiting {
+                        // première image après un déplacement : montrée tout de suite
+                        self.waiting = false;
+                        show = Some(f);
+                        if !self.playing() {
+                            break;
+                        }
+                    } else if f.pts <= now + 0.005 {
+                        show = Some(f);
+                    } else {
+                        self.pending = Some(f);
+                        break;
+                    }
+                }
+                Msg::End(g) if g == self.gen => {
+                    self.ended = true;
+                    break;
+                }
+                Msg::End(_) => {}
+            }
+        }
+        if self.playing() {
+            if self.ended && self.pending.is_none() && now >= self.duration - 0.02 {
+                self.base = self.duration;
+                self.since = None; // fin de la vidéo : pause sur la dernière image
+            }
+            ctx.request_repaint_after(Duration::from_millis(8));
+        } else if self.waiting {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+        match show {
+            Some(f) => {
+                tex.set(f.img, egui::TextureOptions::LINEAR);
+                self.shown = true;
+                true
+            }
+            None => false,
+        }
+    }
+}

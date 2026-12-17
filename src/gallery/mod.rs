@@ -23,6 +23,7 @@ mod settings;
 pub(crate) mod ui_kit;
 mod views;
 mod video_set;
+mod vplayer;
 
 use form::*;
 use hotkeys::*;
@@ -119,7 +120,7 @@ struct App {
     search: String,
     sort: Sort,
     favs_only: bool,
-    kind: u8, // filtre par type : 0 tout, 1 images, 2 GIF (retenu)
+    kind: u8, // filtre par type : 0 tout, 1 images, 2 GIF, 3 vidéos (retenu)
     thumb_w: f32,
     thumbs: HashMap<PathBuf, Option<TextureHandle>>,
     thumb_born: HashMap<PathBuf, Instant>, // moment du chargement de chaque miniature (pour son fondu)
@@ -127,6 +128,13 @@ struct App {
     full: Option<(PathBuf, TextureHandle)>,
     /// GIF affiché dans la visionneuse : son animation
     gif_play: Option<(PathBuf, crate::gifplay::GifPlayer)>,
+    /// vidéo de la visionneuse : son lecteur, s'il a pu l'ouvrir
+    vplay: Option<(PathBuf, crate::vdec::Player)>,
+    vplay_failed: bool,
+    /// position de lecture qu'on glisse : la vidéo jouait-elle avant ?
+    vscrub: Option<bool>,
+    /// durée des vidéos de la grille (notée avec leur vignette)
+    durs: HashMap<PathBuf, Option<f64>>,
     zoom: crate::zoom::Zoom,
     autostart: bool,
     admin_start: bool, // tâche « lancer en administrateur » présente
@@ -264,13 +272,17 @@ impl App {
                 _ => Sort::Newest,
             },
             favs_only: ui_state.favs_only,
-            kind: ui_state.kind.min(2),
+            kind: ui_state.kind.min(3),
             thumb_w: ui_state.thumb_w.clamp(120.0, 420.0),
             thumbs: HashMap::new(),
             thumb_born: HashMap::new(),
             view: None,
             full: None,
             gif_play: None,
+            vplay: None,
+            vplay_failed: false,
+            vscrub: None,
+            durs: HashMap::new(),
             zoom: Default::default(),
             autostart: autostart_enabled(),
             admin_start: admin_task_exists(),
@@ -349,7 +361,7 @@ impl App {
         let vis = self.visible();
         // nombre de captures de chaque type avec les autres filtres (dossier, favoris, recherche) : les
         // pastilles de type montrent ce qu'on verrait en cliquant
-        let mut counts = [0usize; 3];
+        let mut counts = [0usize; 4];
         let q = self.search.to_lowercase();
         for (i, it) in self.items.iter().enumerate() {
             if self.passes(i, &q) {
@@ -746,6 +758,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
         if self.view.is_none() {
             self.gif_play = None; // visionneuse fermée : l'animation s'arrête
+            self.vplay = None; // et la vidéo (son fil de décodage avec)
         }
         // réglages changés ailleurs (menu du tray) : on les reprend, sans perdre ce qui est en cours ici
         let m = config_mtime();
@@ -1347,13 +1360,15 @@ pub(crate) mod anim {
 struct VisGroups {
     vis: Vec<usize>,
     groups: Vec<(String, Vec<usize>)>,
-    counts: [usize; 3], // captures par type (1 images, 2 GIF) avec les autres filtres
+    counts: [usize; 4], // captures par type (1 images, 2 GIF, 3 vidéos) avec les autres filtres
 }
 
-/// Type d'une capture, pour le filtre de la galerie : 1 image (PNG, JPEG), 2 GIF.
+/// Type d'une capture, pour le filtre de la galerie : 1 image (PNG, JPEG), 2 GIF, 3 vidéo.
 fn kind_of(p: &Path) -> u8 {
     if is_gif(p) {
         2
+    } else if is_video(p) {
+        3
     } else {
         1
     }

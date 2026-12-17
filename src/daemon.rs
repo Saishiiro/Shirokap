@@ -1394,7 +1394,8 @@ pub fn run() {
                 Cmd::Edit(p) => open_editor(&mut gallery, &p),
                 Cmd::Pick => pick_at = Some(now + Duration::from_secs(3)),
                 Cmd::PinLast => {
-                    if let Some(i) = list_items(&cfg.save_dir).first() {
+                    // une vidéo ne s'épingle pas : la dernière image ou le dernier GIF
+                    if let Some(i) = list_items(&cfg.save_dir).iter().find(|i| !is_video(&i.path)) {
                         let s = i.path.display().to_string();
                         let _ = spawn_self(&["--pin", s.as_str()]);
                     }

@@ -799,7 +799,9 @@ fn scan(dir: &Path, folder: &str, out: &mut Vec<Item>) {
         for e in rd.flatten() {
             let p = e.path();
             let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
-            if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif") {
+            // les fichiers cachés (« .shirokap-… ») sont des vidéos en cours d'écriture
+            let hidden = e.file_name().to_string_lossy().starts_with('.');
+            if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "mp4" | "m4v" | "mov") && !hidden {
                 if let Ok(m) = e.metadata() {
                     if let Ok(t) = m.modified() {
                         out.push(Item { path: p, folder: folder.to_string(), modified: t, size: m.len() });
@@ -1157,9 +1159,19 @@ pub fn is_gif(p: &Path) -> bool {
     p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("gif"))
 }
 
+/// Une vidéo (clip ou enregistrement) : copiée comme fichier, lue par les décodeurs de Windows.
+pub fn is_video(p: &Path) -> bool {
+    p.extension().and_then(|x| x.to_str()).is_some_and(|x| ["mp4", "m4v", "mov"].iter().any(|v| x.eq_ignore_ascii_case(v)))
+}
+
+/// Une vidéo gardée par le replay (« ….clip.mp4 »).
+pub fn is_clip(p: &Path) -> bool {
+    is_video(p) && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.to_ascii_lowercase().ends_with(".clip"))
+}
+
 pub fn copy_last(cfg: &Config) {
     if let Some(it) = list_items(&cfg.save_dir).first() {
-        if is_gif(&it.path) {
+        if is_gif(&it.path) || is_video(&it.path) {
             copy_files(std::slice::from_ref(&it.path));
         } else if let Ok(i) = image::open(&it.path) {
             copy_to_clipboard(&i.to_rgba8());

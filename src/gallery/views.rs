@@ -6,7 +6,8 @@ impl App {
     /// Image suivante du diaporama : toujours par date de capture, dans l'ordre choisi,
     /// quel que soit le tri de la galerie (le filtre et la recherche sont respectés).
     pub(super) fn slide_next(&self, vis: &[usize], cur: usize) -> usize {
-        let mut order: Vec<usize> = vis.to_vec();
+        // les vidéos se regardent à part : le diaporama passe dessus (sauf s'il n'y a qu'elles)
+        let mut order: Vec<usize> = vis.iter().copied().filter(|&i| i == cur || !is_video(&self.items[i].path)).collect();
         order.sort_by(|&a, &b| {
             (self.items[a].modified, file_name(&self.items[a].path))
                 .cmp(&(self.items[b].modified, file_name(&self.items[b].path)))
@@ -230,8 +231,28 @@ impl App {
         };
         let path = self.items[v].path.clone();
         let (size, modified) = (self.items[v].size, self.items[v].modified);
+        let video = is_video(&path);
         if self.full.as_ref().map(|f| f.0 != path).unwrap_or(true) {
-            self.full = image::open(&path).ok().map(|i| (path.clone(), tex(ctx, "full", &i.to_rgba8())));
+            self.full = if video {
+                // vidéo : sa vignette en attendant la première image décodée
+                Some((path.clone(), video_poster(ctx, &path)))
+            } else {
+                image::open(&path).ok().map(|i| (path.clone(), tex(ctx, "full", &i.to_rgba8())))
+            };
+        }
+        if video {
+            if self.vplay.as_ref().map(|v| v.0 != path).unwrap_or(true) {
+                self.vplay = crate::vdec::Player::open(&path).map(|mut p| {
+                    p.play(); // un clip se lit tout de suite
+                    (path.clone(), p)
+                });
+                self.vplay_failed = self.vplay.is_none();
+            }
+            if let (Some((_, pl)), Some((_, t))) = (self.vplay.as_mut(), self.full.as_mut()) {
+                pl.tick(ctx, t);
+            }
+        } else {
+            self.vplay = None;
         }
         // GIF animé : la texture suit l'animation
         let gif = is_gif(&path);
@@ -256,7 +277,12 @@ impl App {
         let danger = if ctx.style().visuals.dark_mode { col(248, 113, 113) } else { col(185, 28, 28) };
         // étoile des favoris : or clair sur thème sombre, or foncé sur thème clair
         let gold = if ctx.style().visuals.dark_mode { col(251, 191, 36) } else { col(161, 98, 7) };
-        let dims = handle.as_ref().map(|t| format!("{}×{}", t.size()[0], t.size()[1])).unwrap_or_default();
+        let dims = if video {
+            // durée plutôt que la taille de l'image décodée
+            self.vplay.as_ref().map(|v| crate::vidcfg::clock(v.1.duration.round() as u64)).unwrap_or_default()
+        } else {
+            handle.as_ref().map(|t| format!("{}×{}", t.size()[0], t.size()[1])).unwrap_or_default()
+        };
         let when_fmt = format!("{} %H:%M", dfmt(true));
         let when = chrono::DateTime::<chrono::Local>::from(modified).format(&when_fmt).to_string();
         let mut bar_gap: Option<Rect> = None;
@@ -281,7 +307,13 @@ impl App {
                         });
                     },
                     |ui| {
-                        let copy_tip = if gif { tr("Copier le GIF (en fichier, il reste animé une fois collé)") } else { tr("Copier l'image dans le presse-papiers") };
+                        let copy_tip = if video {
+                            tr("Copier la vidéo (en fichier, à coller dans une discussion, un mail…)")
+                        } else if gif {
+                            tr("Copier le GIF (en fichier, il reste animé une fois collé)")
+                        } else {
+                            tr("Copier l'image dans le presse-papiers")
+                        };
                         if pill(ui, icons::COPY, tr("Copier")).on_hover_text(copy_tip).clicked() {
                             copy = true;
                         }
@@ -291,7 +323,8 @@ impl App {
                         } else {
                             (icons::ANNOTATE, tr("Annoter"), tr("Ouvrir l'éditeur d'annotations"))
                         };
-                        if accent_pill(ui, ai, al).on_hover_text(at).clicked() {
+                        // une vidéo n'a pas encore d'éditeur
+                        if !video && accent_pill(ui, ai, al).on_hover_text(at).clicked() {
                             annotate = true;
                         }
                         let (fav_tip, fav_col) = if fav { (tr("Retirer des favoris (F)"), gold) } else { (tr("Ajouter aux favoris (F)"), ui.visuals().text_color()) };
@@ -309,8 +342,10 @@ impl App {
                                 }
                             };
                             item(ui, icons::RENAME, tr("Renommer"), "", &mut ren);
-                            item(ui, icons::PIN, tr("Épingler à l'écran"), "", &mut pin);
-                            item(ui, icons::EDIT_EXT, tr("Modifier dans l'éditeur externe"), "", &mut edit);
+                            if !video {
+                                item(ui, icons::PIN, tr("Épingler à l'écran"), "", &mut pin);
+                                item(ui, icons::EDIT_EXT, tr("Modifier dans l'éditeur externe"), "", &mut edit);
+                            }
                             ui.separator();
                             item(ui, icons::EXTERNAL, tr("Ouvrir avec l'application par défaut"), "", &mut open_ext);
                             item(ui, icons::FOLDER_OPEN, tr("Afficher dans le dossier"), "", &mut show_dir);
@@ -341,7 +376,10 @@ impl App {
             self.view = None;
             return;
         }
-        if copy && gif {
+        if copy && video {
+            copy_files(std::slice::from_ref(&path));
+            self.status = ic(icons::COPY, tr("Vidéo copiée : Ctrl+V dans une discussion, un mail, l'Explorateur…"));
+        } else if copy && gif {
             copy_files(std::slice::from_ref(&path));
             self.status = ic(icons::COPY, tr("GIF copié : Ctrl+V dans une discussion, un mail, l'Explorateur…"));
         } else if copy {
@@ -452,7 +490,14 @@ impl App {
         if k.4 {
             tfav = true;
         }
-        if k.6 || toggle_show {
+        // vidéo : Espace lit / met en pause (le diaporama reste dans « Plus… »)
+        if k.6 && video {
+            if let Some((_, pl)) = self.vplay.as_mut() {
+                pl.toggle();
+                self.zoom.wake(ui);
+            }
+        }
+        if (k.6 && !video) || toggle_show {
             self.slideshow = !self.slideshow;
             self.slide_at = Instant::now();
             self.zoom.wake(ui); // la pilule du diaporama se montre un instant
@@ -534,6 +579,20 @@ impl App {
             if !flying {
                 ui.painter_at(area).image(t.id(), shown, uv(), Color32::from_white_alpha((k * 255.0) as u8));
             }
+            // vidéo : un clic sur l'image lit / met en pause ; gros bouton au centre en pause
+            if video {
+                if let Some((_, pl)) = self.vplay.as_mut() {
+                    if resp.clicked() || vplayer::play_overlay(ui, r.center(), !pl.playing() && self.vscrub.is_none()) {
+                        pl.toggle();
+                    }
+                } else if self.vplay_failed {
+                    let msg = tr("Windows ne sait pas lire cette vidéo (format sans son extension). « Plus… > Ouvrir avec l'application par défaut » reste possible.");
+                    let g = ui.painter().layout(msg.to_string(), FontId::proportional(13.5), Color32::WHITE, (r.width() - 40.0).clamp(120.0, 420.0));
+                    let bx = Rect::from_center_size(r.center(), g.size() + vec2(28.0, 20.0));
+                    ui.painter().rect_filled(bx, 12.0, Color32::from_black_alpha(190));
+                    ui.painter().galley(bx.min + vec2(14.0, 10.0), g, Color32::WHITE);
+                }
+            }
 
             // précédente / suivante : boutons ronds sur les côtés, visibles quand la souris est sur l'image
             let near = ui.rect_contains_pointer(area);
@@ -576,7 +635,14 @@ impl App {
             } else {
                 ctx.animate_bool_with_time(egui::Id::new("slide_pill_bar"), false, 0.0);
             }
-            self.zoom.controls(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"));
+            if let (true, Some((_, pl))) = (video, self.vplay.as_mut()) {
+                let awake = self.zoom.awake(ui);
+                if vplayer::video_controls(ui, area, pl, &mut self.vscrub, awake, is_clip(&path)) {
+                    self.zoom.wake(ui);
+                }
+            } else {
+                self.zoom.controls(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"));
+            }
             if let Some(d) = go {
                 let n = pos as i32 + d;
                 if n >= 0 && (n as usize) < vis.len() {
@@ -977,5 +1043,17 @@ fn hours_panel(ui: &mut egui::Ui, size: Vec2, since: f32, per_hour: &[usize; 24]
     }
     if let Some(t) = tip {
         hover.on_hover_text_at_pointer(t);
+    }
+}
+
+/// Image d'attente d'une vidéo dans la visionneuse : sa vignette (créée si besoin), sinon du noir.
+fn video_poster(ctx: &egui::Context, path: &Path) -> TextureHandle {
+    let tp = thumb_path(path);
+    if !tp.exists() {
+        crate::vdec::make_thumb(path);
+    }
+    match image::open(&tp) {
+        Ok(i) => tex(ctx, "full", &i.to_rgba8()),
+        Err(_) => tex(ctx, "full", &image::RgbaImage::from_pixel(320, 180, image::Rgba([0, 0, 0, 255]))),
     }
 }

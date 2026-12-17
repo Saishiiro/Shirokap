@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 649] = [
+pub static TABLE: [[&str; 5]; 655] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -652,4 +652,10 @@ pub static TABLE: [[&str; 5]; 649] = [
     ["≈ {0}/min", "≈ {0}/min", "≈ {0}/min", "≈ {0}/Min.", "≈ {0}/分钟"],
     ["Le replay démarre", "Replay is starting", "La repetición se está iniciando", "Replay startet", "回放正在启动"],
     ["Réessaie dans un instant.", "Try again in a moment.", "Vuelve a intentarlo en un momento.", "Versuche es gleich noch einmal.", "请稍后再试。"],
+    ["Copier la vidéo", "Copy the video", "Copiar el vídeo", "Video kopieren", "复制视频"],
+    ["Copier la vidéo (en fichier, à coller dans une discussion, un mail…)", "Copy the video (as a file, to paste in a chat, an email…)", "Copiar el vídeo (como archivo, para pegarlo en un chat, un correo…)", "Video kopieren (als Datei, zum Einfügen in einen Chat, eine E-Mail…)", "复制视频（作为文件，可粘贴到聊天、邮件等）"],
+    ["Lecture / pause (Espace)", "Play / pause (Space)", "Reproducir / pausa (Espacio)", "Wiedergabe / Pause (Leertaste)", "播放 / 暂停（空格）"],
+    ["Vidéo copiée : Ctrl+V dans une discussion, un mail, l'Explorateur…", "Video copied: Ctrl+V in a chat, an email, File Explorer…", "Vídeo copiado: Ctrl+V en un chat, un correo, el Explorador…", "Video kopiert: Strg+V in einem Chat, einer E-Mail, im Explorer…", "视频已复制：在聊天、邮件或资源管理器中按 Ctrl+V"],
+    ["Vidéos", "Videos", "Vídeos", "Videos", "视频"],
+    ["Windows ne sait pas lire cette vidéo (format sans son extension). « Plus… > Ouvrir avec l'application par défaut » reste possible.", "Windows can't play this video (its format extension isn't installed). “More… > Open with the default app” still works.", "Windows no puede reproducir este vídeo (falta la extensión de su formato). «Más… > Abrir con la aplicación predeterminada» sigue disponible.", "Windows kann dieses Video nicht abspielen (die Erweiterung für sein Format fehlt). „Mehr… > Mit der Standard-App öffnen“ geht weiterhin.", "Windows 无法播放此视频（未安装该格式的扩展）。仍可使用“更多… > 用默认应用打开”。"],
 ];
