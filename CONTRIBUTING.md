@@ -89,6 +89,7 @@ src/
     keywin.rs    "Shortcut" window opened from the tray (modern style)
     video_set.rs Settings > Video page (engine, replay, quality, capture, notification)
     vplayer.rs   video playback controls in the viewer
+    home.rs      "Gallery" page: constellation, breathing logo or still logo
 tools/
   build-icons.py rebuilds the icon font (assets/fonts/Lucide-subset.ttf)
 ```
@@ -205,6 +206,7 @@ src/
     keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
     video_set.rs page Paramètres > Vidéo (moteur, replay, qualité, capture, notification)
     vplayer.rs   commandes de lecture des vidéos dans la visionneuse
+    home.rs      page « Galerie » : constellation, logo qui respire ou logo fixe
 tools/
   build-icons.py reconstruit la police d'icônes (assets/fonts/Lucide-subset.ttf)
 ```

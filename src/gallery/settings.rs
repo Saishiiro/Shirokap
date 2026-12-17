@@ -148,6 +148,7 @@ impl App {
                 c.slide_secs = d.slide_secs;
                 c.slide_gif_full = d.slide_gif_full;
                 c.tray_menu = d.tray_menu;
+                c.gallery_home = d.gallery_home;
             }
             SetCat::Privacy => c.blocklist = d.blocklist,
             SetCat::System => c.language = d.language,
@@ -543,6 +544,17 @@ impl App {
                 },
             );
             toggle_row(ui, rows, tr("Laisser les GIF se finir"), tr("Dans le diaporama, un GIF reste affiché jusqu'à la fin de son animation, même s'il dure plus longtemps."), &mut c.slide_gif_full);
+        });
+        group(ui, tr("Galerie"), |ui, rows| {
+            row(
+                ui,
+                rows,
+                tr("Page « Galerie »"),
+                tr("Ce qu'on voit en cliquant sur « Galerie » dans le menu : tes captures en constellation (une étoile chacune), le logo qui respire doucement, ou le logo fixe. L'animation s'arrête quand la fenêtre n'est pas au premier plan."),
+                |ui| {
+                    segmented(ui, &mut c.gallery_home, &[("stars".to_string(), tr("Constellation")), ("breathe".to_string(), tr("Logo animé")), ("still".to_string(), tr("Logo fixe"))]);
+                },
+            );
         });
         group(ui, tr("Menu de l'icône du tray"), |ui, rows| {
             row(

@@ -416,24 +416,46 @@ pub(crate) fn nav_item<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, tab:
     }
 }
 
-/// Titre « Galerie » du menu latéral, au-dessus de ses types : il ne se remplit pas (c'est le type
-/// choisi qui se remplit), mais passe en gras quand la galerie est ouverte.
-pub(crate) fn nav_head(ui: &mut egui::Ui, open: bool, icon: &str, label: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
-    if resp.hovered() {
+/// Entrée « Galerie » du menu latéral, au-dessus de ses onglets. Elle se remplit de la couleur
+/// d'accent quand sa page est ouverte (`selected`), passe en gras quand un onglet de la galerie l'est
+/// (`open`). À droite, un petit bouton plie ou déplie les onglets (flèche vers le bas : dépliés).
+/// Renvoie le clic sur l'entrée et celui sur le bouton.
+pub(crate) fn nav_head(ui: &mut egui::Ui, selected: bool, open: bool, unfolded: bool, icon: &str, label: &str) -> (egui::Response, egui::Response) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::click());
+    let fold = Rect::from_center_size(pos2(rect.max.x - 21.0, rect.center().y), vec2(26.0, 26.0));
+    let fresp = ui.interact(fold, resp.id.with("fold"), Sense::click());
+    if resp.hovered() || fresp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
+    let ctx = ui.ctx().clone();
+    let hk = ctx.animate_bool_with_time(resp.id.with("hov"), resp.hovered() && !fresp.hovered(), super::anim::HOVER);
+    let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), selected, super::anim::PAGE, egui::emath::easing::cubic_out);
+    let fk = ctx.animate_bool_with_time(fresp.id.with("hov"), fresp.hovered(), super::anim::HOVER);
+    let uk = ctx.animate_bool_with_time_and_easing(resp.id.with("unfold"), unfolded, 0.22, egui::emath::easing::cubic_out);
     let v = ui.visuals();
+    let acc = accent_of(v);
     let p = ui.painter();
-    if hk > 0.01 {
-        p.rect_filled(rect, 19.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hk));
+    if hk * (1.0 - sk) > 0.01 {
+        p.rect_filled(rect, 21.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hk * (1.0 - sk)));
     }
-    let fg = if open { v.text_color() } else { v.weak_text_color().lerp_to_gamma(v.text_color(), hk) };
-    let font = if open { FontId::new(15.0, egui::FontFamily::Name("bold".into())) } else { FontId::proportional(15.0) };
+    if sk > 0.01 {
+        let w = rect.height() + (rect.width() - rect.height()) * sk;
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(w, rect.height())), 21.0, acc.gamma_multiply(sk));
+    }
+    let rest = if open { v.text_color() } else { v.weak_text_color() };
+    let fg = rest.lerp_to_gamma(v.text_color(), hk).lerp_to_gamma(on_accent(acc), sk);
+    let font = if selected || open { FontId::new(15.0, egui::FontFamily::Name("bold".into())) } else { FontId::proportional(15.0) };
     p.text(rect.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, icon, FontId::proportional(17.0), fg);
     p.text(rect.left_center() + vec2(44.0, 0.0), Align2::LEFT_CENTER, label, font, fg);
-    resp
+    // bouton de pliage : petit carré arrondi, flèche qui tourne (vers la droite : plié)
+    let box_bg = v.widgets.inactive.weak_bg_fill.lerp_to_gamma(v.widgets.hovered.weak_bg_fill, fk).lerp_to_gamma(on_accent(acc).gamma_multiply(0.22), sk);
+    p.rect_filled(fold, 7.0, box_bg);
+    let ang = -std::f32::consts::FRAC_PI_2 * (1.0 - uk);
+    let (sn, cs) = ang.sin_cos();
+    let rot = |q: egui::Vec2| fold.center() + vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
+    let arrow = [rot(vec2(-4.0, -2.0)), rot(vec2(0.0, 2.0)), rot(vec2(4.0, -2.0))];
+    p.add(egui::Shape::line(arrow.to_vec(), Stroke::new(1.6_f32, fg)));
+    (resp, fresp)
 }
 
 /// Type de la galerie dans le menu latéral (Tout, Photos, GIF, Vidéos, Clips) : en retrait sous

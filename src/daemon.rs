@@ -255,24 +255,6 @@ fn tooltip(cfg: &Config, keys: &Keys, paused: bool, auto: bool, last: Option<Sys
     t
 }
 
-/// « à l'instant », « il y a 5 min », « il y a 2 h », « hier », « il y a 3 jours ».
-fn ago(t: SystemTime) -> String {
-    let s = SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
-    let day = |t: SystemTime| chrono::DateTime::<chrono::Local>::from(t).date_naive();
-    let days = (day(SystemTime::now()) - day(t)).num_days();
-    if s < 60 {
-        tr("à l'instant").to_string()
-    } else if s < 3600 {
-        trf("il y a {0} min", &[&(s / 60)])
-    } else if days == 0 {
-        trf("il y a {0} h", &[&(s / 3600)])
-    } else if days == 1 {
-        tr("hier").to_string()
-    } else {
-        trf("il y a {0} jours", &[&days])
-    }
-}
-
 /// Date de la capture la plus récente du dossier.
 fn last_capture(cfg: &Config) -> Option<SystemTime> {
     list_items(&cfg.save_dir).iter().map(|i| i.modified).max()

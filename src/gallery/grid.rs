@@ -37,6 +37,11 @@ impl App {
             self.compare_ui(ui);
             return;
         }
+        // page « Galerie » : constellation ou logo
+        if self.home && self.view.is_none() {
+            self.home_ui(ui);
+            return;
+        }
         let cache = self.vis_groups();
         let vis = &cache.vis;
         let groups = &cache.groups;

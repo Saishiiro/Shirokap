@@ -22,6 +22,7 @@ pub(crate) mod hotkeys;
 mod settings;
 pub(crate) mod ui_kit;
 mod views;
+mod home;
 mod video_set;
 mod vplayer;
 
@@ -121,6 +122,8 @@ struct App {
     sort: Sort,
     favs_only: bool,
     kind: u8, // onglet de la galerie : 0 tout, 1 photos, 2 GIF, 3 vidéos, 4 clips (retenu)
+    home: bool,     // page « Galerie » (constellation ou logo) plutôt qu'un onglet (retenu)
+    gal_open: bool, // onglets de la galerie dépliés dans le menu latéral (retenu)
     thumb_w: f32,
     thumbs: HashMap<PathBuf, Option<TextureHandle>>,
     thumb_born: HashMap<PathBuf, Instant>, // moment du chargement de chaque miniature (pour son fondu)
@@ -273,6 +276,8 @@ impl App {
             },
             favs_only: ui_state.favs_only,
             kind: ui_state.kind.min(4),
+            home: ui_state.home,
+            gal_open: ui_state.gallery_open,
             thumb_w: ui_state.thumb_w.clamp(120.0, 420.0),
             thumbs: HashMap::new(),
             thumb_born: HashMap::new(),
@@ -438,11 +443,23 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
+    /// Ouvre la page « Galerie » (constellation ou logo, au choix dans Paramètres > Apparence).
+    fn open_home(&mut self) {
+        self.tab = Tab::Gallery;
+        if !self.home {
+            self.home = true;
+            self.view = None;
+            self.sel.clear();
+            self.save_state();
+        }
+    }
+
     /// Ouvre la galerie sur un type (onglet du menu latéral), retenu pour la prochaine ouverture.
     fn pick_kind(&mut self, k: u8) {
         self.tab = Tab::Gallery;
-        if self.kind != k {
+        if self.kind != k || self.home {
             self.kind = k;
+            self.home = false;
             self.view = None;
             self.sel.clear();
             self.grid_at = Instant::now(); // la grille apparaît en cascade, comme à l'ouverture
@@ -638,6 +655,8 @@ impl App {
             },
             favs_only: self.favs_only,
             kind: self.kind,
+            home: self.home,
+            gallery_open: self.gal_open,
             sidebar: self.nav_restore.unwrap_or(self.sidebar_open), // pas le repli automatique
             welcomed: !self.show_welcome,
             slide_new_first: self.slide_new_first,
@@ -1133,20 +1152,35 @@ impl eframe::App for App {
                         });
                     });
                     ui.add_space(18.0);
-                    // galerie : un onglet par type, avec son nombre
+                    // galerie : sa page, puis un onglet par type avec son nombre (pliables)
                     let totals = self.vis_groups().totals;
                     let in_gallery = self.tab == Tab::Gallery;
-                    if nav_head(ui, in_gallery, icons::GALLERY, tr("Galerie")).clicked() {
-                        self.tab = Tab::Gallery;
+                    let (head, fold) = nav_head(ui, in_gallery && self.home, in_gallery, self.gal_open, icons::GALLERY, tr("Galerie"));
+                    if fold.clicked() {
+                        self.gal_open = !self.gal_open;
+                        self.save_state();
+                    } else if head.clicked() {
+                        self.open_home();
                     }
-                    let mut pick = None;
-                    for (k, icon, name) in kinds() {
-                        if nav_sub(ui, in_gallery && self.kind == k, icon, name, totals[k as usize]).clicked() {
-                            pick = Some(k);
+                    let fold_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("gal_fold"), self.gal_open, 0.22, egui::emath::easing::cubic_in_out);
+                    if fold_k > 0.001 {
+                        // les onglets glissent sous « Galerie » en se dépliant
+                        let full_h = 5.0 * 34.0 + 4.0 * 4.0;
+                        let w = ui.available_width();
+                        let (slot, _) = ui.allocate_exact_size(vec2(w, full_h * fold_k), Sense::hover());
+                        let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(slot.min - vec2(0.0, full_h * (1.0 - fold_k) * 0.3), vec2(w, full_h))));
+                        sub.set_clip_rect(slot.intersect(ui.clip_rect()));
+                        sub.multiply_opacity(fold_k);
+                        sub.spacing_mut().item_spacing.y = 4.0;
+                        let mut pick = None;
+                        for (k, icon, name) in kinds() {
+                            if nav_sub(&mut sub, in_gallery && !self.home && self.kind == k, icon, name, totals[k as usize]).clicked() && fold_k > 0.5 {
+                                pick = Some(k);
+                            }
                         }
-                    }
-                    if let Some(k) = pick {
-                        self.pick_kind(k);
+                        if let Some(k) = pick {
+                            self.pick_kind(k);
+                        }
                     }
                     ui.add_space(6.0);
                     nav_item(ui, &mut self.tab, Tab::Stats, icons::STATS, tr("Statistiques"));
@@ -1174,11 +1208,14 @@ impl eframe::App for App {
                         }
                     });
                     ui.add_space(18.0);
-                    // galerie : les types en icônes (leur nom et leur nombre au survol)
+                    // galerie : sa page, puis les onglets en icônes s'ils sont dépliés (nom et nombre au survol)
                     let totals = self.vis_groups().totals;
+                    if icon_button(ui, icons::GALLERY, self.tab == Tab::Gallery && self.home).on_hover_text(tr("Galerie")).clicked() {
+                        self.open_home();
+                    }
                     let mut pick = None;
-                    for (k, icon, name) in kinds() {
-                        let on = self.tab == Tab::Gallery && self.kind == k;
+                    for (k, icon, name) in kinds().into_iter().filter(|_| self.gal_open) {
+                        let on = self.tab == Tab::Gallery && !self.home && self.kind == k;
                         if icon_button(ui, icon, on).on_hover_text(format!("{name} · {}", totals[k as usize])).clicked() {
                             pick = Some(k);
                         }

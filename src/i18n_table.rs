@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 666] = [
+pub static TABLE: [[&str; 5]; 673] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -669,4 +669,11 @@ pub static TABLE: [[&str; 5]; 666] = [
     ["Pas encore de vidéo", "No videos yet", "Aún no hay vídeos", "Noch keine Videos", "还没有视频"],
     ["Photos", "Photos", "Fotos", "Fotos", "照片"],
     ["« Zone → GIF » ({0}) enregistre une partie de l'écran en GIF animé.", "“Region → GIF” ({0}) records part of the screen as an animated GIF.", "«Zona → GIF» ({0}) graba una parte de la pantalla como GIF animado.", "„Bereich → GIF“ ({0}) nimmt einen Teil des Bildschirms als animiertes GIF auf.", "“区域 → GIF”（{0}）可将屏幕的一部分录制为 GIF 动图。"],
+    ["Ce qu'on voit en cliquant sur « Galerie » dans le menu : tes captures en constellation (une étoile chacune), le logo qui respire doucement, ou le logo fixe. L'animation s'arrête quand la fenêtre n'est pas au premier plan.", "What you see when clicking “Gallery” in the menu: your captures as a constellation (one star each), the logo gently breathing, or the still logo. The animation stops when the window isn't in front.", "Lo que ves al hacer clic en «Galería» en el menú: tus capturas como una constelación (una estrella cada una), el logo respirando suavemente o el logo fijo. La animación se detiene cuando la ventana no está en primer plano.", "Was du beim Klick auf „Galerie“ im Menü siehst: deine Aufnahmen als Sternbild (ein Stern pro Aufnahme), das sanft atmende Logo oder das feste Logo. Die Animation pausiert, wenn das Fenster nicht im Vordergrund ist.", "点击菜单中的“图库”时显示的内容：以星座形式展示你的截图（每张一颗星）、轻轻呼吸的标志，或静止的标志。窗口不在前台时动画会暂停。"],
+    ["Constellation", "Constellation", "Constelación", "Sternbild", "星座"],
+    ["Logo animé", "Animated logo", "Logo animado", "Animiertes Logo", "动态标志"],
+    ["Logo fixe", "Still logo", "Logo fijo", "Festes Logo", "静态标志"],
+    ["Page « Galerie »", "“Gallery” page", "Página «Galería»", "Seite „Galerie“", "“图库”页面"],
+    ["Ton ciel est encore vide : chaque capture y ajoutera une étoile.", "Your sky is still empty: each capture will add a star.", "Tu cielo aún está vacío: cada captura añadirá una estrella.", "Dein Himmel ist noch leer: Jede Aufnahme fügt einen Stern hinzu.", "你的星空还是空的：每张截图都会添上一颗星。"],
+    ["{0} étoiles · une par capture", "{0} stars · one per capture", "{0} estrellas · una por captura", "{0} Sterne · einer pro Aufnahme", "{0} 颗星 · 每张截图一颗"],
 ];

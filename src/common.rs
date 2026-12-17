@@ -75,6 +75,7 @@ pub struct Config {
     pub language: String,       // "auto" (langue de Windows) | "fr" | "en" | "es" | "de" | "zh"
     pub slide_secs: u32,        // durée d'affichage de chaque image du diaporama (secondes)
     pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
+    pub gallery_home: String,   // page « Galerie » : "stars" (constellation), "breathe" (logo qui respire), "still" (logo fixe)
     // ----- vidéo (moteur OBS téléchargé à part, voir obsrt.rs ; réglages traduits dans vidcfg.rs) -----
     pub video: bool,              // vidéo activée : raccourcis, replay
     pub video_buffer: bool,       // replay en continu : les dernières secondes restent en mémoire
@@ -221,6 +222,7 @@ impl Default for Config {
             language: "auto".into(),
             slide_secs: 3,
             slide_gif_full: true,
+            gallery_home: "stars".into(),
             video: false,
             video_buffer: true,
             video_buffer_secs: 30,
@@ -595,6 +597,24 @@ pub fn install_panic_hook(mode: &'static str) {
         log(&format!("CRASH ({mode}, v{}): {info}", env!("CARGO_PKG_VERSION")));
     }));
 }
+/// « à l'instant », « il y a 5 min », « il y a 2 h », « hier », « il y a 3 jours ».
+pub fn ago(t: SystemTime) -> String {
+    let s = SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
+    let day = |t: SystemTime| chrono::DateTime::<chrono::Local>::from(t).date_naive();
+    let days = (day(SystemTime::now()) - day(t)).num_days();
+    if s < 60 {
+        crate::i18n::tr("à l'instant").to_string()
+    } else if s < 3600 {
+        crate::i18n::trf("il y a {0} min", &[&(s / 60)])
+    } else if days == 0 {
+        crate::i18n::trf("il y a {0} h", &[&(s / 3600)])
+    } else if days == 1 {
+        crate::i18n::tr("hier").to_string()
+    } else {
+        crate::i18n::trf("il y a {0} jours", &[&days])
+    }
+}
+
 /// Position de la souris à l'écran (pixels réels).
 pub fn cursor_pos() -> (i32, i32) {
     let mut p = POINT { x: 0, y: 0 };
@@ -1270,11 +1290,13 @@ pub struct UiState {
     pub sidebar: bool, // barre latérale ouverte ou réduite
     pub welcomed: bool, // écran d'accueil déjà vu
     pub slide_new_first: bool, // diaporama : du plus récent au plus ancien (sinon l'inverse)
-    pub kind: u8,              // galerie filtrée par type : 0 tout, 1 images, 2 GIF
+    pub kind: u8,              // onglet de la galerie : 0 tout, 1 photos, 2 GIF, 3 vidéos, 4 clips
+    pub home: bool,            // page « Galerie » ouverte (plutôt qu'un onglet)
+    pub gallery_open: bool,    // onglets de la galerie dépliés dans le menu latéral
 }
 impl Default for UiState {
     fn default() -> Self {
-        Self { thumb_w: 250.0, sort: 0, favs_only: false, sidebar: true, welcomed: false, slide_new_first: false, kind: 0 }
+        Self { thumb_w: 250.0, sort: 0, favs_only: false, sidebar: true, welcomed: false, slide_new_first: false, kind: 0, home: false, gallery_open: true }
     }
 }
 fn ui_path() -> PathBuf {

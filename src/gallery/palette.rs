@@ -6,6 +6,7 @@ use super::*;
 #[derive(Clone)]
 pub(super) enum Cmd {
     Tab(Tab),
+    Home,
     Kind(u8),
     Cat(SetCat),
     Theme(&'static str),
@@ -40,7 +41,7 @@ type Entry = (&'static str, String, String, Cmd);
 /// Groupe d'une commande dans la liste (avec son titre).
 fn group(c: &Cmd) -> usize {
     match c {
-        Cmd::Tab(_) | Cmd::Kind(_) | Cmd::Cat(_) => 0,
+        Cmd::Tab(_) | Cmd::Home | Cmd::Kind(_) | Cmd::Cat(_) => 0,
         Cmd::Refresh | Cmd::SelectAll | Cmd::OpenFolder | Cmd::FavsOnly | Cmd::SortBy(_) | Cmd::Fullscreen | Cmd::Sidebar => 1,
         Cmd::Theme(_) | Cmd::AccentAuto => 2,
         Cmd::Folder(_) => 3,
@@ -61,7 +62,7 @@ fn group_title(g: usize) -> &'static str {
 /// Couleur de la tuile d'icône d'une commande.
 fn tint(c: &Cmd) -> Color32 {
     match c {
-        Cmd::Tab(Tab::Gallery) | Cmd::Kind(_) => cat_tint(1),
+        Cmd::Tab(Tab::Gallery) | Cmd::Home | Cmd::Kind(_) => cat_tint(1),
         Cmd::Tab(Tab::Stats) => cat_tint(4),
         Cmd::Tab(Tab::Settings) => cat_tint(5),
         Cmd::Cat(c) => cat_tint(*c as usize),
@@ -102,7 +103,7 @@ impl App {
     fn commands(&self, q: &str) -> Vec<Entry> {
         let mut v: Vec<Entry> = Vec::new();
         let go = tr("Aller à");
-        v.push((icons::GALLERY, format!("{go} : {}", tr("Galerie")), String::new(), Cmd::Tab(Tab::Gallery)));
+        v.push((icons::GALLERY, format!("{go} : {}", tr("Galerie")), String::new(), Cmd::Home));
         for (k, icon, name) in kinds() {
             v.push((icon, format!("{go} : {} › {name}", tr("Galerie")), String::new(), Cmd::Kind(k)));
         }
@@ -193,6 +194,10 @@ impl App {
                 self.tab = t;
             }
             Cmd::Kind(k) => self.pick_kind(k),
+            Cmd::Home => {
+                self.view = None;
+                self.open_home();
+            }
             Cmd::Cat(c) => {
                 self.view = None;
                 self.tab = Tab::Settings;
