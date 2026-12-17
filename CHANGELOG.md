@@ -4,6 +4,19 @@
 
 ## English
 
+### 1.5.0
+
+- **Video** (optional, Settings > Video): clips of the last few seconds and screen recordings, with the OBS Studio engine.
+  - The engine is downloaded once, when you turn video on, from the official OBS releases (about 185 MB, checked against its fingerprint; about 56 MB stays on disk). It only runs during replay or a recording: the tray stays as light as before. "Remove" frees the space.
+  - **Continuous replay**: the last seconds of the screen stay in memory, never on disk (15 s to 5 min, 30 s by default, with a memory limit). **Alt+F10** saves them as a clip (name.clip.mp4, in the captures folder). After a clip, the replay starts fresh (can be turned off).
+  - **Recording**: **Ctrl+F10** starts and stops it. The file stays readable even if the PC stops while recording.
+  - **Presets** Light (720p, 30 fps), Standard (1080p, 60 fps) and Quality (1080p, 60 fps, sharper), with the size of a minute of video; **Custom**: encoder (graphics card or processor), format (H.264, HEVC, AV1), sharpness, frame rate, resolution.
+  - The graphics card encodes (NVIDIA, AMD or Intel), otherwise the processor.
+  - Optional **game capture** (injection), with a warning: some anti-cheats may block or flag it.
+  - Tray icon: a small dot while the replay runs, a red dot while recording. "Video" menu in the tray (both styles): save a clip, start / stop recording, continuous replay.
+  - **Discreet notification** at the top of the screen after a clip or a recording (can be turned off), and the beep if "Sound" is on.
+- Two new shortcuts in Settings > Shortcuts > Video, only taken once video is turned on.
+
 ### 1.4.6 — December 2026
 
 - **Annotations on GIFs**: "Annotate" in the GIF editor swaps the toolbar for the tools of the annotation editor (pen, shapes and arrows, highlighter, blur, text, numbered steps), with their color and size; "Done" (or Esc) goes back.
@@ -250,6 +263,19 @@ First stable release.
 ---
 
 ## Français
+
+### 1.5.0
+
+- **Vidéo** (au choix, Paramètres > Vidéo) : des clips des dernières secondes et des enregistrements de l'écran, avec le moteur d'OBS Studio.
+  - Le moteur se télécharge une seule fois, quand on active la vidéo, depuis les versions officielles d'OBS (environ 185 Mo, vérifié par son empreinte ; environ 56 Mo restent sur le disque). Il ne tourne que pendant le replay ou un enregistrement : le tray reste aussi léger qu'avant. « Supprimer » libère la place.
+  - **Replay en continu** : les dernières secondes de l'écran restent en mémoire, jamais sur le disque (de 15 s à 5 min, 30 s par défaut, avec une mémoire maximale). **Alt+F10** les garde dans un clip (nom.clip.mp4, dans le dossier des captures). Après un clip, le replay repart de zéro (désactivable).
+  - **Enregistrement** : **Ctrl+F10** le démarre et l'arrête. Le fichier reste lisible même si le PC s'arrête pendant l'enregistrement.
+  - **Préréglages** Léger (720p, 30 i/s), Standard (1080p, 60 i/s) et Qualité (1080p, 60 i/s, plus net), avec le poids d'une minute de vidéo ; **Personnalisé** : encodeur (carte graphique ou processeur), format (H.264, HEVC, AV1), netteté, images par seconde, définition.
+  - La carte graphique encode (NVIDIA, AMD ou Intel), sinon le processeur.
+  - **Capture de jeu** (injection) au choix, avec un avertissement : certains anti-triche peuvent la bloquer ou la signaler.
+  - Icône du tray : une petite pastille pendant le replay, une pastille rouge pendant un enregistrement. Menu « Vidéo » dans le tray (les deux styles) : garder un clip, démarrer / arrêter l'enregistrement, replay en continu.
+  - **Notification discrète** en haut de l'écran après un clip ou un enregistrement (désactivable), et le bip si « Bip sonore » est activé.
+- Deux nouveaux raccourcis dans Paramètres > Raccourcis > Vidéo, pris seulement une fois la vidéo activée.
 
 ### 1.4.6 — décembre 2026
 

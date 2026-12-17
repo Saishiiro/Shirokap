@@ -13,7 +13,7 @@ As allowed by **section 7 of the GPL-3.0**, the following additional terms apply
 3. **Author's name** (section 7 d). The name "Saishiiro" may not be used to promote or endorse a modified version without the author's written permission. Stating the attribution above is always allowed.
 4. **Name and logo** (section 7 e). No rights are granted to the name "Shirokap" or to its logo. A modified version distributed to others must use another name and another logo; it may say that it is "based on Shirokap by Saishiiro". Unmodified copies keep the original name and logo.
 
-Third-party components keep their own licenses and are not affected by these terms: the Inter font (SIL Open Font License 1.1), the Lucide icons (ISC) and the Rust libraries used (mostly MIT and Apache-2.0).
+Third-party components keep their own licenses and are not affected by these terms: the Inter font (SIL Open Font License 1.1), the Lucide icons (ISC), the Rust libraries used (mostly MIT and Apache-2.0; the libobs-rs bindings under GPL-3.0) and the OBS Studio engine downloaded for video (GPL-2.0-or-later).
 
 If the English and French versions of these terms differ, the English version prevails.
 
@@ -30,6 +30,6 @@ Comme le permet la **section 7 de la GPL-3.0**, les conditions supplémentaires 
 3. **Nom de l'auteur** (section 7 d). Le nom « Saishiiro » ne peut pas servir à promouvoir ou à cautionner une version modifiée sans l'accord écrit de l'auteur. Reprendre la mention ci-dessus est toujours permis.
 4. **Nom et logo** (section 7 e). Aucun droit n'est accordé sur le nom « Shirokap » ni sur son logo. Une version modifiée distribuée à d'autres doit utiliser un autre nom et un autre logo ; elle peut indiquer qu'elle est « basée sur Shirokap de Saishiiro ». Les copies non modifiées gardent le nom et le logo d'origine.
 
-Les composants tiers gardent leurs propres licences et ne sont pas concernés par ces conditions : la police Inter (SIL Open Font License 1.1), les icônes Lucide (ISC) et les bibliothèques Rust utilisées (principalement MIT et Apache-2.0).
+Les composants tiers gardent leurs propres licences et ne sont pas concernés par ces conditions : la police Inter (SIL Open Font License 1.1), les icônes Lucide (ISC), les bibliothèques Rust utilisées (principalement MIT et Apache-2.0 ; les liaisons libobs-rs sous GPL-3.0) et le moteur d'OBS Studio téléchargé pour la vidéo (GPL-2.0 ou ultérieure).
 
 En cas de différence entre les versions anglaise et française de ces conditions, la version anglaise prévaut.

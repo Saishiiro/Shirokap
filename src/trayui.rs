@@ -233,7 +233,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
             );
         }
     }
-    vec![
+    let mut menu = vec![
         It::Header { sub: today, paused },
         It::Tiles(vec![
             tile("snap", icons::CAMERA, tr("Écran")),
@@ -294,7 +294,34 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         act("settings", icons::SETTINGS, tr("Paramètres…"), ""),
         It::Sep,
         act("quit", icons::POWER, tr("Quitter"), ""),
-    ]
+    ];
+    // vidéo, une fois activée : clip, enregistrement, replay (sous « Capturer »)
+    if cfg.video && crate::obsrt::installed() {
+        let st = crate::vidcfg::state();
+        let (rec_icon, rec_label, label) = match st.rec_since {
+            Some(t) => {
+                let secs = std::time::SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
+                (icons::STOP, tr("Arrêter l'enregistrement").to_string(), format!("{} · ● {}", tr("Vidéo"), crate::vidcfg::clock(secs)))
+            }
+            None => (icons::RECORD, tr("Démarrer l'enregistrement").to_string(), tr("Vidéo").to_string()),
+        };
+        let clip_hint = if st.buffer { cfg.hotkey_clip.clone() } else { tr("replay coupé").to_string() };
+        let video = It::Sub {
+            icon: icons::VIDEO,
+            label,
+            kids: vec![
+                act("clip", icons::CLIP, tr("Garder un clip"), &clip_hint),
+                act("record", rec_icon, &rec_label, &cfg.hotkey_record),
+                It::Sep,
+                chk("tog_buffer", icons::MEMORY, tr("Replay en continu"), cfg.video_buffer),
+                act("settings_video", icons::SETTINGS, tr("Paramètres vidéo…"), ""),
+            ],
+        };
+        if let Some(i) = menu.iter().position(|it| matches!(it, It::Sub { label, .. } if label == tr("Capturer"))) {
+            menu.insert(i + 1, video);
+        }
+    }
+    menu
 }
 
 #[derive(Default)]
@@ -568,7 +595,7 @@ struct Popup {
 /// La langue et le style du menu le ferment (tout le menu change), comme les actions.
 fn keeps_open(id: &str) -> bool {
     ["fmt:", "res:", "mon:", "delay:", "every:", "folders:"].iter().any(|p| id.starts_with(p))
-        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_loupe" | "tog_autostart" | "pause" | "auto")
+        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_loupe" | "tog_autostart" | "tog_buffer" | "pause" | "auto")
 }
 
 /// Montre tout de suite le nouveau choix, sans attendre le démon.

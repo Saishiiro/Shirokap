@@ -38,6 +38,8 @@ pub struct Config {
     pub hotkey_picker: String,  // pipette : copie la couleur sous le curseur
     pub hotkey_ocr: String,     // zone → texte : lit le texte d'une zone (OCR) et le copie
     pub hotkey_gif: String,     // zone → GIF : enregistre une zone en GIF animé (encore : arrête)
+    pub hotkey_clip: String,    // vidéo : garde les dernières secondes (replay) dans un clip
+    pub hotkey_record: String,  // vidéo : démarre / arrête un enregistrement de l'écran
     pub interval_secs: u32,     // intervalle du timelapse
     pub blocklist: String,      // fenêtres à ne jamais capturer (mots séparés par des virgules)
     pub cleanup_days: u32,      // 0 = jamais ; sinon corbeille des captures plus vieilles (favoris épargnés)
@@ -69,6 +71,22 @@ pub struct Config {
     pub language: String,       // "auto" (langue de Windows) | "fr" | "en" | "es" | "de" | "zh"
     pub slide_secs: u32,        // durée d'affichage de chaque image du diaporama (secondes)
     pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
+    // ----- vidéo (moteur OBS téléchargé à part, voir obsrt.rs ; réglages traduits dans vidcfg.rs) -----
+    pub video: bool,              // vidéo activée : raccourcis, replay
+    pub video_buffer: bool,       // replay en continu : les dernières secondes restent en mémoire
+    pub video_buffer_secs: u32,   // durée gardée par le replay
+    pub video_buffer_mb: u32,     // mémoire maximale du replay (Mo)
+    pub video_buffer_reset: bool, // après un clip, le replay repart de zéro
+    pub video_preset: String,     // "light" | "standard" | "quality" | "custom"
+    pub video_encoder: String,    // personnalisé : "auto" | "nvenc" | "amf" | "qsv" | "x264"
+    pub video_codec: String,      // personnalisé : "h264" | "hevc" | "av1"
+    pub video_cq: u32,            // personnalisé : qualité constante (plus bas : plus net et plus lourd)
+    pub video_fps: u32,           // personnalisé : images par seconde
+    pub video_height: u32,        // personnalisé : hauteur de l'image (0 : celle de l'écran)
+    pub video_monitor: String,    // "primary" | "cursor" (écran sous la souris au démarrage)
+    pub video_cursor: bool,       // la souris apparaît dans les vidéos
+    pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
+    pub video_notify: bool,       // petite notification après un clip ou un enregistrement
 }
 
 /// Mode « efficacité » complet, celui du gestionnaire des tâches (la feuille verte) : économie d'énergie
@@ -167,6 +185,8 @@ impl Default for Config {
             hotkey_picker: "Alt+F11".into(),
             hotkey_ocr: "Ctrl+F11".into(),
             hotkey_gif: "Ctrl+Shift+F11".into(),
+            hotkey_clip: "Alt+F10".into(),
+            hotkey_record: "Ctrl+F10".into(),
             interval_secs: 30,
             blocklist: String::new(),
             cleanup_days: 0,
@@ -197,6 +217,21 @@ impl Default for Config {
             language: "auto".into(),
             slide_secs: 3,
             slide_gif_full: true,
+            video: false,
+            video_buffer: true,
+            video_buffer_secs: 30,
+            video_buffer_mb: 512,
+            video_buffer_reset: true,
+            video_preset: "standard".into(),
+            video_encoder: "auto".into(),
+            video_codec: "h264".into(),
+            video_cq: 23,
+            video_fps: 60,
+            video_height: 1080,
+            video_monitor: "primary".into(),
+            video_cursor: true,
+            video_game: false,
+            video_notify: true,
         }
     }
 }
@@ -220,9 +255,47 @@ pub fn hotkeys_taken_path() -> PathBuf {
     proj().data_local_dir().join("hotkeys_taken.txt")
 }
 
-/// Les 8 raccourcis de la config, dans l'ordre des `Keys` du démon.
-pub fn hotkey_names(c: &Config) -> [&String; 9] {
-    [&c.hotkey, &c.hotkey_region, &c.hotkey_window, &c.hotkey_last_region, &c.hotkey_gallery, &c.hotkey_region_clip, &c.hotkey_picker, &c.hotkey_ocr, &c.hotkey_gif]
+/// Nombre de raccourcis (les deux derniers sont ceux de la vidéo).
+pub const HOTKEYS: usize = 11;
+
+/// Les raccourcis de la config, dans l'ordre des `Keys` du démon.
+pub fn hotkey_names(c: &Config) -> [&String; HOTKEYS] {
+    [
+        &c.hotkey,
+        &c.hotkey_region,
+        &c.hotkey_window,
+        &c.hotkey_last_region,
+        &c.hotkey_gallery,
+        &c.hotkey_region_clip,
+        &c.hotkey_picker,
+        &c.hotkey_ocr,
+        &c.hotkey_gif,
+        &c.hotkey_clip,
+        &c.hotkey_record,
+    ]
+}
+
+/// Le champ de la config du raccourci `idx` (même ordre que `hotkey_names`).
+pub fn hotkey_mut(c: &mut Config, idx: usize) -> &mut String {
+    match idx {
+        0 => &mut c.hotkey,
+        1 => &mut c.hotkey_region,
+        2 => &mut c.hotkey_window,
+        3 => &mut c.hotkey_last_region,
+        4 => &mut c.hotkey_gallery,
+        5 => &mut c.hotkey_region_clip,
+        6 => &mut c.hotkey_picker,
+        7 => &mut c.hotkey_ocr,
+        8 => &mut c.hotkey_gif,
+        9 => &mut c.hotkey_clip,
+        _ => &mut c.hotkey_record,
+    }
+}
+
+/// Le démon enregistre-t-il ce raccourci ? Ceux de la vidéo seulement quand elle est activée (sinon
+/// Alt+F10 et Ctrl+F10 restent libres pour les autres programmes).
+pub fn hotkey_used(c: &Config, idx: usize) -> bool {
+    idx < 9 || (c.video && crate::obsrt::installed())
 }
 
 struct TakenCache {
@@ -255,7 +328,7 @@ pub fn hotkey_taken_elsewhere(val: &str) -> bool {
                 .filter_map(|l| l.trim().parse().ok())
                 .collect();
             let cfg = Config::load();
-            c.own = hotkey_names(&cfg).iter().filter_map(|s| s.parse().ok()).collect();
+            c.own = hotkey_names(&cfg).iter().enumerate().filter(|(i, _)| hotkey_used(&cfg, *i)).filter_map(|(_, s)| s.parse().ok()).collect();
         }
         if c.taken.contains(&h) {
             return true;
@@ -509,6 +582,12 @@ pub fn install_panic_hook(mode: &'static str) {
     std::panic::set_hook(Box::new(move |info| {
         log(&format!("CRASH ({mode}, v{}): {info}", env!("CARGO_PKG_VERSION")));
     }));
+}
+/// Position de la souris à l'écran (pixels réels).
+pub fn cursor_pos() -> (i32, i32) {
+    let mut p = POINT { x: 0, y: 0 };
+    unsafe { GetCursorPos(&mut p) };
+    (p.x, p.y)
 }
 /// Capture l'écran qui contient le curseur. Renvoie aussi la position (x, y) de cet écran.
 pub fn monitor_shot_at_cursor() -> Option<(RgbaImage, i32, i32)> {

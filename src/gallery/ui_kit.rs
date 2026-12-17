@@ -424,6 +424,7 @@ pub(crate) fn cat_tint(i: usize) -> Color32 {
         2 => col(251, 191, 36),  // fichiers : ambre
         3 => col(244, 114, 182), // apparence : rose
         4 => col(52, 211, 153),  // confidentialité : vert
+        6 => col(248, 113, 113), // vidéo : rouge, comme le point d'enregistrement
         _ => col(148, 163, 184), // système : ardoise
     }
 }
@@ -832,19 +833,7 @@ pub(crate) fn file_name(p: &Path) -> String {
 }
 
 pub(crate) fn hotkeys_ok(c: &Config) -> bool {
-    [
-        &c.hotkey,
-        &c.hotkey_region,
-        &c.hotkey_window,
-        &c.hotkey_last_region,
-        &c.hotkey_gallery,
-        &c.hotkey_region_clip,
-        &c.hotkey_picker,
-        &c.hotkey_ocr,
-        &c.hotkey_gif,
-    ]
-        .iter()
-        .all(|s| s.is_empty() || s.parse::<global_hotkey::hotkey::HotKey>().is_ok())
+    hotkey_names(c).iter().all(|s| s.is_empty() || s.parse::<global_hotkey::hotkey::HotKey>().is_ok())
 }
 
 

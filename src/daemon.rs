@@ -27,10 +27,17 @@ use windows_sys::Win32::{
     },
 };
 
-// capture, zone, fenêtre, dernière zone, galerie, zone→presse-papiers, pipette
-type Keys = [Option<HotKey>; 9];
+// capture, zone, fenêtre, dernière zone, galerie, zone→presse-papiers, pipette, OCR, GIF, clip, enregistrement
+type Keys = [Option<HotKey>; HOTKEYS];
 const GRAY: [u8; 3] = [128, 128, 128];
 const GREEN: [u8; 3] = [34, 197, 94];
+/// Pastille de l'icône du tray : aucune, replay en cours (discrète), enregistrement (rouge).
+#[derive(Clone, Copy, PartialEq)]
+enum Dot {
+    None,
+    Buffer,
+    Rec,
+}
 const RES: [(u32, &str); 5] = [
     (0, "Résolution native"),
     (3840, "4K · 3840 px"),
@@ -63,6 +70,10 @@ enum Cmd {
     ZoneClip,
     ZoneText,
     ZoneGif, // zone → GIF ; pendant un enregistrement : l'arrête
+    Clip,          // vidéo : garder le replay dans un clip
+    Record,        // vidéo : démarrer / arrêter l'enregistrement
+    TogBuffer,     // vidéo : replay en continu, oui / non
+    SettingsVideo, // Paramètres > Vidéo
     Pick,
     PinLast,
     TrashLast,
@@ -165,8 +176,9 @@ fn hand_over_elevated(lock: &mut isize) -> bool {
     }
 }
 
-/// Icône du tray = assets/logo.png (état normal), en gris (pause) ou teintée de vert (capture faite).
-fn icon(rgb: [u8; 3]) -> Icon {
+/// Icône du tray = assets/logo.png (état normal), en gris (pause) ou teintée de vert (capture faite),
+/// avec une pastille en bas à droite pendant le replay (petite, claire) ou un enregistrement (rouge).
+fn icon(rgb: [u8; 3], dot: Dot) -> Icon {
     let mut img = image::load_from_memory(include_bytes!("../assets/logo.png"))
         .map(|i| i.resize_exact(32, 32, image::imageops::FilterType::Lanczos3).to_rgba8())
         .unwrap_or_else(|_| RgbaImage::new(32, 32));
@@ -178,6 +190,32 @@ fn icon(rgb: [u8; 3]) -> Icon {
             p.0[..3].copy_from_slice(&[l, l, l]);
         } else if rgb == GREEN {
             p.0[..3].copy_from_slice(&[mix(r, GREEN[0]), mix(g, GREEN[1]), mix(b, GREEN[2])]);
+        }
+    }
+    // pastille lissée : contour sombre (lisible sur une barre des tâches claire comme sombre), puis la couleur
+    let (radius, fill) = match dot {
+        Dot::None => (0.0, [0u8; 3]),
+        Dot::Buffer => (5.0, [226, 232, 240]),
+        Dot::Rec => (7.0, [239, 68, 68]),
+    };
+    if radius > 0.0 {
+        let c = 31.0 - radius - 1.5;
+        for y in 0..32u32 {
+            for x in 0..32u32 {
+                let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+                let edge = (radius + 1.5 - d + 0.5).clamp(0.0, 1.0); // contour
+                let core = (radius - d + 0.5).clamp(0.0, 1.0);
+                if edge <= 0.0 {
+                    continue;
+                }
+                let p = img.get_pixel_mut(x, y);
+                let col = [(fill[0] as f32 * core + 20.0 * (1.0 - core)) as u8, (fill[1] as f32 * core + 20.0 * (1.0 - core)) as u8, (fill[2] as f32 * core + 24.0 * (1.0 - core)) as u8];
+                let a = p.0[3] as f32 / 255.0;
+                for (ch, c) in p.0.iter_mut().zip(col) {
+                    *ch = (c as f32 * edge + *ch as f32 * a * (1.0 - edge)) as u8;
+                }
+                p.0[3] = ((edge + a * (1.0 - edge)) * 255.0) as u8;
+            }
         }
     }
     Icon::from_rgba(img.into_raw(), 32, 32).unwrap()
@@ -195,7 +233,17 @@ fn tooltip(cfg: &Config, keys: &Keys, paused: bool, auto: bool, last: Option<Sys
         if auto { tr(" · timelapse actif") } else { "" },
         if bad { tr(" (un raccourci est indisponible)") } else { "" }
     );
-    // seconde ligne : quand a été prise la dernière capture
+    // vidéo : enregistrement en cours ou replay
+    let v = crate::vidcfg::state();
+    if let Some(since) = v.rec_since {
+        let secs = SystemTime::now().duration_since(since).map(|d| d.as_secs()).unwrap_or(0);
+        t.push('\n');
+        t.push_str(&trf("Enregistrement en cours · {0}", &[&crate::vidcfg::clock(secs)]));
+    } else if v.buffer {
+        t.push('\n');
+        t.push_str(&trf("Replay actif · {0} s", &[&cfg.video_buffer_secs]));
+    }
+    // dernière ligne : quand a été prise la dernière capture
     if let Some(l) = last {
         t.push('\n');
         t.push_str(&trf("Dernière capture : {0}", &[&ago(l)]));
@@ -238,7 +286,10 @@ fn rebind(m: &GlobalHotKeyManager, keys: &mut Keys, cfg: &Config) {
     }
     // ceux qu'on n'a pas pu enregistrer : notés pour la galerie, le menu et la fenêtre « Raccourci »
     let mut taken: Vec<String> = Vec::new();
-    for (k, s) in keys.iter_mut().zip(hotkey_names(cfg)) {
+    for (i, (k, s)) in keys.iter_mut().zip(hotkey_names(cfg)).enumerate() {
+        if !hotkey_used(cfg, i) {
+            continue; // raccourcis de la vidéo, quand elle est coupée
+        }
         match s.parse::<HotKey>() {
             Ok(h) => match m.register(h) {
                 Ok(()) => *k = Some(h),
@@ -274,6 +325,10 @@ struct Items {
     pick: MenuItem,
     lastzone: MenuItem,
     gallery: MenuItem,
+    v_clip: MenuItem,
+    v_rec: MenuItem,
+    v_buffer: CheckMenuItem,
+    s_video: Submenu,
     auto: CheckMenuItem,
     pause: CheckMenuItem,
     clip: CheckMenuItem,
@@ -362,6 +417,18 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.pick.set_text(keyed(tr("Pipette : couleur sous le curseur (3 s)"), &cfg.hotkey_picker));
     it.lastzone.set_text(keyed(tr("Refaire la dernière zone"), &cfg.hotkey_last_region));
     it.gallery.set_text(keyed(tr("Ouvrir la galerie"), &cfg.hotkey_gallery));
+    // vidéo : grisée tant qu'elle n'est pas activée dans les paramètres
+    let video = cfg.video && crate::obsrt::installed();
+    let vs = crate::vidcfg::state();
+    it.v_clip.set_text(keyed(tr("Garder un clip"), &cfg.hotkey_clip));
+    it.v_clip.set_enabled(video && vs.buffer);
+    let rec_label = if vs.rec_since.is_some() { tr("Arrêter l'enregistrement") } else { tr("Démarrer l'enregistrement") };
+    it.v_rec.set_text(keyed(rec_label, &cfg.hotkey_record));
+    it.v_rec.set_enabled(video);
+    it.v_buffer.set_text(tr("Replay en continu"));
+    it.v_buffer.set_checked(cfg.video_buffer);
+    it.v_buffer.set_enabled(video);
+    it.s_video.set_text(if vs.rec_since.is_some() { format!("{} · ● {}", tr("Vidéo"), tr("REC")) } else { tr("Vidéo").to_string() });
     it.clip.set_checked(cfg.clipboard);
     it.sound.set_checked(cfg.sound);
     it.flash.set_checked(cfg.flash);
@@ -775,6 +842,10 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "zone_clip" => Cmd::ZoneClip,
         "zone_text" => Cmd::ZoneText,
         "zone_gif" => Cmd::ZoneGif,
+        "clip" => Cmd::Clip,
+        "record" => Cmd::Record,
+        "tog_buffer" => Cmd::TogBuffer,
+        "settings_video" => Cmd::SettingsVideo,
         "pick" => Cmd::Pick,
         "pin_last" => Cmd::PinLast,
         "trash_last" => Cmd::TrashLast,
@@ -813,6 +884,69 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         s if s.starts_with("lang:") => Cmd::Lang(LANGUAGES.iter().position(|l| l.0 == &s[5..])?),
         _ => return None,
     })
+}
+
+/// Petite notification discrète (fenêtre à part, voir toast.rs). `kind` : « ok », « rec », « err », « info ».
+fn toast(kind: &str, title: &str, sub: &str) {
+    let _ = spawn_self(&["--toast", kind, title, sub]);
+}
+
+/// Raccourci ou menu « Garder un clip ».
+fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
+    if !cfg.video || !crate::obsrt::installed() {
+        return;
+    }
+    if video.buffer_starting() {
+        toast("info", tr("Le replay démarre"), tr("Réessaie dans un instant."));
+    } else if !video.clip(&active_title(), &active_app()) {
+        toast("info", tr("Le replay n'est pas actif"), tr("Active « Replay en continu » dans Paramètres > Vidéo."));
+    }
+}
+
+/// Ce que l'enregistreur annonce : bip, notification, clignotement de l'icône.
+fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
+    use crate::vidctl::Event;
+    let beep_now = || {
+        if cfg.sound {
+            std::thread::spawn(beep);
+        }
+    };
+    match ev {
+        Event::Ready => false,
+        Event::Clip(secs, size) => {
+            beep_now();
+            if cfg.video_notify {
+                toast("ok", tr("Clip enregistré"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
+            }
+            true
+        }
+        Event::Recording => {
+            beep_now();
+            if cfg.video_notify {
+                let sub = if cfg.hotkey_record.is_empty() { String::new() } else { trf("{0} pour arrêter", &[&cfg.hotkey_record]) };
+                toast("rec", tr("Enregistrement en cours"), &sub);
+            }
+            false
+        }
+        Event::Saved(secs, size) => {
+            beep_now();
+            if cfg.video_notify {
+                toast("ok", tr("Vidéo enregistrée"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
+            }
+            true
+        }
+        // les problèmes sont toujours signalés, même sans notifications
+        Event::Error(what) => {
+            let title = match what.as_str() {
+                "clip" => tr("Clip impossible"),
+                "rec" => tr("Enregistrement impossible"),
+                "start" => tr("La vidéo n'a pas pu démarrer"),
+                _ => tr("La vidéo s'est arrêtée"),
+            };
+            toast("err", title, tr("Le détail est dans le journal (Paramètres > Système)."));
+            false
+        }
+    }
 }
 
 pub fn run() {
@@ -866,7 +1000,7 @@ pub fn run() {
 
     let event_loop = EventLoop::new();
     let mgr = GlobalHotKeyManager::new().unwrap();
-    let mut keys: Keys = [None; 9];
+    let mut keys: Keys = [None; HOTKEYS];
     rebind(&mgr, &mut keys, &cfg);
 
     // ----- menu -----
@@ -884,6 +1018,10 @@ pub fn run() {
         pick: mi(&mut cmds, tr("Pipette"), Cmd::Pick),
         lastzone: mi(&mut cmds, tr("Refaire la dernière zone"), Cmd::Snap(Mode::LastZone)),
         gallery: mi(&mut cmds, tr("Ouvrir la galerie"), Cmd::Gallery),
+        v_clip: mi(&mut cmds, tr("Garder un clip"), Cmd::Clip),
+        v_rec: mi(&mut cmds, tr("Démarrer l'enregistrement"), Cmd::Record),
+        v_buffer: ck(&mut cmds, tr("Replay en continu"), false, Cmd::TogBuffer),
+        s_video: Submenu::new(tr("Vidéo"), true),
         auto: ck(&mut cmds, tr("Capture automatique (timelapse)"), false, Cmd::Auto),
         pause: ck(&mut cmds, tr("Suspendre les raccourcis"), false, Cmd::Pause),
         clip: ck(&mut cmds, tr("Copier dans le presse-papiers"), false, Cmd::TogClip),
@@ -903,7 +1041,7 @@ pub fn run() {
         autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
         admin: ck(&mut cmds, tr("Démarrer en administrateur"), false, Cmd::TogAdmin),
         setdir: mi(&mut cmds, "", Cmd::SetDir),
-        keys: (0..9).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
+        keys: (0..HOTKEYS).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
         lang: LANGUAGES.iter().enumerate().map(|(i, (code, _, _))| (*code, ck(&mut cmds, "", false, Cmd::Lang(i)))).collect(),
         s_lang: Submenu::new("", true),
         s_fmt: Submenu::new("", true),
@@ -935,6 +1073,9 @@ pub fn run() {
             &it.pick,
         ])
         .unwrap();
+
+    let v_settings = mi(&mut cmds, tr("Paramètres vidéo…"), Cmd::SettingsVideo);
+    it.s_video.append_items(&[&it.v_clip, &it.v_rec, &PredefinedMenuItem::separator(), &it.v_buffer, &v_settings]).unwrap();
 
     let r_open = mi(&mut cmds, tr("Ouvrir"), Cmd::Last);
     let r_copy = mi(&mut cmds, tr("Copier dans le presse-papiers"), Cmd::CopyLast);
@@ -1030,6 +1171,7 @@ pub fn run() {
         (Lbl::C(it.style[0].1.clone()), "Moderne"),
         (Lbl::C(it.style[1].1.clone()), "Système"),
         (Lbl::M(settings.clone()), "Paramètres…"),
+        (Lbl::M(v_settings.clone()), "Paramètres vidéo…"),
         (Lbl::M(quit.clone()), "Quitter"),
     ];
     for (w, c) in &it.res {
@@ -1050,6 +1192,7 @@ pub fn run() {
         &it.today,
         &PredefinedMenuItem::separator(),
         &capture,
+        &it.s_video,
         &it.auto,
         &PredefinedMenuItem::separator(),
         &it.gallery,
@@ -1070,7 +1213,7 @@ pub fn run() {
     for _ in 0..90 {
         let mut b = TrayIconBuilder::new()
             .with_menu_on_left_click(false)
-            .with_icon(icon(cfg.accent_rgb()))
+            .with_icon(icon(cfg.accent_rgb(), Dot::None))
             .with_tooltip(tooltip(&cfg, &keys, false, false, last_shot));
         if cfg.tray_menu == "native" {
             b = b.with_menu(Box::new(menu.clone())); // menu natif de Windows
@@ -1118,6 +1261,11 @@ pub fn run() {
     let mut pick_at: Option<Instant> = None;
     let mut flash_until: Option<Instant> = None;
     let mut next_cleanup = Instant::now();
+    // vidéo : l'enregistreur (processus à part) n'existe que pendant le replay ou un enregistrement
+    let mut video = crate::vidctl::VideoCtl::default();
+    let mut vstate = crate::vidcfg::State::default();
+    crate::vidcfg::set_state(vstate); // rien en cours au démarrage
+    let mut vdot = Dot::None;
 
     event_loop.run(move |_, _, flow| {
         let now = Instant::now();
@@ -1139,9 +1287,11 @@ pub fn run() {
                 Some(5) => open_region(&cfg, &mut region, "--region-clip"),
                 Some(7) => open_region(&cfg, &mut region, "--region-text"),
                 Some(8) => zone_gif(&cfg, &mut region),
+                Some(9) => video_clip(&mut video, &cfg),
+                Some(10) => video.toggle_rec(&cfg, &active_title(), &active_app()),
                 // pipette : la couleur est copiée par `do_pick`, l'icône clignote en vert si elle a marché
                 Some(6) if do_pick(&it) && cfg.flash => {
-                    let _ = tray.set_icon(Some(icon(GREEN)));
+                    let _ = tray.set_icon(Some(icon(GREEN, vdot)));
                     flash_until = Some(now + Duration::from_millis(600));
                 }
                 _ => {}
@@ -1223,6 +1373,24 @@ pub fn run() {
                 Cmd::ZoneClip => open_region(&cfg, &mut region, "--region-clip"),
                 Cmd::ZoneText => open_region(&cfg, &mut region, "--region-text"),
                 Cmd::ZoneGif => zone_gif(&cfg, &mut region),
+                Cmd::Clip => video_clip(&mut video, &cfg),
+                Cmd::Record => {
+                    std::thread::sleep(Duration::from_millis(300)); // laisse le menu se fermer
+                    video.toggle_rec(&cfg, &active_title(), &active_app());
+                }
+                Cmd::TogBuffer => {
+                    cfg.video_buffer = !cfg.video_buffer;
+                    persist(&cfg, &mut mtime);
+                    sync(&it, &cfg, today);
+                }
+                Cmd::SettingsVideo => {
+                    if running(&mut gallery) {
+                        let _ = std::fs::write(gallery_cmd_path(), "settings:video");
+                        focus_gallery();
+                    } else {
+                        gallery = spawn_self(&["--gui", "--settings", "--video"]);
+                    }
+                }
                 Cmd::Edit(p) => open_editor(&mut gallery, &p),
                 Cmd::Pick => pick_at = Some(now + Duration::from_secs(3)),
                 Cmd::PinLast => {
@@ -1268,10 +1436,12 @@ pub fn run() {
                 Cmd::Pause => {
                     paused = !paused;
                     it.pause.set_checked(paused);
-                    let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() })));
+                    let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() }, vdot)));
                     let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
                 }
                 Cmd::Quit => {
+                    video.shutdown(); // un enregistrement en cours est gardé
+                    crate::vidcfg::set_state(Default::default());
                     close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
                     log("quit from the tray menu");
                     *flow = ControlFlow::Exit;
@@ -1305,6 +1475,8 @@ pub fn run() {
                 }
                 Cmd::TogAutostart | Cmd::TogAdmin | Cmd::AdminUpdate => sync(&it, &cfg, today), // confirmation déjà en attente
                 Cmd::RestartAdmin(plain) => {
+                    video.shutdown();
+                    crate::vidcfg::set_state(Default::default());
                     let reopen = running(&mut gallery);
                     close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
                     if reopen {
@@ -1431,7 +1603,7 @@ pub fn run() {
             if now >= t {
                 pick_at = None;
                 if do_pick(&it) && cfg.flash {
-                    let _ = tray.set_icon(Some(icon(GREEN)));
+                    let _ = tray.set_icon(Some(icon(GREEN, vdot)));
                     flash_until = Some(now + Duration::from_millis(600));
                 }
             }
@@ -1452,14 +1624,38 @@ pub fn run() {
             sync(&it, &cfg, today);
             let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
             if flash && cfg.flash && !paused {
-                let _ = tray.set_icon(Some(icon(GREEN)));
+                let _ = tray.set_icon(Some(icon(GREEN, vdot)));
                 flash_until = Some(now + Duration::from_millis(600));
             }
         }
         if let Some(t) = flash_until {
             if now >= t {
                 flash_until = None;
-                let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() })));
+                let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() }, vdot)));
+            }
+        }
+        // vidéo : ce que l'enregistreur annonce, puis l'état (menu, infobulle, pastille de l'icône)
+        for ev in video.tick(&cfg) {
+            if video_event(ev, &cfg) && cfg.flash && !paused {
+                let _ = tray.set_icon(Some(icon(GREEN, vdot)));
+                flash_until = Some(now + Duration::from_millis(600));
+            }
+        }
+        let st = crate::vidcfg::State { buffer: video.buffer_on(), rec_since: video.rec_since() };
+        if st != vstate {
+            vstate = st;
+            crate::vidcfg::set_state(st);
+            sync(&it, &cfg, today);
+            let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
+            vdot = if st.rec_since.is_some() {
+                Dot::Rec
+            } else if st.buffer {
+                Dot::Buffer
+            } else {
+                Dot::None
+            };
+            if flash_until.is_none() {
+                let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() }, vdot)));
             }
         }
         // l'infobulle dit « il y a 5 min » : remise à jour de temps en temps
@@ -1490,7 +1686,7 @@ pub fn run() {
             today = today_count(&cfg);
             last_shot = last_capture(&cfg);
             sync(&it, &cfg, today);
-            let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() })));
+            let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() }, vdot)));
             let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
         }
     });

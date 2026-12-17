@@ -44,6 +44,7 @@ enum SetCat {
     Look,
     Privacy,
     System,
+    Video, // après les autres : la couleur de chaque rubrique suit son numéro (cat_tint)
 }
 
 /// Ce qu'il faut refaire pour annuler une action (bouton « Annuler » d'une notification).
@@ -184,7 +185,8 @@ pub fn run_hotkey(idx: usize) {
 }
 
 /// `edit` : capture à ouvrir directement dans l'éditeur (depuis l'aperçu flottant).
-pub fn run(settings: bool, edit: Option<String>, system: bool) {
+pub fn run(settings: bool, edit: Option<String>, page: &str) {
+    let page = page.to_string();
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1100.0, 700.0])
         .with_min_inner_size([720.0, 480.0]);
@@ -207,8 +209,10 @@ pub fn run(settings: bool, edit: Option<String>, system: bool) {
                 })
                 .unwrap_or(0);
             let mut app = App::new(&cc.egui_ctx, settings, hwnd);
-            if system {
-                app.set_cat = SetCat::System;
+            match page.as_str() {
+                "system" => app.set_cat = SetCat::System,
+                "video" => app.set_cat = SetCat::Video,
+                _ => {}
             }
             app.check_admin_notice();
             if let Some(p) = edit {
@@ -498,17 +502,7 @@ impl App {
     }
 
     fn hotkey_field(&mut self, idx: usize) -> &mut String {
-        match idx {
-            0 => &mut self.cfg.hotkey,
-            1 => &mut self.cfg.hotkey_region,
-            2 => &mut self.cfg.hotkey_window,
-            3 => &mut self.cfg.hotkey_last_region,
-            4 => &mut self.cfg.hotkey_gallery,
-            5 => &mut self.cfg.hotkey_region_clip,
-            6 => &mut self.cfg.hotkey_picker,
-            7 => &mut self.cfg.hotkey_ocr,
-            _ => &mut self.cfg.hotkey_gif,
-        }
+        hotkey_mut(&mut self.cfg, idx)
     }
 
     /// Pilule « Modifications non enregistrées · Annuler · Enregistrer », collée en bas de la feuille de
@@ -764,11 +758,14 @@ impl eframe::App for App {
         if let Ok(c) = std::fs::read_to_string(gallery_cmd_path()) {
             let _ = std::fs::remove_file(gallery_cmd_path());
             match c.trim() {
-                c @ ("settings" | "settings:system") => {
+                c @ ("settings" | "settings:system" | "settings:video") => {
                     if self.fullscreen && self.view.is_some() {
                         self.toggle_fullscreen(ctx); // visionneuse en plein écran : on en sort d'abord
                     }
                     self.tab = Tab::Settings;
+                    if c == "settings:video" {
+                        self.set_cat = SetCat::Video;
+                    }
                     if c == "settings:system" {
                         self.set_cat = SetCat::System;
                         // la tâche « en administrateur » a pu changer d'état (exe déplacé)

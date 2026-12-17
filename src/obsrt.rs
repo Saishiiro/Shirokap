@@ -141,6 +141,23 @@ pub fn uninstall() -> Result<(), String> {
     fs::remove_dir_all(runtime_dir()).map_err(|e| e.to_string())
 }
 
+/// Enlève le moteur dès que l'enregistreur s'est arrêté (le tray l'arrête quand la vidéo est coupée) :
+/// sa copie de Shirokap d'abord (verrouillée tant qu'il tourne), puis le reste.
+pub fn uninstall_wait() -> Result<(), String> {
+    let exe = recorder_exe();
+    for i in 0..50 {
+        if !exe.exists() || fs::remove_file(&exe).is_ok() {
+            break;
+        }
+        if i == 49 {
+            return Err("the video engine is still running".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let _ = fs::remove_file(runtime_dir().join(".complete"));
+    uninstall()
+}
+
 /// Où va un fichier du zip officiel dans le moteur installé (rien : on ne le garde pas). Le programme
 /// d'OBS (bin/64bit) est mis à plat à la racine, à côté de la copie de Shirokap.
 fn target(name: &str) -> Option<String> {

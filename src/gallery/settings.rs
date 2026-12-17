@@ -13,21 +13,19 @@ impl App {
             .frame(egui::Frame::none())
             .show_inside(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                for (n, (c, i, name)) in [
+                for (c, i, name) in [
                     (SetCat::Shortcuts, icons::KEYBOARD, tr("Raccourcis")),
                     (SetCat::Capture, icons::CAMERA, tr("Capture")),
+                    (SetCat::Video, icons::VIDEO, tr("Vidéo")),
                     (SetCat::Files, icons::FOLDER, tr("Fichiers")),
                     (SetCat::Look, icons::PALETTE, tr("Apparence")),
                     (SetCat::Privacy, icons::SHIELD, tr("Confidentialité")),
                     (SetCat::System, icons::SYSTEM, tr("Système")),
-                ]
-                .into_iter()
-                .enumerate()
-                {
+                ] {
                     if compact {
-                        cat_tile(ui, &mut self.set_cat, c, i, name, cat_tint(n));
+                        cat_tile(ui, &mut self.set_cat, c, i, name, cat_tint(c as usize));
                     } else {
-                        cat_item(ui, &mut self.set_cat, c, i, name, cat_tint(n));
+                        cat_item(ui, &mut self.set_cat, c, i, name, cat_tint(c as usize));
                     }
                 }
                 ui.add_space(14.0);
@@ -70,6 +68,7 @@ impl App {
                 match self.set_cat {
                     SetCat::Shortcuts => self.set_shortcuts(ui),
                     SetCat::Capture => self.set_capture(ui),
+                    SetCat::Video => self.set_video(ui),
                     SetCat::Files => self.set_files(ui),
                     SetCat::Look => self.set_look(ui),
                     SetCat::Privacy => self.set_privacy(ui),
@@ -96,6 +95,8 @@ impl App {
                 c.hotkey_picker = d.hotkey_picker;
                 c.hotkey_ocr = d.hotkey_ocr;
                 c.hotkey_gif = d.hotkey_gif;
+                c.hotkey_clip = d.hotkey_clip;
+                c.hotkey_record = d.hotkey_record;
             }
             SetCat::Capture => {
                 c.monitor_mode = d.monitor_mode;
@@ -111,6 +112,23 @@ impl App {
                 c.flash = d.flash;
                 c.preview = d.preview;
                 c.sound = d.sound;
+            }
+            SetCat::Video => {
+                // l'activation et le moteur installé ne changent pas
+                c.video_buffer = d.video_buffer;
+                c.video_buffer_secs = d.video_buffer_secs;
+                c.video_buffer_mb = d.video_buffer_mb;
+                c.video_buffer_reset = d.video_buffer_reset;
+                c.video_preset = d.video_preset;
+                c.video_encoder = d.video_encoder;
+                c.video_codec = d.video_codec;
+                c.video_cq = d.video_cq;
+                c.video_fps = d.video_fps;
+                c.video_height = d.video_height;
+                c.video_monitor = d.video_monitor;
+                c.video_cursor = d.video_cursor;
+                c.video_game = d.video_game;
+                c.video_notify = d.video_notify;
             }
             SetCat::Files => {
                 c.save_dir = d.save_dir;
@@ -161,6 +179,13 @@ impl App {
             hotkey_row(ui, rows, tr("Pipette (couleur)"), &mut c.hotkey_picker, rec, 6);
             hotkey_row(ui, rows, tr("Zone → texte (OCR)"), &mut c.hotkey_ocr, rec, 7);
             hotkey_row(ui, rows, tr("Zone → GIF"), &mut c.hotkey_gif, rec, 8);
+        });
+        group(ui, tr("Vidéo"), |ui, rows| {
+            hotkey_row(ui, rows, tr("Garder un clip"), &mut c.hotkey_clip, rec, 9);
+            hotkey_row(ui, rows, tr("Démarrer / arrêter l'enregistrement"), &mut c.hotkey_record, rec, 10);
+            if !c.video {
+                row_info(ui, rows, icons::INFO, tr("Ces deux raccourcis ne sont pris qu'une fois la vidéo activée (Paramètres > Vidéo)."));
+            }
         });
         group(ui, tr("Application"), |ui, rows| {
             hotkey_row(ui, rows, tr("Ouvrir la galerie"), &mut c.hotkey_gallery, rec, 4);
@@ -244,8 +269,6 @@ impl App {
             toggle_row(ui, rows, tr("Compte à rebours"), tr("3 secondes avant le début de l'enregistrement, le temps de se préparer."), &mut c.gif_countdown);
             toggle_row(ui, rows, tr("Poids estimé automatique"), tr("Dans l'éditeur de GIF, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan."), &mut c.gif_estimate);
         });
-        self.set_video_proto(ui);
-        let c = &mut self.cfg;
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {
                 stepper(ui, "interval", &mut c.interval_secs, 5..=3600, 1, "s");

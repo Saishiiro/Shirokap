@@ -25,6 +25,7 @@ raw-window-handle = "0.6"
 # vidéo : liaisons Rust vers OBS (moteur téléchargé à part à l'activation, voir src/obsrt.rs)
 libobs-wrapper = { version = "=10.0.2", default-features = false, features = ["enable_runtime"] }
 libobs-simple = { version = "=9.0.1", default-features = false, features = ["enable_runtime"] }
+display-info = "0.5" # écrans (déjà utilisé par libobs-simple)
 zip = { version = "8", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 # capture d'écran à jour même au-dessus d'un jeu en plein écran (même version que celle de xcap)

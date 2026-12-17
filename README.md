@@ -47,6 +47,7 @@ To check a download, compare its SHA-256 (PowerShell: `Get-FileHash <file>`) wit
 ### Features
 
 - **Capture**: full screen (main screen, screen under the mouse or all screens), active window or region (with a pixel magnifier), in true 4K or resized (1440p, 1080p, 720p). File names and subfolders of your choice (window, program, date, month…). Region to clipboard, text from a region (OCR, offline), region to animated GIF (up to 60 s, 10 to 25 frames per second, with or without the mouse pointer, pause, optional countdown), redo the last region, color picker, delay, timelapse, blocklist of sensitive windows, automatic cleanup of old screenshots.
+- **Video** (optional): continuous replay that keeps the last seconds of the screen in memory (never on disk) and saves them as a clip with a hotkey, and screen recording, with the OBS Studio engine (downloaded only when you turn video on). Presets or custom settings, graphics card encoding, optional game capture, discreet notification, dot on the tray icon.
 - **Tray menu**: quick tiles (screen, region, gallery, color picker), today's count, the latest screenshot, folders, and *Settings* and *Shortcuts* submenus for the everyday settings and every hotkey, without opening the gallery. Modern style matching the app, or the native Windows menu.
 - **Gallery**: thumbnails grouped by day with search, sorting, folder, favorite and type (images / GIF) filters, multi-selection and drag and drop to import. Viewer with smooth zoom, slideshow and fullscreen, animated GIFs (with an editor: trim and cut on a timeline, speed, crop, resize, annotations shown on the whole GIF or a part of it, undo), slider comparison, statistics (activity calendar, capture hours, folders), command palette (Ctrl+K).
 - **Annotation editor**: pen, shapes, arrows, highlighter, blur, text, numbered steps, eraser, crop; unlimited undo, zoom, save as a copy or replace the original.
@@ -69,6 +70,10 @@ Editable from the tray (Shortcuts submenu) or in Settings > Shortcuts. Both comb
 | Color picker | `Alt+F11` |
 | Region → text (OCR) | `Ctrl+F11` |
 | Region → GIF (press again to stop) | `Ctrl+Shift+F11` |
+| Video: save a clip of the last seconds | `Alt+F10` |
+| Video: start / stop recording | `Ctrl+F10` |
+
+The two video hotkeys are only taken once video is turned on (Settings > Video).
 
 Tray icon: left click = gallery, middle click = capture, right click = menu (modern style matching the app, or the native Windows menu: choose it in the tray's Settings submenu or in Settings > Appearance).
 
@@ -110,7 +115,8 @@ See `CHANGELOG.md`.
 - **Additional terms** (GPL-3.0 section 7, see [`NOTICE.md`](NOTICE.md)): any copy must keep the credit "original author: Saishiiro" and the link to this repository; a modified version must say so and use another name and logo.
 - **Inter** font © Rasmus Andersson, SIL Open Font License 1.1 (`assets/fonts/LICENSE-Inter.txt`).
 - **Lucide** icons © Lucide Icons and Contributors, ISC license (part derived from Feather, MIT) (`assets/fonts/LICENSE-Lucide.txt`).
-- The Rust libraries used (egui, xcap, tray-icon, global-hotkey, image, etc.) have their own licenses, mostly MIT and Apache-2.0.
+- The Rust libraries used (egui, xcap, tray-icon, global-hotkey, image, etc.) have their own licenses, mostly MIT and Apache-2.0. The OBS bindings [libobs-rs](https://github.com/libobs-rs/libobs-rs) are under GPL-3.0.
+- Video uses the engine of **OBS Studio** © OBS Project contributors, GPL-2.0-or-later. It is not included in Shirokap: it is downloaded, only when video is turned on, from the official OBS releases ([source code](https://github.com/obsproject/obs-studio)).
 
 ---
 
@@ -142,6 +148,7 @@ Pour vérifier un téléchargement, compare son SHA-256 (PowerShell : `Get-FileH
 ### Fonctionnalités
 
 - **Capture** : plein écran (écran principal, écran sous la souris ou tous les écrans), fenêtre active ou zone (avec une loupe au pixel près), en vraie 4K ou redimensionnée (1440p, 1080p, 720p). Noms de fichiers et sous-dossiers au choix (fenêtre, programme, date, mois…). Zone vers le presse-papiers, texte d'une zone (OCR, hors ligne), zone en GIF animé (jusqu'à 60 s, de 10 à 25 images par seconde, avec ou sans la souris, pause, compte à rebours en option), refaire la dernière zone, pipette, délai, timelapse, liste noire de fenêtres sensibles, rangement automatique des vieilles captures.
+- **Vidéo** (au choix) : un replay en continu qui garde les dernières secondes de l'écran en mémoire (jamais sur le disque) et les enregistre en clip d'un raccourci, et l'enregistrement de l'écran, avec le moteur d'OBS Studio (téléchargé seulement quand on active la vidéo). Préréglages ou réglages personnalisés, encodage par la carte graphique, capture de jeu en option, notification discrète, pastille sur l'icône du tray.
 - **Menu du tray** : tuiles rapides (écran, zone, galerie, pipette), nombre de captures du jour, dernière capture, dossiers, et sous-menus *Réglages* et *Raccourcis* pour les réglages du quotidien et tous les raccourcis, sans ouvrir la galerie. Style moderne assorti à l'appli, ou menu natif de Windows.
 - **Galerie** : miniatures regroupées par jour avec recherche, tri, filtres par dossier, favoris et type (images / GIF), sélection multiple et glisser-déposer pour importer. Visionneuse avec zoom fluide, diaporama et plein écran, GIF animés (avec un éditeur : rogner et couper sur une frise, vitesse, recadrage, taille, annotations sur tout le GIF ou un passage, annulation), comparateur à curseur, statistiques (calendrier d'activité, heures de capture, dossiers), palette de commandes (Ctrl+K).
 - **Éditeur d'annotations** : stylo, formes, flèches, surligneur, flou, texte, étapes numérotées, gomme, rognage ; annulation illimitée, zoom, enregistrement en copie ou remplacement de l'original.
@@ -164,6 +171,10 @@ Modifiables depuis le tray (sous-menu Raccourcis) ou dans Paramètres > Raccourc
 | Pipette (couleur) | `Alt+F11` |
 | Zone → texte (OCR) | `Ctrl+F11` |
 | Zone → GIF (encore une fois pour arrêter) | `Ctrl+Shift+F11` |
+| Vidéo : garder un clip des dernières secondes | `Alt+F10` |
+| Vidéo : démarrer / arrêter l'enregistrement | `Ctrl+F10` |
+
+Les deux raccourcis de la vidéo ne sont pris qu'une fois la vidéo activée (Paramètres > Vidéo).
 
 Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = menu (style moderne aux couleurs de l'appli, ou menu natif de Windows : à choisir dans le sous-menu Réglages du tray ou dans Paramètres > Apparence).
 
@@ -205,4 +216,5 @@ Voir `CHANGELOG.md`.
 - **Conditions supplémentaires** (section 7 de la GPL-3.0, voir [`NOTICE.md`](NOTICE.md#français)) : toute copie doit garder la mention « auteur original : Saishiiro » et le lien vers ce dépôt ; une version modifiée doit le signaler et utiliser un autre nom et un autre logo.
 - Police **Inter** © Rasmus Andersson, licence SIL Open Font License 1.1 (`assets/fonts/LICENSE-Inter.txt`).
 - Icônes **Lucide** © Lucide Icons and Contributors, licence ISC (en partie issues de Feather, MIT) (`assets/fonts/LICENSE-Lucide.txt`).
-- Les bibliothèques Rust utilisées (egui, xcap, tray-icon, global-hotkey, image, etc.) ont leurs propres licences, principalement MIT et Apache-2.0.
+- Les bibliothèques Rust utilisées (egui, xcap, tray-icon, global-hotkey, image, etc.) ont leurs propres licences, principalement MIT et Apache-2.0. Les liaisons vers OBS [libobs-rs](https://github.com/libobs-rs/libobs-rs) sont sous GPL-3.0.
+- La vidéo utilise le moteur d'**OBS Studio** © contributeurs du projet OBS, GPL-2.0 ou ultérieure. Il n'est pas inclus dans Shirokap : il est téléchargé, seulement quand on active la vidéo, depuis les versions officielles d'OBS ([code source](https://github.com/obsproject/obs-studio)).

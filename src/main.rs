@@ -30,7 +30,10 @@ mod picker;
 mod pin;
 mod preview;
 mod region;
+mod toast;
 mod trayui;
+mod vidcfg;
+mod vidctl;
 mod video;
 mod zoom;
 
@@ -46,6 +49,8 @@ fn main() {
     let hotkey_pos = a.iter().position(|x| x == "--hotkey");
     let preview_pos = a.iter().position(|x| x == "--preview");
     let video_pos = a.iter().position(|x| x == "--video-test");
+    let recorder = a.iter().any(|x| x == "--recorder");
+    let toast_pos = a.iter().position(|x| x == "--toast");
     let mode = if menu_pos.is_some() {
         "menu"
     } else if hotkey_pos.is_some() {
@@ -60,6 +65,10 @@ fn main() {
         "preview"
     } else if video_pos.is_some() {
         "video"
+    } else if recorder {
+        "recorder"
+    } else if toast_pos.is_some() {
+        "toast"
     } else if gui {
         "gallery"
     } else {
@@ -90,12 +99,17 @@ fn main() {
         gif::run(arg(i), a.get(i + 2).cloned().unwrap_or_default(), a.get(i + 3).cloned().unwrap_or_default()); // enregistrement GIF
     } else if let Some(i) = preview_pos {
         preview::run(arg(i)); // aperçu flottant après une capture
+    } else if let Some(i) = toast_pos {
+        toast::run(arg(i), arg(i + 1), arg(i + 2)); // notification discrète (vidéo)
+    } else if recorder {
+        video::run_recorder(a.clone()); // replay et enregistrement (copie posée à côté d'OBS, lancée par le tray)
     } else if let Some(i) = video_pos {
         video::run_test(arg(i), 10); // test du moteur vidéo (lancé par la copie posée à côté d'OBS)
     } else if gui {
         let edit = a.iter().position(|x| x == "--edit").map(arg);
-        let system = a.iter().any(|x| x == "--system"); // paramètres ouverts sur la page Système
-        gallery::run(a.iter().any(|x| x == "--settings"), edit, system); // galerie + paramètres (ou éditeur)
+        // paramètres ouverts sur la page Système ou Vidéo
+        let page = if a.iter().any(|x| x == "--system") { "system" } else if a.iter().any(|x| x == "--video") { "video" } else { "" };
+        gallery::run(a.iter().any(|x| x == "--settings"), edit, page); // galerie + paramètres (ou éditeur)
     } else {
         daemon::run(); // démon : tray + raccourcis + capture
     }

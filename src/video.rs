@@ -1,18 +1,43 @@
 //! Enregistrement vidéo avec OBS (moteur téléchargé à part, voir `obsrt`). Ce code ne tourne que dans
-//! la copie `shirokap-video.exe` posée à côté d'OBS : le tray et la galerie ne chargent jamais OBS
+//! la copie `shirokap-video.exe` posée à côté d'OBS, lancée par le tray seulement quand la vidéo sert
+//! (replay en continu ou enregistrement en cours) : le tray et la galerie ne chargent jamais OBS
 //! (obs.dll n'est chargé qu'au premier appel, voir build.rs).
+//!
+//! Le tray parle à l'enregistreur par son entrée standard, une commande par ligne :
+//! `clip<TAB>titre<TAB>appli` (garder le replay), `rec<TAB>titre<TAB>appli` (démarrer), `stop`, `quit`
+//! (ou la fin de l'entrée : le tray s'est arrêté). L'enregistreur répond sur sa sortie standard, par
+//! des lignes qui commencent par `@shk ` (voir `say`).
+//!
+//! Le replay garde les dernières secondes encodées en mémoire (jamais sur le disque) ; un seul
+//! encodeur sert au replay et à l'enregistrement. Les fichiers sont écrits sous un nom caché
+//! (`.shirokap-…`), puis renommés selon le modèle de nom des captures (`….clip.mp4` pour un clip).
 
 use crate::common::*;
-use libobs_simple::output::simple::ObsContextSimpleExt;
-use libobs_simple::sources::windows::MonitorCaptureSourceBuilder;
+use crate::vidcfg::{self, Params};
+use libobs_simple::sources::windows::{GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsGameCaptureMode};
 use libobs_wrapper::{
-    data::{output::ObsOutputTrait, video::ObsVideoInfoBuilder},
+    capabilities::{EncoderKind, EncoderTypeInfo},
+    context::ObsContext,
+    data::{
+        audio::AudioMixIndex,
+        output::{ObsOutputRef, ObsOutputTrait, ObsReplayBufferOutputRef},
+        video::ObsVideoInfoBuilder,
+        ObsData, ObsDataSetters,
+    },
+    encoders::{audio::ObsAudioEncoder, video::ObsVideoEncoder},
     enums::ObsLogLevel,
     logger::ObsLogger,
+    scenes::{ObsSceneRef, ObsTransformInfoBuilder, SceneItemTrait},
     sources::ObsSourceBuilder,
-    utils::{ObsPath, StartupInfo},
+    utils::{ObsError, ObsPath, OutputInfo, StartupInfo},
 };
-use std::{fs, io::Write, time::Duration};
+use std::{
+    fs,
+    io::{BufRead, Write},
+    path::{Path, PathBuf},
+    sync::{mpsc, Arc},
+    time::{Duration, Instant},
+};
 
 /// Messages d'OBS : tous dans obs.log (pour comprendre un souci), les erreurs aussi dans le journal de
 /// Shirokap.
@@ -30,15 +55,480 @@ impl ObsLogger for Logger {
     }
 }
 
-/// Test du moteur : `secs` secondes de l'écran principal dans `path` (MP4). Quitte avec le code 0 si
-/// le fichier est écrit, 2 sinon (la raison est dans le journal).
+/// Une ligne pour le tray (champs séparés par des tabulations).
+fn say(msg: &str) {
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "@shk {msg}");
+    let _ = out.flush();
+}
+
+fn err<E: std::fmt::Debug>(what: &str) -> impl Fn(E) -> String + '_ {
+    move |e| format!("{what}: {e:?}")
+}
+
+/// OBS n'est chargé qu'au premier appel : sans lui à côté de l'exe, on s'arrête avant.
+fn obs_here() -> bool {
+    self_exe().and_then(|e| Some(e.parent()?.join("obs.dll"))).is_some_and(|p| p.exists())
+}
+
+/// OBS démarré : l'écran capturé, sa taille et celle des vidéos.
+struct Started {
+    ctx: ObsContext,
+    mon: display_info::DisplayInfo,
+    base: (u32, u32),
+    out: (u32, u32),
+}
+
+/// Démarre OBS : image de l'écran choisi, à la taille et la cadence demandées.
+fn start_obs(p: &Params, monitor: &str) -> Result<Started, String> {
+    let _ = fs::create_dir_all(log_dir());
+    let _ = fs::remove_file(log_dir().join("obs.log"));
+    let monitors = MonitorCaptureSourceBuilder::get_monitors().map_err(err("monitors"))?;
+    let primary = monitors.iter().find(|m| m.is_primary).or(monitors.first()).ok_or("no monitor")?;
+    let mon = if monitor == "cursor" {
+        let (cx, cy) = cursor_pos();
+        monitors
+            .iter()
+            .find(|m| cx >= m.x && cx < m.x + m.width as i32 && cy >= m.y && cy < m.y + m.height as i32)
+            .unwrap_or(primary)
+    } else {
+        primary
+    }
+    .clone();
+    let base = (mon.width.max(2) & !1, mon.height.max(2) & !1);
+    let out = vidcfg::out_size(p, base);
+    let video = ObsVideoInfoBuilder::new()
+        .fps_num(p.fps)
+        .fps_den(1)
+        .base_width(base.0)
+        .base_height(base.1)
+        .output_width(out.0)
+        .output_height(out.1)
+        .build();
+    let cfg_dir = data_local_dir().join("obs-config"); // réglages que les modules d'OBS gardent
+    let _ = fs::create_dir_all(&cfg_dir);
+    let ctx = StartupInfo::new()
+        .set_video_info(video)
+        .set_module_config_path(ObsPath::new(&cfg_dir.to_string_lossy()))
+        .set_logger(Box::new(Logger))
+        .start()
+        .map_err(err("OBS start"))?;
+    Ok(Started { ctx, mon, base, out })
+}
+
+fn video_encoders(ctx: &ObsContext) -> Vec<EncoderTypeInfo> {
+    let Ok(caps) = ctx.capabilities() else { return Vec::new() };
+    caps.encoders().iter().filter(|e| e.kind() == EncoderKind::Video && !e.is_deprecated() && !e.is_internal()).cloned().collect()
+}
+
+/// Note les encodeurs vidéo qu'OBS a trouvés sur ce PC (pour les réglages de la galerie).
+fn note_encoders(list: &[EncoderTypeInfo]) {
+    let mut out: Vec<(String, String)> = list
+        .iter()
+        .filter_map(|e| {
+            let f = vidcfg::family(e.id());
+            (f != "other").then(|| (f.to_string(), e.codec().unwrap_or("").to_string()))
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    vidcfg::save_caps(&out);
+}
+
+/// Les encodeurs à essayer, dans l'ordre : celui demandé (ou ceux de la carte graphique en « auto »),
+/// en H.264 si le codec demandé n'existe pas ici, puis x264 (le processeur) en dernier recours.
+fn encoder_candidates(video: &[EncoderTypeInfo], p: &Params) -> Vec<EncoderTypeInfo> {
+    let mut out: Vec<EncoderTypeInfo> = Vec::new();
+    for codec in [p.codec.as_str(), "h264"] {
+        for fam in ["nvenc", "amf", "qsv"] {
+            if p.encoder != "auto" && p.encoder != fam {
+                continue;
+            }
+            // la version « texture » (l'image reste sur la carte graphique) d'abord
+            let mut found: Vec<&EncoderTypeInfo> = video.iter().filter(|e| vidcfg::family(e.id()) == fam && e.codec() == Some(codec)).collect();
+            found.sort_by_key(|e| !e.id().contains("tex"));
+            for e in found {
+                if !out.iter().any(|o| o.id() == e.id()) {
+                    out.push(e.clone());
+                }
+            }
+        }
+    }
+    if let Some(x) = video.iter().find(|e| e.id() == "obs_x264") {
+        out.push(x.clone());
+    }
+    out
+}
+
+/// Réglages de l'encodeur : qualité constante (le débit suit ce qui bouge à l'écran), une image clé
+/// toutes les 2 secondes (découpe précise des clips).
+fn encoder_settings(e: &EncoderTypeInfo, p: &Params) -> Result<ObsData, ObsError> {
+    let mut s = e.default_settings_mut()?;
+    let cq = p.cq as i64;
+    s.set_int("keyint_sec", 2)?;
+    if e.id() == "obs_x264" {
+        s.set_string("rate_control", "CRF")?;
+        s.set_int("crf", cq)?;
+        s.set_string("preset", "veryfast")?;
+    } else {
+        s.set_string("rate_control", "CQP")?;
+        s.set_int("cqp", cq)?;
+    }
+    Ok(s)
+}
+
+struct Rec {
+    out: ObsOutputRef,
+    tmp: PathBuf,
+    since: Instant,
+    title: String,
+    app: String,
+}
+
+struct Recorder {
+    ctx: ObsContext,
+    _scene: ObsSceneRef,
+    venc: Arc<ObsVideoEncoder>,
+    aenc: Arc<ObsAudioEncoder>,
+    encoder: String,
+    replay: Option<ObsReplayBufferOutputRef>,
+    buffer_since: Instant,
+    rec: Option<Rec>,
+    size: (u32, u32),
+    secs: u32,
+    reset: bool,
+    /// enregistrements faits (nom de chaque sortie d'OBS)
+    n_rec: u32,
+}
+
+impl Recorder {
+    fn start(cfg: &Config, buffer: bool) -> Result<Recorder, String> {
+        let p = vidcfg::params(cfg);
+        let Started { mut ctx, mon, base, out: size } = start_obs(&p, &cfg.video_monitor)?;
+        let encoders = video_encoders(&ctx);
+        note_encoders(&encoders);
+        let mut scene = ctx.scene("main", Some(0)).map_err(err("scene"))?;
+        ctx.source_builder::<MonitorCaptureSourceBuilder, _>("screen")
+            .map_err(err("screen"))?
+            .set_monitor(&mon)
+            .set_capture_cursor(cfg.video_cursor)
+            .add_to_scene(&mut scene)
+            .map_err(err("screen"))?;
+        if cfg.video_game {
+            // capture de jeu par-dessus l'écran : elle prend la place quand un jeu plein écran tourne
+            let item = ctx
+                .source_builder::<GameCaptureSourceBuilder, _>("game")
+                .map_err(err("game"))?
+                .set_capture_mode(ObsGameCaptureMode::Any)
+                .set_capture_cursor(cfg.video_cursor)
+                .add_to_scene(&mut scene)
+                .map_err(err("game"))?;
+            let _ = item.set_transform_info(&ObsTransformInfoBuilder::new().build(base.0, base.1));
+        }
+        // son : une piste AAC (silencieuse pour l'instant ; les sources de son arrivent en 1.5.1)
+        let caps = ctx.capabilities().map_err(err("capabilities"))?;
+        let aac = caps.select_audio_encoder().codec("aac").best_available().cloned().ok_or("no AAC encoder")?;
+        let mut a_set = aac.default_settings_mut().map_err(err("aac"))?;
+        let _ = a_set.set_int("bitrate", 160);
+        let aenc = ctx.create_audio_encoder_for_mix(&aac, "aac", Some(a_set), AudioMixIndex::new(0).map_err(err("mix"))?).map_err(err("aac"))?;
+        let mut last = String::from("no video encoder");
+        for e in encoder_candidates(&encoders, &p) {
+            let settings = encoder_settings(&e, &p).map_err(err("encoder settings"))?;
+            let venc = match ctx.create_video_encoder(&e, "video", Some(settings)) {
+                Ok(v) => v,
+                Err(x) => {
+                    last = format!("{}: {x:?}", e.id());
+                    log(&format!("video: encoder {} unavailable: {x:?}", e.id()));
+                    continue;
+                }
+            };
+            let mut r = Recorder {
+                ctx: ctx.clone(),
+                _scene: scene.clone(),
+                venc,
+                aenc: aenc.clone(),
+                encoder: e.id().to_string(),
+                replay: None,
+                buffer_since: Instant::now(),
+                rec: None,
+                size,
+                secs: cfg.video_buffer_secs.clamp(5, 1200),
+                reset: cfg.video_buffer_reset,
+                n_rec: 0,
+            };
+            if !buffer {
+                return Ok(r);
+            }
+            // l'encodeur ne démarre vraiment qu'avec la première sortie : un échec fait passer au suivant
+            match r.start_buffer(cfg) {
+                Ok(()) => return Ok(r),
+                Err(x) => {
+                    last = format!("{}: {x}", e.id());
+                    log(&format!("video: encoder {} failed to start: {x}", e.id()));
+                }
+            }
+        }
+        Err(last)
+    }
+
+    fn start_buffer(&mut self, cfg: &Config) -> Result<(), String> {
+        let dir = PathBuf::from(&cfg.save_dir);
+        let _ = fs::create_dir_all(&dir);
+        let mut s = self.ctx.data().map_err(err("data"))?;
+        (|| {
+            s.set_int("max_time_sec", self.secs as i64)?;
+            s.set_int("max_size_mb", cfg.video_buffer_mb.clamp(50, 16000) as i64)?;
+            s.set_string("directory", dir.to_string_lossy().to_string())?;
+            s.set_string("format", ".shirokap-clip-%CCYY%MM%DD-%hh%mm%ss")?;
+            s.set_string("extension", "mp4")?;
+            s.set_bool("allow_spaces", false)?;
+            Ok::<(), ObsError>(())
+        })()
+        .map_err(err("replay settings"))?;
+        let out = self.ctx.replay_buffer(OutputInfo::new("replay_buffer", "replay", Some(s), None)).map_err(err("replay"))?;
+        out.set_video_encoder(self.venc.clone()).map_err(err("replay"))?;
+        out.set_audio_encoder(self.aenc.clone(), 0).map_err(err("replay"))?;
+        out.start().map_err(err("replay start"))?;
+        self.buffer_since = Instant::now();
+        self.replay = Some(out);
+        Ok(())
+    }
+
+    /// Garde le replay dans un clip. Renvoie le fichier et sa durée (à peu près).
+    fn clip(&mut self, title: &str, app: &str) -> Result<(PathBuf, u64), String> {
+        let replay = self.replay.as_ref().ok_or("replay is off")?;
+        let secs = self.buffer_since.elapsed().as_secs().min(self.secs as u64);
+        let saved = replay.save_buffer().map_err(err("save"))?;
+        let cfg = Config::load(); // dossier et modèle de nom actuels
+        let dst = capture_path(&cfg, title, app, "clip.mp4", self.size).ok_or("no destination")?;
+        move_file(&saved, &dst)?;
+        if self.reset {
+            // le replay repart de zéro : le prochain clip ne reprendra pas celui-ci
+            let _ = replay.stop();
+            match replay.start() {
+                Ok(()) => self.buffer_since = Instant::now(),
+                Err(e) => {
+                    // le clip est gardé ; sans replay, l'enregistreur s'arrête et le tray le relance
+                    log(&format!("video: replay restart failed: {e:?}"));
+                    self.replay = None;
+                }
+            }
+        }
+        Ok((dst, secs))
+    }
+
+    fn start_rec(&mut self, cfg: &Config, title: &str, app: &str) -> Result<(), String> {
+        if self.rec.is_some() {
+            return Ok(());
+        }
+        let dir = PathBuf::from(&cfg.save_dir);
+        let _ = fs::create_dir_all(&dir);
+        let tmp = dir.join(format!(".shirokap-rec-{}.mp4", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        self.n_rec += 1;
+        let out = self.mp4_output(&format!("record{}", self.n_rec), &tmp)?;
+        self.rec = Some(Rec { out, tmp, since: Instant::now(), title: title.to_string(), app: app.to_string() });
+        Ok(())
+    }
+
+    /// Sortie MP4 « hybride » d'OBS : le fichier reste lisible même si le PC s'arrête en route.
+    fn mp4_output(&mut self, name: &str, path: &Path) -> Result<ObsOutputRef, String> {
+        let mut s = self.ctx.data().map_err(err("data"))?;
+        s.set_string("path", path.to_string_lossy().to_string()).map_err(err("path"))?;
+        let out = self.ctx.output(OutputInfo::new("mp4_output", name, Some(s), None)).map_err(err("output"))?;
+        out.set_video_encoder(self.venc.clone()).map_err(err("output"))?;
+        out.set_audio_encoder(self.aenc.clone(), 0).map_err(err("output"))?;
+        out.start().map_err(err("output start"))?;
+        Ok(out)
+    }
+
+    /// Arrête l'enregistrement en cours ; renvoie le fichier et sa durée.
+    fn stop_rec(&mut self) -> Option<Result<(PathBuf, u64), String>> {
+        let rec = self.rec.take()?;
+        let secs = rec.since.elapsed().as_secs();
+        let _ = rec.out.stop();
+        drop(rec.out);
+        let cfg = Config::load();
+        let res = capture_path(&cfg, &rec.title, &rec.app, "mp4", self.size).ok_or_else(|| "no destination".to_string());
+        Some(res.and_then(|dst| move_file(&rec.tmp, &dst).map(|_| (dst, secs))))
+    }
+
+    /// L'enregistrement s'est-il arrêté tout seul (disque plein, encodeur perdu) ?
+    fn rec_died(&self) -> bool {
+        self.rec.as_ref().is_some_and(|r| !r.out.is_active().unwrap_or(false))
+    }
+
+    fn shutdown(mut self) {
+        if let Some(r) = self.stop_rec() {
+            report_rec(r);
+        }
+        if let Some(r) = self.replay.take() {
+            let _ = r.stop();
+        }
+    }
+}
+
+/// Le fichier attend un instant d'être libéré par OBS, puis prend sa place définitive.
+fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
+    let mut last = String::new();
+    for _ in 0..50 {
+        match fs::rename(src, dst) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e.to_string(),
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(format!("{} -> {}: {last}", src.display(), dst.display()))
+}
+
+fn report_rec(r: Result<(PathBuf, u64), String>) {
+    match r {
+        Ok((p, secs)) => {
+            log(&format!("video: recording saved: {} ({secs} s)", p.display()));
+            say(&format!("rec\t{}\t{secs}\t{}", p.display(), file_size(&p)));
+        }
+        Err(e) => {
+            log(&format!("video: recording failed: {e}"));
+            say(&format!("error\trec\t{e}"));
+        }
+    }
+}
+
+fn file_size(p: &Path) -> u64 {
+    fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+}
+
+/// Fichiers cachés laissés par un enregistrement interrompu (PC éteint, plantage) : ils restent
+/// lisibles, on leur donne un vrai nom pour qu'ils apparaissent avec les autres.
+fn recover(cfg: &Config) {
+    let Ok(rd) = fs::read_dir(&cfg.save_dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with(".shirokap-") && name.ends_with(".mp4") && e.metadata().is_ok_and(|m| m.len() > 0) {
+            let ext = if name.starts_with(".shirokap-clip") { "clip.mp4" } else { "mp4" };
+            if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", ext, (0, 0)) {
+                if fs::rename(e.path(), &dst).is_ok() {
+                    log(&format!("video: recovered {}", dst.display()));
+                }
+            }
+        }
+    }
+}
+
+/// L'enregistreur : `--recorder [buffer] [rec]`, lancé par le tray, jusqu'à `quit`.
+pub fn run_recorder(args: Vec<String>) {
+    if !obs_here() {
+        log("video: OBS is not next to this exe");
+        std::process::exit(3);
+    }
+    unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS};
+        // comme OBS : un jeu qui occupe tout le processeur ne doit pas faire sauter d'images
+        SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+    }
+    let cfg = Config::load();
+    let buffer = args.iter().any(|a| a == "buffer");
+    recover(&cfg);
+    // commandes du tray, lues dans un fil à part ; la fin de l'entrée vaut « quit »
+    let (tx, rx) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let Ok(l) = line else { break };
+            if tx.send(l).is_err() {
+                return;
+            }
+        }
+        let _ = tx.send("quit".into());
+    });
+    let mut r = match Recorder::start(&cfg, buffer) {
+        Ok(r) => r,
+        Err(e) => {
+            log(&format!("video: could not start: {e}"));
+            say(&format!("error\tstart\t{e}"));
+            std::process::exit(2);
+        }
+    };
+    log(&format!("video: recorder ready with {} ({}x{}, replay {})", r.encoder, r.size.0, r.size.1, if buffer { "on" } else { "off" }));
+    say(&format!("ready\t{}", r.encoder));
+    loop {
+        let cmd = match rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(c) => c,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if r.rec_died() {
+                    if let Some(res) = r.stop_rec() {
+                        log("video: the recording stopped by itself");
+                        report_rec(res);
+                    }
+                }
+                continue;
+            }
+            Err(_) => break,
+        };
+        let parts: Vec<&str> = cmd.split('\t').collect();
+        let (title, app) = (parts.get(1).copied().unwrap_or(""), parts.get(2).copied().unwrap_or(""));
+        match parts[0].trim() {
+            "clip" => match r.clip(title, app) {
+                Ok((p, secs)) => {
+                    log(&format!("video: clip saved: {} ({secs} s)", p.display()));
+                    say(&format!("clip\t{}\t{secs}\t{}", p.display(), file_size(&p)));
+                    if buffer && r.replay.is_none() && r.rec.is_none() {
+                        break; // le replay n'a pas pu repartir : le tray relancera l'enregistreur
+                    }
+                }
+                Err(e) => {
+                    log(&format!("video: clip failed: {e}"));
+                    say(&format!("error\tclip\t{e}"));
+                }
+            },
+            "rec" => match r.start_rec(&Config::load(), title, app) {
+                Ok(()) => say("recording"),
+                Err(e) => {
+                    log(&format!("video: recording failed to start: {e}"));
+                    say(&format!("error\trec\t{e}"));
+                }
+            },
+            "stop" => {
+                if let Some(res) = r.stop_rec() {
+                    report_rec(res);
+                }
+            }
+            "quit" => break,
+            _ => {}
+        }
+    }
+    r.shutdown();
+    log("video: recorder stopped");
+    std::process::exit(0);
+}
+
+/// Test du moteur : `secs` secondes de l'écran choisi dans `path` (MP4), avec les réglages vidéo en
+/// cours. Quitte avec le code 0 si le fichier est écrit, 2 sinon (la raison est dans le journal).
 pub fn run_test(path: String, secs: u64) {
-    // OBS n'est chargé qu'au premier appel : sans lui à côté de l'exe, on s'arrête avant
-    if !self_exe().and_then(|e| Some(e.parent()?.join("obs.dll"))).is_some_and(|p| p.exists()) {
+    if !obs_here() {
         log("video test: OBS is not next to this exe");
         std::process::exit(3);
     }
-    match record_test(&path, secs) {
+    let res = (|| {
+        let cfg = Config::load();
+        let mut r = Recorder::start(&cfg, false)?;
+        let _ = fs::write(log_dir().join("video-test.txt"), &r.encoder);
+        log(&format!("video test: recording with {} ({}x{})", r.encoder, r.size.0, r.size.1));
+        let tmp = PathBuf::from(&path);
+        let out = r.mp4_output("test", &tmp)?;
+        std::thread::sleep(Duration::from_secs(secs));
+        out.stop().map_err(err("stop"))?;
+        drop(out);
+        for _ in 0..50 {
+            if file_size(&tmp) > 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        match file_size(&tmp) {
+            0 => Err("empty file".to_string()),
+            n => Ok(n),
+        }
+    })();
+    match res {
         Ok(size) => {
             log(&format!("video test ok: {path} ({size} bytes)"));
             std::process::exit(0);
@@ -48,51 +538,4 @@ pub fn run_test(path: String, secs: u64) {
             std::process::exit(2);
         }
     }
-}
-
-fn record_test(path: &str, secs: u64) -> Result<u64, String> {
-    let _ = fs::create_dir_all(log_dir());
-    let _ = fs::remove_file(log_dir().join("obs.log"));
-    let monitors = MonitorCaptureSourceBuilder::get_monitors().map_err(|e| format!("monitors: {e:?}"))?;
-    let mon = monitors.iter().find(|m| m.is_primary).or(monitors.first()).ok_or("no monitor")?.clone();
-    // 1080p au plus, en gardant les proportions de l'écran (dimensions paires pour l'encodeur)
-    let (w, h) = (mon.width.max(2), mon.height.max(2));
-    let k = (1920.0 / w as f64).min(1080.0 / h as f64).min(1.0);
-    let (ow, oh) = (((w as f64 * k) as u32) & !1, ((h as f64 * k) as u32) & !1);
-    let video = ObsVideoInfoBuilder::new().fps_num(60).fps_den(1).base_width(w).base_height(h).output_width(ow).output_height(oh).build();
-    let cfg_dir = data_local_dir().join("obs-config"); // réglages que les modules d'OBS gardent
-    let _ = fs::create_dir_all(&cfg_dir);
-    let mut ctx = StartupInfo::new()
-        .set_video_info(video)
-        .set_module_config_path(ObsPath::new(&cfg_dir.to_string_lossy()))
-        .set_logger(Box::new(Logger))
-        .start()
-        .map_err(|e| format!("OBS start: {e:?}"))?;
-    let mut scene = ctx.scene("main", Some(0)).map_err(|e| format!("scene: {e:?}"))?;
-    let _screen = ctx
-        .source_builder::<MonitorCaptureSourceBuilder, _>("screen")
-        .map_err(|e| format!("source: {e:?}"))?
-        .set_monitor(&mon)
-        .add_to_scene(&mut scene)
-        .map_err(|e| format!("source: {e:?}"))?;
-    // encodeur de la carte graphique s'il y en a un (NVIDIA, AMD, Intel), sinon le processeur
-    let mut output = ctx.simple_output_builder("test", ObsPath::new(path)).video_bitrate(12_000).build_managed().map_err(|e| format!("output: {e:?}"))?;
-    output.start().map_err(|e| format!("start: {e:?}"))?;
-    let encoder = output.report().video_encoder_plugin_id.clone();
-    log(&format!("video test: recording with {encoder} ({ow}x{oh}, 60 fps)"));
-    let _ = fs::write(log_dir().join("video-test.txt"), &encoder);
-    std::thread::sleep(Duration::from_secs(secs));
-    output.output().stop().map_err(|e| format!("stop: {e:?}"))?;
-    // le fichier est fermé un instant après l'arrêt
-    for _ in 0..50 {
-        std::thread::sleep(Duration::from_millis(100));
-        if fs::metadata(path).is_ok_and(|m| m.len() > 0) {
-            break;
-        }
-    }
-    let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    if size == 0 {
-        return Err("empty file".into());
-    }
-    Ok(size)
 }

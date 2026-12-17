@@ -107,6 +107,7 @@ impl App {
         for (c, i, n) in [
             (SetCat::Shortcuts, icons::KEYBOARD, tr("Raccourcis")),
             (SetCat::Capture, icons::CAMERA, tr("Capture")),
+            (SetCat::Video, icons::VIDEO, tr("Vidéo")),
             (SetCat::Files, icons::FOLDER, tr("Fichiers")),
             (SetCat::Look, icons::PALETTE, tr("Apparence")),
             (SetCat::Privacy, icons::SHIELD, tr("Confidentialité")),
