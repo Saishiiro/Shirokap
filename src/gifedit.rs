@@ -715,6 +715,8 @@ impl GifEdit {
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Exit {
         let ctx = ui.ctx().clone();
         let mut exit = Exit::None;
+        // fond de l'éditeur, sous tout le reste : un clic qui ne touche rien d'autre ne choisit plus rien
+        let backdrop = ui.interact(ui.max_rect(), ui.id().with("gifedit_backdrop"), Sense::click());
         // chargement terminé ?
         if let Some(rx) = &self.loading {
             match rx.try_recv() {
@@ -1074,6 +1076,9 @@ impl GifEdit {
         ui.add_space(4.0);
         if self.timeline(ui, &an, ready && self.cropping.is_none()) {
             self.split(&an);
+        }
+        if backdrop.clicked() && ready {
+            self.click_away(an.total);
         }
         exit
     }

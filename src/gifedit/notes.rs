@@ -298,7 +298,10 @@ impl GifEdit {
         let on_img = |p: Pos2| r.contains(p) && area.contains(p);
 
         // ----- appui : tracer, choisir, attraper -----
-        if pressed && resp.hovered() && self.typing.is_none() {
+        if pressed && resp.hovered() && (self.typing.is_some() || ptr.is_some_and(|p| !on_img(p))) {
+            // à côté de l'image, ou n'importe où pendant la saisie d'un texte : comme un clic dans le vide
+            self.click_away(an.total);
+        } else if pressed && resp.hovered() {
             if let Some(p) = ptr.filter(|&p| on_img(p)) {
                 let q = to_src(p);
                 self.playing = false;
@@ -458,27 +461,41 @@ impl GifEdit {
                 });
             });
             if ok {
-                let ty = self.typing.take();
-                if let Some(Typing { pos, note, buf }) = ty {
-                    let text = buf.trim_end().to_string();
-                    match note {
-                        None if !text.trim().is_empty() => self.add_note(Op::Text { pos, text, col, size }, an.total),
-                        Some(i) if i < self.edit.notes.len() => {
-                            let mut e = self.edit.clone();
-                            if text.trim().is_empty() {
-                                e.notes.remove(i);
-                                self.nsel = None;
-                            } else if let Op::Text { text: t, .. } = &mut e.notes[i].op {
-                                *t = text;
-                            }
-                            self.change(e, "text");
-                        }
-                        _ => {}
-                    }
-                }
+                self.finish_typing(an.total);
             } else if cancel {
                 self.typing = None;
             }
         }
+    }
+
+    /// Valide le texte en cours de saisie : un nouveau texte, ou le texte modifié (vide : il est enlevé).
+    pub(super) fn finish_typing(&mut self, total: u32) {
+        let Some(Typing { pos, note, buf }) = self.typing.take() else { return };
+        let text = buf.trim_end().to_string();
+        match note {
+            None if !text.trim().is_empty() => {
+                let (col, size) = (self.col, self.tsize);
+                self.add_note(Op::Text { pos, text, col, size }, total);
+            }
+            Some(i) if i < self.edit.notes.len() => {
+                let mut e = self.edit.clone();
+                if text.trim().is_empty() {
+                    e.notes.remove(i);
+                    self.nsel = None;
+                } else if let Op::Text { text: t, .. } = &mut e.notes[i].op {
+                    *t = text;
+                }
+                self.change(e, "text");
+            }
+            _ => {}
+        }
+    }
+
+    /// Clic dans le vide, comme dans une application classique : le texte en cours est validé, et plus
+    /// rien n'est choisi (ni annotation, ni morceau de la frise).
+    pub(super) fn click_away(&mut self, total: u32) {
+        self.finish_typing(total);
+        self.nsel = None;
+        self.sel = None;
     }
 }
