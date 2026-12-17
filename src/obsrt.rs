@@ -78,9 +78,22 @@ pub fn ensure_recorder() -> Result<PathBuf, String> {
 /// Avancement de l'installation, partagé avec l'interface.
 #[derive(Default)]
 pub struct Progress {
-    pub done: AtomicU64,  // octets téléchargés
+    pub done: AtomicU64,  // octets téléchargés, puis fichiers installés
+    pub total: AtomicU64, // octets à télécharger, puis fichiers à installer
     pub stage: AtomicU8,  // 0 téléchargement, 1 installation
     pub cancel: AtomicBool,
+}
+
+impl Progress {
+    /// Avancement de l'étape en cours, de 0 à 1.
+    pub fn frac(&self) -> f32 {
+        let t = self.total.load(Ordering::Acquire);
+        if t == 0 {
+            0.0
+        } else {
+            (self.done.load(Ordering::Acquire) as f64 / t as f64).min(1.0) as f32
+        }
+    }
 }
 
 /// Télécharge, vérifie et installe le moteur. Long (plusieurs minutes selon la connexion) : à lancer
@@ -95,11 +108,13 @@ pub fn install(p: &Progress) -> Result<(), String> {
         if hash != OBS_SHA256 {
             return Err(format!("checksum mismatch: {hash}"));
         }
-        p.stage.store(1, Ordering::Release);
         // extraction dans un dossier à part, renommé seulement une fois complet
         let tmp = base.join(format!("obs-{OBS_VERSION}.tmp"));
         let _ = fs::remove_dir_all(&tmp);
-        extract(&zip, &tmp)?;
+        if let Err(e) = extract(&zip, &tmp, p) {
+            let _ = fs::remove_dir_all(&tmp);
+            return Err(e);
+        }
         let _ = fs::remove_dir_all(&dir);
         fs::rename(&tmp, &dir).map_err(|e| format!("rename: {e}"))?;
         fs::write(dir.join(".complete"), OBS_VERSION).map_err(|e| e.to_string())?;
@@ -115,8 +130,14 @@ pub fn install(p: &Progress) -> Result<(), String> {
     r
 }
 
-/// Enlève le moteur (place libérée sur le disque).
+/// Vidéo du test d'enregistrement (une seule, remplacée à chaque test).
+pub fn test_file() -> PathBuf {
+    data_local_dir().join("video-test.mp4")
+}
+
+/// Enlève le moteur (place libérée sur le disque), et la vidéo du test.
 pub fn uninstall() -> Result<(), String> {
+    let _ = fs::remove_file(test_file());
     fs::remove_dir_all(runtime_dir()).map_err(|e| e.to_string())
 }
 
@@ -136,10 +157,17 @@ fn target(name: &str) -> Option<String> {
     }
 }
 
-fn extract(zip: &Path, dir: &Path) -> Result<(), String> {
+fn extract(zip: &Path, dir: &Path, p: &Progress) -> Result<(), String> {
     let file = fs::File::open(zip).map_err(|e| e.to_string())?;
     let mut ar = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("zip: {e}"))?;
+    let todo = ar.file_names().filter(|n| target(n).is_some()).count();
+    p.done.store(0, Ordering::Release);
+    p.total.store(todo as u64, Ordering::Release);
+    p.stage.store(1, Ordering::Release);
     for i in 0..ar.len() {
+        if p.cancel.load(Ordering::Acquire) {
+            return Err("cancelled".into());
+        }
         let mut f = ar.by_index(i).map_err(|e| format!("zip: {e}"))?;
         // un nom de fichier qui sortirait du dossier est ignoré
         if f.enclosed_name().is_none() {
@@ -152,6 +180,7 @@ fn extract(zip: &Path, dir: &Path) -> Result<(), String> {
         }
         let mut w = fs::File::create(&out).map_err(|e| format!("{}: {e}", out.display()))?;
         std::io::copy(&mut f, &mut w).map_err(|e| format!("{}: {e}", out.display()))?;
+        p.done.fetch_add(1, Ordering::AcqRel);
     }
     Ok(())
 }
@@ -195,6 +224,7 @@ fn download(url: &str, dest: &Path, p: &Progress) -> Result<String, String> {
         if status != 200 {
             return Err(format!("HTTP {status}"));
         }
+        p.total.store(OBS_SIZE, Ordering::Release);
         let mut out = std::io::BufWriter::new(fs::File::create(dest).map_err(|e| e.to_string())?);
         let mut hash = Sha256::new();
         let mut buf = vec![0u8; 256 * 1024];

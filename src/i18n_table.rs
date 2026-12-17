@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 568] = [
+pub static TABLE: [[&str; 5]; 569] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -571,4 +571,5 @@ pub static TABLE: [[&str; 5]; 568] = [
     ["Tester", "Test", "Probar", "Testen", "测试"],
     ["Résultat", "Result", "Resultado", "Ergebnis", "结果"],
     ["Problème", "Problem", "Problema", "Problem", "问题"],
+    ["Annulation…", "Cancelling…", "Cancelando…", "Wird abgebrochen…", "正在取消…"],
 ];

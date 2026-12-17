@@ -17,11 +17,6 @@ pub(super) struct VideoProto {
     size: Option<u64>,
 }
 
-/// Fichier du test d'enregistrement.
-fn test_file() -> PathBuf {
-    data_local_dir().join("video-test.mp4")
-}
-
 /// Nom lisible de l'encodeur choisi par OBS.
 fn encoder_name(id: &str) -> String {
     let id = id.to_ascii_lowercase();
@@ -41,7 +36,7 @@ fn encoder_name(id: &str) -> String {
 /// Lance la copie posée à côté d'OBS et attend la fin de ses 10 secondes.
 fn run_test() -> Result<(String, u64), String> {
     let exe = obsrt::ensure_recorder()?;
-    let out = test_file();
+    let out = obsrt::test_file();
     let _ = std::fs::remove_file(&out);
     let mut child = Command::new(&exe).arg("--video-test").arg(&out).current_dir(obsrt::runtime_dir()).spawn().map_err(|e| e.to_string())?;
     // 10 s d'enregistrement, plus le démarrage et l'arrêt d'OBS : au-delà d'une minute, il est bloqué
@@ -86,7 +81,7 @@ impl App {
                 v.test = None;
                 v.msg = Some(match r {
                     Ok((enc, size)) => {
-                        let _ = Command::new("explorer").arg(test_file()).spawn(); // la vidéo s'ouvre dans le lecteur par défaut
+                        let _ = Command::new("explorer").arg(obsrt::test_file()).spawn(); // la vidéo s'ouvre dans le lecteur par défaut
                         (true, trf("Réussi : {0} enregistrées avec {1}.", &[&human(size), &encoder_name(&enc)]))
                     }
                     Err(e) => {
@@ -104,13 +99,16 @@ impl App {
         }
         group(ui, tr("Vidéo (aperçu technique)"), |ui, rows| {
             if let Some((p, _)) = &v.install {
-                let desc = if p.stage.load(Ordering::Acquire) == 0 {
+                let desc = if p.cancel.load(Ordering::Acquire) {
+                    tr("Annulation…").to_string()
+                } else if p.stage.load(Ordering::Acquire) == 0 {
                     let done = p.done.load(Ordering::Acquire);
                     trf("Téléchargement… {0} sur {1}", &[&human(done), &human(obsrt::OBS_SIZE)])
                 } else {
                     tr("Vérifié. Installation des fichiers utiles…").to_string()
                 };
                 row(ui, rows, tr("Moteur vidéo (OBS)"), &desc, |ui| {
+                    progress(ui, p.frac());
                     if pill(ui, icons::CLOSE, tr("Annuler")).clicked() {
                         p.cancel.store(true, Ordering::Release);
                     }

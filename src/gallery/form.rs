@@ -163,6 +163,27 @@ pub(crate) fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     resp
 }
 
+/// Barre de progression (couleur d'accent ; rail creusé dans les thèmes sombres, teinte des boutons
+/// dans les clairs, où le fond creusé serait blanc sur blanc) suivie du pourcentage, sur une largeur
+/// fixe pour que rien ne bouge pendant l'avancement.
+pub(crate) fn progress(ui: &mut egui::Ui, frac: f32) -> egui::Response {
+    let frac = frac.clamp(0.0, 1.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(200.0, 26.0), Sense::hover());
+    let v = ui.visuals();
+    let track = Rect::from_min_size(pos2(rect.min.x, rect.center().y - 4.0), vec2(150.0, 8.0));
+    let p = ui.painter();
+    p.rect_filled(track, 4.0, if v.dark_mode { v.extreme_bg_color } else { v.widgets.inactive.weak_bg_fill });
+    p.rect_stroke(track, 4.0, Stroke::new(1.0_f32, v.widgets.inactive.bg_stroke.color));
+    if frac > 0.0 {
+        let w = (track.width() * frac).max(8.0);
+        p.rect_filled(Rect::from_min_size(track.min, vec2(w, track.height())), 4.0, accent_of(v));
+    }
+    let pct = (frac * 100.0).floor() as u32;
+    let label = if crate::i18n::lang() == crate::i18n::FR { format!("{pct} %") } else { format!("{pct}%") };
+    p.text(pos2(rect.max.x, rect.center().y), Align2::RIGHT_CENTER, label, FontId::proportional(13.5), v.text_color());
+    resp
+}
+
 /// Ligne avec un interrupteur. Renvoie vrai si on vient de le basculer.
 pub(crate) fn toggle_row(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str, on: &mut bool) -> bool {
     row(ui, rows, title, desc, |ui| toggle(ui, on).changed())
