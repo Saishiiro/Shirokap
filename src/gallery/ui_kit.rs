@@ -629,12 +629,29 @@ pub(crate) fn close_dropdown(ui: &mut egui::Ui) {
 pub(crate) fn dropdown(ui: &mut egui::Ui, label: &str, active: bool, add: impl FnOnce(&mut egui::Ui)) {
     let acc = accent_of(ui.visuals());
     // espaces insécables en fin de libellé : ils réservent la place de la flèche dessinée ensuite
-    let txt = format!("{label}\u{00A0}\u{00A0}\u{00A0}\u{00A0}\u{00A0}");
-    let btn = if active {
-        egui::Button::new(egui::RichText::new(txt).color(on_accent(acc))).fill(acc).stroke(Stroke::NONE)
-    } else {
-        egui::Button::new(txt).stroke(Stroke::NONE)
-    };
+    let txt = format!("{label}{ARROW_ROOM}");
+    let text: egui::WidgetText = if active { egui::RichText::new(txt).color(on_accent(acc)).into() } else { txt.into() };
+    dropdown_text(ui, text, active, add);
+}
+
+/// Place réservée à la flèche d'une pastille-menu (espaces insécables).
+const ARROW_ROOM: &str = "\u{00A0}\u{00A0}\u{00A0}\u{00A0}\u{00A0}";
+
+/// Comme `dropdown`, avec un nombre discret après le libellé (« Images 37 »).
+pub(crate) fn dropdown_count(ui: &mut egui::Ui, label: &str, count: usize, active: bool, add: impl FnOnce(&mut egui::Ui)) {
+    let fg = if active { on_accent(accent_of(ui.visuals())) } else { ui.visuals().text_color() };
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let fmt = |font_id: FontId, color: Color32| egui::TextFormat { font_id, color, valign: egui::Align::Center, ..Default::default() };
+    let mut job = egui::text::LayoutJob::default();
+    job.append(label, 0.0, fmt(font.clone(), fg));
+    job.append(&count.to_string(), 7.0, fmt(FontId::new(font.size - 1.5, font.family.clone()), fg.gamma_multiply(0.62)));
+    job.append(ARROW_ROOM, 0.0, fmt(font, fg));
+    dropdown_text(ui, job.into(), active, add);
+}
+
+fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: impl FnOnce(&mut egui::Ui)) {
+    let acc = accent_of(ui.visuals());
+    let btn = if active { egui::Button::new(text).fill(acc).stroke(Stroke::NONE) } else { egui::Button::new(text).stroke(Stroke::NONE) };
     let resp = ui.add(btn.min_size(vec2(0.0, 36.0)).rounding(18.0));
     let id = resp.id.with("dropdown");
     let ctx = ui.ctx().clone();

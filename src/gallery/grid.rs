@@ -154,9 +154,10 @@ impl App {
                 let [_, imgs, gifs] = counts;
                 if self.kind != 0 || (imgs > 0 && gifs > 0) {
                     let kinds = [(0u8, icons::LAYERS, tr("Tout"), imgs + gifs), (1, icons::IMAGE, tr("Images"), imgs), (2, icons::GIF, "GIF", gifs)];
-                    let (_, icon, label, _) = kinds[self.kind.min(2) as usize];
+                    // la pastille montre aussi le nombre de captures du type choisi
+                    let (_, icon, label, count) = kinds[self.kind.min(2) as usize];
                     let mut pick = None;
-                    dropdown(ui, &ic(icon, label), self.kind != 0, |ui| {
+                    dropdown_count(ui, &ic(icon, label), count, self.kind != 0, |ui| {
                         for (k, icon, label, n) in kinds {
                             if (k == 0 || n > 0 || self.kind == k) && menu_item_count(ui, icon, label, self.kind == k, n).clicked() {
                                 pick = Some(k);
