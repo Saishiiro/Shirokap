@@ -1142,16 +1142,22 @@ impl GifEdit {
             }
         };
 
-        // « Couper » sur la tête de lecture, quand elle est dans un morceau (et pas à son début)
+        // tête de lecture : une poignée au-dessus de la frise, à attraper même quand la tête est sur le
+        // bord d'un morceau (dans la frise, la poignée du morceau passe en premier)
         let xh = x_of(head as f32);
+        let head_shown = xh >= track.left() - 1.0 && xh <= track.right() + 1.0;
+        let knob = Rect::from_min_max(pos2(xh - 7.0, track.top() - 26.0), pos2(xh + 7.0, track.top() - 12.0));
+        let on_knob = |p: Pos2| head_shown && knob.expand2(vec2(5.0, 3.0)).contains(p);
+        // « Couper » à côté de cette poignée (à gauche tout au bout de la frise), quand la tête de
+        // lecture est dans un morceau et pas à son début
         let can_split = self.edit.piece_at(head).is_some_and(|i| head > self.edit.pieces[i].0);
         let mut split = false;
-        let bubble = (ready && can_split && xh >= track.left() - 1.0 && xh <= track.right() + 1.0).then(|| {
+        let bubble = (ready && can_split && head_shown).then(|| {
             let on = crate::picker::on_accent(acc);
             let g = ui.painter().layout_no_wrap(format!("{}  {}", icons::CUT, tr("Couper")), FontId::proportional(12.5), on);
             let bw = g.size().x + 22.0;
-            let cx = xh.clamp(full.left() + bw / 2.0, full.right() - bw / 2.0);
-            let br = Rect::from_center_size(pos2(cx, track.top() - 17.0), vec2(bw, 24.0));
+            let cx = if xh + 14.0 + bw <= full.right() + 8.0 { xh + 14.0 + bw / 2.0 } else { xh - 14.0 - bw / 2.0 };
+            let br = Rect::from_center_size(pos2(cx, knob.center().y), vec2(bw, 24.0));
             let r = ui.interact(br, ui.id().with("gif_split_here"), Sense::click());
             let hov = ctx.animate_bool_with_time(r.id.with("h"), r.hovered(), 0.12);
             if r.hovered() {
@@ -1166,15 +1172,21 @@ impl GifEdit {
         if ready {
             let (pressed, down, pos) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.interact_pos()));
             if let Some(p) = resp.hover_pos() {
-                let icon = if self.drag.is_none() && grip_at(&self.edit, self.sel, p).is_some() { CursorIcon::ResizeHorizontal } else { CursorIcon::PointingHand };
+                let icon = match &self.drag {
+                    Some(Drag::Seek) => CursorIcon::Grabbing,
+                    Some(Drag::Edge(..)) => CursorIcon::ResizeHorizontal,
+                    None if on_knob(p) => CursorIcon::Grab,
+                    None if grip_at(&self.edit, self.sel, p).is_some() => CursorIcon::ResizeHorizontal,
+                    None => CursorIcon::PointingHand,
+                };
                 ctx.set_cursor_icon(icon);
             }
             if pressed && resp.hovered() {
                 if let Some(p) = pos {
                     self.playing = false;
                     self.drag = Some(match grip_at(&self.edit, self.sel, p) {
-                        Some((i, left)) => Drag::Edge(i, left, self.edit.clone()),
-                        None => Drag::Seek,
+                        Some((i, left)) if !on_knob(p) => Drag::Edge(i, left, self.edit.clone()),
+                        _ => Drag::Seek,
                     });
                 }
             }
@@ -1271,19 +1283,26 @@ impl GifEdit {
                 x += 9.0;
             }
         }
-        // coupes entre deux morceaux qui se touchent : une encoche de la couleur du fond
-        for w in self.edit.pieces.windows(2) {
-            if w[0].1 == w[1].0 {
-                let x = x_of(w[0].1 as f32);
-                clip.rect_filled(Rect::from_center_size(pos2(x, track.center().y), vec2(3.0, track.height())), 0.0, panel);
+        // coupes entre deux morceaux qui se touchent : un espace de la couleur du fond, et au milieu une
+        // barre de la couleur du texte qui dépasse un peu de la frise (bien visible sur tous les thèmes,
+        // quelles que soient les miniatures)
+        let cuts: Vec<u32> = self.edit.pieces.windows(2).filter(|w| w[0].1 == w[1].0).map(|w| w[0].1).collect();
+        for &c in &cuts {
+            let x = x_of(c as f32);
+            if x < track.left() - 4.0 || x > track.right() + 4.0 {
+                continue;
             }
+            clip.rect_filled(Rect::from_center_size(pos2(x, track.center().y), vec2(7.0, track.height())), 0.0, panel);
+            p.rect_filled(Rect::from_min_max(pos2(x - 1.0, track.top() - 3.0), pos2(x + 1.0, track.bottom() + 3.0)), 1.0, text);
         }
         // morceaux gardés : un cadre fin ; le morceau choisi, un cadre épais et deux poignées (rien ne
         // dépasse de la frise quand un morceau continue hors de la partie visible)
         let p = p.with_clip_rect(Rect::from_min_max(pos2(track.left() - 7.0, full.top()), pos2(track.right() + 7.0, ruler.top() + 1.5)));
         let mark = if contrast(acc, bg) >= 3.0 { acc } else { text };
         for (i, &(a, b)) in self.edit.pieces.iter().enumerate() {
-            let r = Rect::from_min_max(pos2(x_of(a as f32) + 1.5, track.top()), pos2(x_of(b as f32) - 1.5, track.bottom()));
+            // le cadre s'arrête avant l'espace d'une coupe
+            let (ia, ib) = (if cuts.contains(&a) { 4.0 } else { 1.5 }, if cuts.contains(&b) { 4.0 } else { 1.5 });
+            let r = Rect::from_min_max(pos2(x_of(a as f32) + ia, track.top()), pos2(x_of(b as f32) - ib, track.bottom()));
             if r.max.x < track.left() - 12.0 || r.min.x > track.right() + 12.0 || self.sel == Some(i) {
                 continue;
             }
@@ -1341,15 +1360,19 @@ impl GifEdit {
             t += step;
         }
 
-        // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond, avec « Couper »
-        if xh >= track.left() - 1.0 && xh <= track.right() + 1.0 {
-            let top = pos2(xh, if bubble.is_some() { track.top() - 5.0 } else { track.top() - 6.0 });
-            let bot = pos2(xh, ruler.top() + 4.0);
-            p.line_segment([top, bot], Stroke::new(4.0_f32, Color32::from_black_alpha(190)));
+        // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond, et sa poignée en
+        // haut (onglet pointé vers la frise, deux traits pour dire qu'on peut l'attraper)
+        if head_shown {
+            let dark = Color32::from_black_alpha(190);
+            let (top, bot) = (pos2(xh, knob.bottom()), pos2(xh, ruler.top() + 4.0));
+            p.line_segment([top, bot], Stroke::new(4.0_f32, dark));
             p.line_segment([top, bot], Stroke::new(2.0_f32, Color32::WHITE));
-            if bubble.is_none() {
-                p.circle_filled(top, 5.5, Color32::from_black_alpha(190));
-                p.circle_filled(top, 4.0, Color32::WHITE);
+            let grab = matches!(self.drag, Some(Drag::Seek)) || resp.hover_pos().is_some_and(on_knob);
+            let k = if grab { knob.expand(1.0) } else { knob };
+            let shape = vec![k.left_top(), k.right_top(), pos2(k.right(), k.bottom() - 3.0), pos2(xh, k.bottom() + 5.0), pos2(k.left(), k.bottom() - 3.0)];
+            p.add(egui::Shape::convex_polygon(shape, Color32::WHITE, Stroke::new(1.5_f32, dark)));
+            for dx in [-2.0, 2.0] {
+                p.line_segment([pos2(xh + dx, k.top() + 4.0), pos2(xh + dx, k.bottom() - 4.0)], Stroke::new(1.2_f32, Color32::from_gray(70)));
             }
         }
         if let Some((br, g, hov)) = bubble {
