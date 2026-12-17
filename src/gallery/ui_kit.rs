@@ -416,6 +416,56 @@ pub(crate) fn nav_item<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, tab:
     }
 }
 
+/// Titre « Galerie » du menu latéral, au-dessus de ses types : il ne se remplit pas (c'est le type
+/// choisi qui se remplit), mais passe en gras quand la galerie est ouverte.
+pub(crate) fn nav_head(ui: &mut egui::Ui, open: bool, icon: &str, label: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
+    let v = ui.visuals();
+    let p = ui.painter();
+    if hk > 0.01 {
+        p.rect_filled(rect, 19.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hk));
+    }
+    let fg = if open { v.text_color() } else { v.weak_text_color().lerp_to_gamma(v.text_color(), hk) };
+    let font = if open { FontId::new(15.0, egui::FontFamily::Name("bold".into())) } else { FontId::proportional(15.0) };
+    p.text(rect.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, icon, FontId::proportional(17.0), fg);
+    p.text(rect.left_center() + vec2(44.0, 0.0), Align2::LEFT_CENTER, label, font, fg);
+    resp
+}
+
+/// Type de la galerie dans le menu latéral (Tout, Photos, GIF, Vidéos, Clips) : en retrait sous
+/// « Galerie », avec son nombre à droite ; il se remplit de la couleur d'accent quand il est choisi.
+pub(crate) fn nav_sub(ui: &mut egui::Ui, selected: bool, icon: &str, label: &str, count: usize) -> egui::Response {
+    let (full, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+    let rect = Rect::from_min_max(full.min + vec2(18.0, 0.0), full.max);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
+    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, super::anim::PAGE, egui::emath::easing::cubic_out);
+    let v = ui.visuals();
+    let acc = accent_of(v);
+    let p = ui.painter();
+    if hk * (1.0 - sk) > 0.01 {
+        p.rect_filled(rect, 17.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hk * (1.0 - sk)));
+    }
+    if sk > 0.01 {
+        let w = rect.height() + (rect.width() - rect.height()) * sk;
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(w, rect.height())), 17.0, acc.gamma_multiply(sk));
+    }
+    let fg = v.weak_text_color().lerp_to_gamma(v.text_color(), hk).lerp_to_gamma(on_accent(acc), sk);
+    let font = if selected { FontId::new(14.0, egui::FontFamily::Name("bold".into())) } else { FontId::proportional(14.0) };
+    p.text(rect.left_center() + vec2(13.0, 0.0), Align2::LEFT_CENTER, icon, FontId::proportional(15.0), fg);
+    p.text(rect.left_center() + vec2(38.0, 0.0), Align2::LEFT_CENTER, label, font, fg);
+    // nombre : discret, ou lisible sur la couleur d'accent
+    let num = v.weak_text_color().lerp_to_gamma(on_accent(acc).gamma_multiply(0.85), sk);
+    p.text(rect.right_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, count.to_string(), FontId::proportional(12.5), num);
+    resp
+}
+
 /// Couleur propre à chaque rubrique des paramètres (tuile de son icône).
 pub(crate) fn cat_tint(i: usize) -> Color32 {
     match i {
@@ -638,18 +688,6 @@ pub(crate) fn dropdown(ui: &mut egui::Ui, label: &str, active: bool, add: impl F
 /// Place réservée à la flèche d'une pastille-menu (espaces insécables).
 const ARROW_ROOM: &str = "\u{00A0}\u{00A0}\u{00A0}\u{00A0}\u{00A0}";
 
-/// Comme `dropdown`, avec un nombre discret après le libellé (« Images 37 »).
-pub(crate) fn dropdown_count(ui: &mut egui::Ui, label: &str, count: usize, active: bool, add: impl FnOnce(&mut egui::Ui)) {
-    let fg = if active { on_accent(accent_of(ui.visuals())) } else { ui.visuals().text_color() };
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let fmt = |font_id: FontId, color: Color32| egui::TextFormat { font_id, color, valign: egui::Align::Center, ..Default::default() };
-    let mut job = egui::text::LayoutJob::default();
-    job.append(label, 0.0, fmt(font.clone(), fg));
-    job.append(&count.to_string(), 7.0, fmt(FontId::new(font.size - 1.5, font.family.clone()), fg.gamma_multiply(0.62)));
-    job.append(ARROW_ROOM, 0.0, fmt(font, fg));
-    dropdown_text(ui, job.into(), active, add);
-}
-
 fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: impl FnOnce(&mut egui::Ui)) {
     let acc = accent_of(ui.visuals());
     let btn = if active { egui::Button::new(text).fill(acc).stroke(Stroke::NONE) } else { egui::Button::new(text).stroke(Stroke::NONE) };
@@ -742,35 +780,6 @@ pub(crate) fn menu_item_colored(ui: &mut egui::Ui, icon: &str, label: &str, sele
         icon_check(p, pos2(rect.right() - 18.0, rect.center().y), v.text_color());
     } else if !key.is_empty() {
         kbd_chip(ui, rect.right_center() - vec2(8.0, 0.0), key);
-    }
-    resp
-}
-
-/// Ligne de menu avec un nombre discret à droite (« Images   248 »), avant la coche si elle est choisie.
-pub(crate) fn menu_item_count(ui: &mut egui::Ui, icon: &str, label: &str, selected: bool, count: usize) -> egui::Response {
-    let font = if selected { FontId::new(14.5, egui::FontFamily::Name("bold".into())) } else { FontId::proportional(14.5) };
-    let g = ui.painter().layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER);
-    let n = ui.painter().layout_no_wrap(count.to_string(), FontId::proportional(12.5), Color32::PLACEHOLDER);
-    let (rect, resp) = ui.allocate_at_least(vec2(40.0 + g.size().x + 28.0 + n.size().x + 36.0, 34.0), Sense::click());
-    if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.12);
-    let v = ui.visuals();
-    let acc = accent_of(v);
-    let p = ui.painter();
-    if selected {
-        p.rect_filled(rect, 9.0, acc.gamma_multiply(if v.dark_mode { 0.22 } else { 0.15 }));
-    }
-    if hk > 0.01 {
-        p.rect_filled(rect, 9.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hk * if selected { 0.5 } else { 1.0 }));
-    }
-    let ic_col = if selected { v.text_color() } else { v.weak_text_color().lerp_to_gamma(v.text_color(), 0.35 + 0.65 * hk) };
-    p.text(pos2(rect.min.x + 14.0, rect.center().y), Align2::LEFT_CENTER, icon, FontId::proportional(15.5), ic_col);
-    p.galley(pos2(rect.min.x + 40.0, rect.center().y - g.size().y / 2.0), g, v.text_color());
-    p.galley(pos2(rect.right() - 36.0 - n.size().x, rect.center().y - n.size().y / 2.0), n, v.weak_text_color());
-    if selected {
-        icon_check(p, pos2(rect.right() - 18.0, rect.center().y), v.text_color());
     }
     resp
 }

@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 655] = [
+pub static TABLE: [[&str; 5]; 666] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -658,4 +658,15 @@ pub static TABLE: [[&str; 5]; 655] = [
     ["Vidéo copiée : Ctrl+V dans une discussion, un mail, l'Explorateur…", "Video copied: Ctrl+V in a chat, an email, File Explorer…", "Vídeo copiado: Ctrl+V en un chat, un correo, el Explorador…", "Video kopiert: Strg+V in einem Chat, einer E-Mail, im Explorer…", "视频已复制：在聊天、邮件或资源管理器中按 Ctrl+V"],
     ["Vidéos", "Videos", "Vídeos", "Videos", "视频"],
     ["Windows ne sait pas lire cette vidéo (format sans son extension). « Plus… > Ouvrir avec l'application par défaut » reste possible.", "Windows can't play this video (its format extension isn't installed). “More… > Open with the default app” still works.", "Windows no puede reproducir este vídeo (falta la extensión de su formato). «Más… > Abrir con la aplicación predeterminada» sigue disponible.", "Windows kann dieses Video nicht abspielen (die Erweiterung für sein Format fehlt). „Mehr… > Mit der Standard-App öffnen“ geht weiterhin.", "Windows 无法播放此视频（未安装该格式的扩展）。仍可使用“更多… > 用默认应用打开”。"],
+    ["Active la vidéo dans Paramètres > Vidéo : Shirokap pourra garder des clips des dernières secondes et enregistrer ton écran.", "Turn on video in Settings > Video: Shirokap can then save clips of the last few seconds and record your screen.", "Activa el vídeo en Ajustes > Vídeo: Shirokap podrá guardar clips de los últimos segundos y grabar tu pantalla.", "Aktiviere Video unter Einstellungen > Video: Dann kann Shirokap Clips der letzten Sekunden speichern und deinen Bildschirm aufnehmen.", "在“设置 > 视频”中开启视频：Shirokap 即可保存最近几秒的片段并录制屏幕。"],
+    ["Appuie sur {0} pour enregistrer l'écran, et encore une fois pour arrêter.", "Press {0} to record the screen, and again to stop.", "Pulsa {0} para grabar la pantalla, y otra vez para detener.", "Drücke {0}, um den Bildschirm aufzunehmen, und noch einmal zum Beenden.", "按 {0} 开始录制屏幕，再按一次停止。"],
+    ["Clips", "Clips", "Clips", "Clips", "片段"],
+    ["Le replay garde les dernières secondes de l'écran : appuie sur {0} pour en faire un clip.", "The replay keeps the last few seconds of the screen: press {0} to turn them into a clip.", "La repetición guarda los últimos segundos de la pantalla: pulsa {0} para hacer un clip.", "Das Replay behält die letzten Sekunden des Bildschirms: Drücke {0}, um daraus einen Clip zu machen.", "回放会保留屏幕最近几秒：按 {0} 即可保存为片段。"],
+    ["Paramètres vidéo", "Video settings", "Ajustes de vídeo", "Video-Einstellungen", "视频设置"],
+    ["Pas encore de GIF", "No GIFs yet", "Aún no hay GIF", "Noch keine GIFs", "还没有 GIF"],
+    ["Pas encore de clip", "No clips yet", "Aún no hay clips", "Noch keine Clips", "还没有片段"],
+    ["Pas encore de photo", "No photos yet", "Aún no hay fotos", "Noch keine Fotos", "还没有照片"],
+    ["Pas encore de vidéo", "No videos yet", "Aún no hay vídeos", "Noch keine Videos", "还没有视频"],
+    ["Photos", "Photos", "Fotos", "Fotos", "照片"],
+    ["« Zone → GIF » ({0}) enregistre une partie de l'écran en GIF animé.", "“Region → GIF” ({0}) records part of the screen as an animated GIF.", "«Zona → GIF» ({0}) graba una parte de la pantalla como GIF animado.", "„Bereich → GIF“ ({0}) nimmt einen Teil des Bildschirms als animiertes GIF auf.", "“区域 → GIF”（{0}）可将屏幕的一部分录制为 GIF 动图。"],
 ];

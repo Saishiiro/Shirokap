@@ -6,6 +6,7 @@ use super::*;
 #[derive(Clone)]
 pub(super) enum Cmd {
     Tab(Tab),
+    Kind(u8),
     Cat(SetCat),
     Theme(&'static str),
     AccentAuto,
@@ -39,7 +40,7 @@ type Entry = (&'static str, String, String, Cmd);
 /// Groupe d'une commande dans la liste (avec son titre).
 fn group(c: &Cmd) -> usize {
     match c {
-        Cmd::Tab(_) | Cmd::Cat(_) => 0,
+        Cmd::Tab(_) | Cmd::Kind(_) | Cmd::Cat(_) => 0,
         Cmd::Refresh | Cmd::SelectAll | Cmd::OpenFolder | Cmd::FavsOnly | Cmd::SortBy(_) | Cmd::Fullscreen | Cmd::Sidebar => 1,
         Cmd::Theme(_) | Cmd::AccentAuto => 2,
         Cmd::Folder(_) => 3,
@@ -60,7 +61,7 @@ fn group_title(g: usize) -> &'static str {
 /// Couleur de la tuile d'icône d'une commande.
 fn tint(c: &Cmd) -> Color32 {
     match c {
-        Cmd::Tab(Tab::Gallery) => cat_tint(1),
+        Cmd::Tab(Tab::Gallery) | Cmd::Kind(_) => cat_tint(1),
         Cmd::Tab(Tab::Stats) => cat_tint(4),
         Cmd::Tab(Tab::Settings) => cat_tint(5),
         Cmd::Cat(c) => cat_tint(*c as usize),
@@ -102,6 +103,9 @@ impl App {
         let mut v: Vec<Entry> = Vec::new();
         let go = tr("Aller à");
         v.push((icons::GALLERY, format!("{go} : {}", tr("Galerie")), String::new(), Cmd::Tab(Tab::Gallery)));
+        for (k, icon, name) in kinds() {
+            v.push((icon, format!("{go} : {} › {name}", tr("Galerie")), String::new(), Cmd::Kind(k)));
+        }
         v.push((icons::STATS, format!("{go} : {}", tr("Statistiques")), String::new(), Cmd::Tab(Tab::Stats)));
         v.push((icons::SETTINGS, format!("{go} : {}", tr("Paramètres")), String::new(), Cmd::Tab(Tab::Settings)));
         for (c, i, n) in [
@@ -188,6 +192,7 @@ impl App {
                 self.view = None;
                 self.tab = t;
             }
+            Cmd::Kind(k) => self.pick_kind(k),
             Cmd::Cat(c) => {
                 self.view = None;
                 self.tab = Tab::Settings;

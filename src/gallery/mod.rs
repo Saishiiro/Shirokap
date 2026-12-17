@@ -120,7 +120,7 @@ struct App {
     search: String,
     sort: Sort,
     favs_only: bool,
-    kind: u8, // filtre par type : 0 tout, 1 images, 2 GIF, 3 vidéos (retenu)
+    kind: u8, // onglet de la galerie : 0 tout, 1 photos, 2 GIF, 3 vidéos, 4 clips (retenu)
     thumb_w: f32,
     thumbs: HashMap<PathBuf, Option<TextureHandle>>,
     thumb_born: HashMap<PathBuf, Instant>, // moment du chargement de chaque miniature (pour son fondu)
@@ -272,7 +272,7 @@ impl App {
                 _ => Sort::Newest,
             },
             favs_only: ui_state.favs_only,
-            kind: ui_state.kind.min(3),
+            kind: ui_state.kind.min(4),
             thumb_w: ui_state.thumb_w.clamp(120.0, 420.0),
             thumbs: HashMap::new(),
             thumb_born: HashMap::new(),
@@ -359,15 +359,12 @@ impl App {
             }
         }
         let vis = self.visible();
-        // nombre de captures de chaque type avec les autres filtres (dossier, favoris, recherche) : les
-        // pastilles de type montrent ce qu'on verrait en cliquant
-        let mut counts = [0usize; 4];
-        let q = self.search.to_lowercase();
-        for (i, it) in self.items.iter().enumerate() {
-            if self.passes(i, &q) {
-                counts[kind_of(&it.path) as usize] += 1;
-            }
+        // nombre de captures de chaque type (onglets du menu latéral), « Tout » compris
+        let mut totals = [0usize; 5];
+        for it in &self.items {
+            totals[kind_of(&it.path) as usize] += 1;
         }
+        totals[0] = self.items.len();
         let by_date = matches!(self.sort, Sort::Newest | Sort::Oldest);
         let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
         for &i in &vis {
@@ -378,7 +375,7 @@ impl App {
                 groups.push((label, vec![i]));
             }
         }
-        let c = std::rc::Rc::new(VisGroups { vis, groups, counts });
+        let c = std::rc::Rc::new(VisGroups { vis, groups, totals });
         self.vis_cache = Some((key, c.clone()));
         c
     }
@@ -439,6 +436,18 @@ impl App {
     fn bring_to_front(&self, ctx: &egui::Context) {
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
+    /// Ouvre la galerie sur un type (onglet du menu latéral), retenu pour la prochaine ouverture.
+    fn pick_kind(&mut self, k: u8) {
+        self.tab = Tab::Gallery;
+        if self.kind != k {
+            self.kind = k;
+            self.view = None;
+            self.sel.clear();
+            self.grid_at = Instant::now(); // la grille apparaît en cascade, comme à l'ouverture
+            self.save_state(); // retenu à la prochaine ouverture
+        }
     }
 
     /// Reprend les réglages enregistrés par un autre processus (menu du tray). Seuls les réglages qui ont
@@ -1124,7 +1133,22 @@ impl eframe::App for App {
                         });
                     });
                     ui.add_space(18.0);
-                    nav_item(ui, &mut self.tab, Tab::Gallery, icons::GALLERY, tr("Galerie"));
+                    // galerie : un onglet par type, avec son nombre
+                    let totals = self.vis_groups().totals;
+                    let in_gallery = self.tab == Tab::Gallery;
+                    if nav_head(ui, in_gallery, icons::GALLERY, tr("Galerie")).clicked() {
+                        self.tab = Tab::Gallery;
+                    }
+                    let mut pick = None;
+                    for (k, icon, name) in kinds() {
+                        if nav_sub(ui, in_gallery && self.kind == k, icon, name, totals[k as usize]).clicked() {
+                            pick = Some(k);
+                        }
+                    }
+                    if let Some(k) = pick {
+                        self.pick_kind(k);
+                    }
+                    ui.add_space(6.0);
                     nav_item(ui, &mut self.tab, Tab::Stats, icons::STATS, tr("Statistiques"));
                     nav_item(ui, &mut self.tab, Tab::Settings, icons::SETTINGS, tr("Paramètres"));
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
@@ -1150,11 +1174,20 @@ impl eframe::App for App {
                         }
                     });
                     ui.add_space(18.0);
-                    for (t, icon, name) in [
-                        (Tab::Gallery, icons::GALLERY, tr("Galerie")),
-                        (Tab::Stats, icons::STATS, tr("Statistiques")),
-                        (Tab::Settings, icons::SETTINGS, tr("Paramètres")),
-                    ] {
+                    // galerie : les types en icônes (leur nom et leur nombre au survol)
+                    let totals = self.vis_groups().totals;
+                    let mut pick = None;
+                    for (k, icon, name) in kinds() {
+                        let on = self.tab == Tab::Gallery && self.kind == k;
+                        if icon_button(ui, icon, on).on_hover_text(format!("{name} · {}", totals[k as usize])).clicked() {
+                            pick = Some(k);
+                        }
+                    }
+                    if let Some(k) = pick {
+                        self.pick_kind(k);
+                    }
+                    ui.add_space(10.0);
+                    for (t, icon, name) in [(Tab::Stats, icons::STATS, tr("Statistiques")), (Tab::Settings, icons::SETTINGS, tr("Paramètres"))] {
                         if icon_button(ui, icon, self.tab == t).on_hover_text(name).clicked() {
                             self.tab = t;
                         }
@@ -1360,18 +1393,33 @@ pub(crate) mod anim {
 struct VisGroups {
     vis: Vec<usize>,
     groups: Vec<(String, Vec<usize>)>,
-    counts: [usize; 4], // captures par type (1 images, 2 GIF, 3 vidéos) avec les autres filtres
+    /// captures de chaque type (1 photos, 2 GIF, 3 vidéos, 4 clips), tous filtres confondus (menu latéral)
+    totals: [usize; 5],
 }
 
-/// Type d'une capture, pour le filtre de la galerie : 1 image (PNG, JPEG), 2 GIF, 3 vidéo.
+/// Type d'une capture (onglet de la galerie) : 1 photo (PNG, JPEG), 2 GIF, 3 vidéo (enregistrement),
+/// 4 clip (gardé par le replay).
 fn kind_of(p: &Path) -> u8 {
     if is_gif(p) {
         2
+    } else if is_clip(p) {
+        4
     } else if is_video(p) {
         3
     } else {
         1
     }
+}
+
+/// Les onglets de la galerie, dans l'ordre du menu latéral : type, icône, nom.
+fn kinds() -> [(u8, &'static str, &'static str); 5] {
+    [
+        (0, icons::LAYERS, tr("Tout")),
+        (1, icons::IMAGE, tr("Photos")),
+        (2, icons::GIF, "GIF"),
+        (3, icons::VIDEO, tr("Vidéos")),
+        (4, icons::CLIP, tr("Clips")),
+    ]
 }
 
 /// Image qui « vole » entre sa miniature et la visionneuse (ouverture et fermeture).

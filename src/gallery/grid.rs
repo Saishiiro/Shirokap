@@ -40,7 +40,6 @@ impl App {
         let cache = self.vis_groups();
         let vis = &cache.vis;
         let groups = &cache.groups;
-        let counts = cache.counts;
         self.stat = (vis.len(), vis.iter().map(|&i| self.items[i].size).sum());
         if let Some(v) = self.view {
             self.viewer(ui, &ctx, vis, v);
@@ -148,32 +147,6 @@ impl App {
                             }
                         });
                     });
-                }
-                // type : une seule pastille-menu (Tout · Images · GIF · Vidéos, avec leur nombre). Rien à
-                // filtrer s'il n'y a qu'un seul type ; un type sans capture n'est pas proposé, sauf s'il est choisi.
-                let [_, imgs, gifs, vids] = counts;
-                if self.kind != 0 || [imgs, gifs, vids].iter().filter(|&&n| n > 0).count() > 1 {
-                    let kinds = [
-                        (0u8, icons::LAYERS, tr("Tout"), imgs + gifs + vids),
-                        (1, icons::IMAGE, tr("Images"), imgs),
-                        (2, icons::GIF, "GIF", gifs),
-                        (3, icons::VIDEO, tr("Vidéos"), vids),
-                    ];
-                    // la pastille montre aussi le nombre de captures du type choisi
-                    let (_, icon, label, count) = kinds[self.kind.min(3) as usize];
-                    let mut pick = None;
-                    dropdown_count(ui, &ic(icon, label), count, self.kind != 0, |ui| {
-                        for (k, icon, label, n) in kinds {
-                            if (k == 0 || n > 0 || self.kind == k) && menu_item_count(ui, icon, label, self.kind == k, n).clicked() {
-                                pick = Some(k);
-                                close_dropdown(ui);
-                            }
-                        }
-                    });
-                    if let Some(k) = pick {
-                        self.kind = k;
-                        self.save_state(); // retenu à la prochaine ouverture
-                    }
                 }
                 if fav_chip(ui, self.favs_only, tr("Favoris")).clicked() {
                     self.favs_only = !self.favs_only;
@@ -681,6 +654,11 @@ fn shimmer(p: &egui::Painter, rect: Rect, t: f32, dark: bool) {
 impl App {
     /// Écrans vides : aucune capture, aucun résultat de recherche, aucun favori, dossier vide.
     fn empty_state(&mut self, ui: &mut egui::Ui) {
+        // onglet d'un type dont il n'y a encore rien : comment en faire
+        if self.kind != 0 && self.vis_groups().totals[self.kind as usize] == 0 {
+            self.empty_kind(ui);
+            return;
+        }
         let (icon, title, text, button): (&str, String, String, String) = if self.items.is_empty() {
             (
                 icons::CAMERA,
@@ -716,6 +694,57 @@ impl App {
                 self.favs_only = false;
             } else {
                 self.folder.clear();
+            }
+        }
+    }
+
+    /// Onglet vide (Photos, GIF, Vidéos, Clips) : ce qu'il montrera, et comment en faire.
+    fn empty_kind(&mut self, ui: &mut egui::Ui) {
+        let video = self.cfg.video && crate::obsrt::installed();
+        let key = |k: &str| if k.is_empty() { tr("le menu du tray").to_string() } else { k.to_string() };
+        let off = tr("Active la vidéo dans Paramètres > Vidéo : Shirokap pourra garder des clips des dernières secondes et enregistrer ton écran.").to_string();
+        let to_video = ic(icons::VIDEO, tr("Paramètres vidéo"));
+        let (icon, title, text, button) = match self.kind {
+            1 => (
+                icons::IMAGE,
+                tr("Pas encore de photo"),
+                trf("Appuie sur {0} pour capturer l'écran, ou {1} pour une zone : tes captures apparaîtront ici.", &[&self.cfg.hotkey, &self.cfg.hotkey_region]),
+                ic(icons::FOLDER_OPEN, tr("Ouvrir le dossier")),
+            ),
+            2 => (
+                icons::GIF,
+                tr("Pas encore de GIF"),
+                trf("« Zone → GIF » ({0}) enregistre une partie de l'écran en GIF animé.", &[&key(&self.cfg.hotkey_gif)]),
+                ic(icons::GIF, tr("Zone → GIF")),
+            ),
+            3 if video => (
+                icons::VIDEO,
+                tr("Pas encore de vidéo"),
+                trf("Appuie sur {0} pour enregistrer l'écran, et encore une fois pour arrêter.", &[&key(&self.cfg.hotkey_record)]),
+                ic(icons::RECORD, tr("Démarrer l'enregistrement")),
+            ),
+            4 if video => (
+                icons::CLIP,
+                tr("Pas encore de clip"),
+                trf("Le replay garde les dernières secondes de l'écran : appuie sur {0} pour en faire un clip.", &[&key(&self.cfg.hotkey_clip)]),
+                to_video.clone(),
+            ),
+            3 => (icons::VIDEO, tr("Pas encore de vidéo"), off, to_video.clone()),
+            _ => (icons::CLIP, tr("Pas encore de clip"), off, to_video.clone()),
+        };
+        if empty_view(ui, self.grid_at, self.shown_acc, icon, title, &text, &button) {
+            match (self.kind, video) {
+                (1, _) => {
+                    let _ = std::fs::create_dir_all(&self.cfg.save_dir);
+                    let _ = Command::new("explorer").arg(&self.cfg.save_dir).spawn();
+                }
+                // le tray s'en charge (fenêtre de sélection, enregistreur)
+                (2, _) => post_cmd("zone_gif"),
+                (3, true) => post_cmd("record"),
+                _ => {
+                    self.tab = Tab::Settings;
+                    self.set_cat = SetCat::Video;
+                }
             }
         }
     }

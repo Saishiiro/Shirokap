@@ -14,8 +14,9 @@
   - The graphics card encodes (NVIDIA, AMD or Intel), otherwise the processor.
   - Optional **game capture** (injection), with a warning: some anti-cheats may block or flag it.
   - Tray icon: a small dot while the replay runs, a red dot while recording. "Video" menu in the tray (both styles): save a clip, start / stop recording, continuous replay.
-  - **Discreet notification** at the top of the screen after a clip or a recording (can be turned off), and the beep if "Sound" is on.
-  - **In the gallery**: clips and recordings show with the screenshots, with their duration and a "Clip" tag; the type menu becomes All / Images / GIF / Videos. The viewer plays them (Windows decoders, nothing to download): play / pause (Space or a click on the video), progress bar to drag, time. Copy, rename, favorite, Recycle Bin as for a screenshot.
+  - **Discreet notification** at the top of the screen after a clip or a recording (can be turned off). With "Sound" on, clips and the start and end of a recording have their own sounds, distinct from the screenshot beep.
+- **Gallery tabs**: the side menu shows, under "Gallery", one tab per type, each with its count: All, Photos, GIF, Videos, Clips (in place of the type menu). The tab is remembered. An empty tab explains how to fill it, with a button to do it (Region → GIF, start recording, video settings). Also in the command palette (Ctrl+K).
+  - **In the gallery**: clips and recordings show with their duration (and a "Clip" tag for clips). The viewer plays them (Windows decoders, nothing to download): play / pause (Space or a click on the video), progress bar to drag, time. Copy, rename, favorite, Recycle Bin as for a screenshot.
 - Two new shortcuts in Settings > Shortcuts > Video, only taken once video is turned on.
 
 ### 1.4.6 — December 2026
@@ -275,8 +276,9 @@ First stable release.
   - La carte graphique encode (NVIDIA, AMD ou Intel), sinon le processeur.
   - **Capture de jeu** (injection) au choix, avec un avertissement : certains anti-triche peuvent la bloquer ou la signaler.
   - Icône du tray : une petite pastille pendant le replay, une pastille rouge pendant un enregistrement. Menu « Vidéo » dans le tray (les deux styles) : garder un clip, démarrer / arrêter l'enregistrement, replay en continu.
-  - **Notification discrète** en haut de l'écran après un clip ou un enregistrement (désactivable), et le bip si « Bip sonore » est activé.
-  - **Dans la galerie** : clips et enregistrements apparaissent avec les captures, avec leur durée et une étiquette « Clip » ; le menu des types devient Tout / Images / GIF / Vidéos. La visionneuse les lit (décodeurs de Windows, rien à télécharger) : lecture / pause (Espace ou un clic sur la vidéo), barre de progression à glisser, temps. Copier, renommer, favori, corbeille comme pour une capture.
+  - **Notification discrète** en haut de l'écran après un clip ou un enregistrement (désactivable). Avec « Bip sonore », un clip et le début et la fin d'un enregistrement ont leurs propres sons, différents du bip des captures.
+- **Onglets de la galerie** : le menu latéral montre, sous « Galerie », un onglet par type, chacun avec son nombre : Tout, Photos, GIF, Vidéos, Clips (à la place du menu des types). L'onglet est retenu. Un onglet vide explique comment le remplir, avec un bouton pour le faire (Zone → GIF, démarrer un enregistrement, réglages vidéo). Aussi dans la palette de commandes (Ctrl+K).
+  - **Dans la galerie** : clips et enregistrements apparaissent avec leur durée (et une étiquette « Clip » pour les clips). La visionneuse les lit (décodeurs de Windows, rien à télécharger) : lecture / pause (Espace ou un clic sur la vidéo), barre de progression à glisser, temps. Copier, renommer, favori, corbeille comme pour une capture.
 - Deux nouveaux raccourcis dans Paramètres > Raccourcis > Vidéo, pris seulement une fois la vidéo activée.
 
 ### 1.4.6 — décembre 2026

@@ -254,6 +254,14 @@ pub fn config_path() -> PathBuf {
 pub fn popup_cmd_path() -> PathBuf {
     proj().data_local_dir().join("popup_cmd.txt")
 }
+/// Demande une action au tray (même chemin que son menu moderne : « zone_gif », « record »…).
+pub fn post_cmd(cmd: &str) {
+    let path = popup_cmd_path();
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, cmd).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
 /// Raccourcis que le démon n'a pas pu enregistrer (déjà pris par un autre programme), un par ligne.
 pub fn hotkeys_taken_path() -> PathBuf {
     proj().data_local_dir().join("hotkeys_taken.txt")
