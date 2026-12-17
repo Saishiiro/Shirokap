@@ -1,6 +1,6 @@
 //! Montage d'une animation, indépendant de son format (GIF aujourd'hui, vidéo ensuite) : les morceaux
 //! gardés de la source (ce qui est entre eux est enlevé), mis bout à bout dans la sortie, une vitesse,
-//! un recadrage et une taille de sortie, avec l'historique pour annuler et rétablir. Les temps sont en
+//! un recadrage et une taille de sortie, des annotations, avec l'historique pour annuler et rétablir. Les temps sont en
 //! millisecondes de la source ; la vitesse ne change que la durée de la sortie.
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,17 @@ pub struct Edit {
     pub crop: Option<[u32; 4]>,
     /// taille de sortie par rapport à l'image recadrée (1 = identique)
     pub scale: f32,
+    /// annotations (texte, flèches, flou…), dans l'ordre où elles se superposent
+    pub notes: Vec<Note>,
+}
+
+/// Une annotation : ce qu'on dessine, en pixels de la source (avant recadrage et redimensionnement),
+/// et le passage où on la voit : [début, fin) en ms de la source.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Note {
+    pub op: crate::annot::Op,
+    pub from: u32,
+    pub to: u32,
 }
 
 /// Une image de la sortie : quelle image de la source, quand elle commence (ms de montage, avant la
@@ -31,7 +42,7 @@ pub const SPEED_MAX: f32 = 4.0;
 
 impl Edit {
     pub fn new(total: u32) -> Edit {
-        Edit { pieces: vec![(0, total)], speed: 1.0, crop: None, scale: 1.0 }
+        Edit { pieces: vec![(0, total)], speed: 1.0, crop: None, scale: 1.0, notes: Vec::new() }
     }
 
     /// Durée du montage (ms de la source mis bout à bout, avant la vitesse).
@@ -158,9 +169,15 @@ impl Edit {
     pub fn is_identity(&self, total: u32) -> bool {
         *self == Edit::new(total)
     }
+
+    /// Les annotations visibles au temps `t` de la source (dans l'ordre où elles se superposent).
+    pub fn notes_at(&self, t: u32) -> impl Iterator<Item = &Note> {
+        self.notes.iter().filter(move |n| n.from <= t && t < n.to)
+    }
 }
 
-/// Annuler / rétablir : les états d'avant. Un réglage qu'on fait glisser (vitesse, taille) ne fait
+/// Annuler / rétablir : les états d'avant. Un réglage qu'on fait glisser (vitesse, taille, couleur ou
+/// épaisseur d'une annotation) ne fait
 /// qu'une étape tant que les changements se suivent de près.
 #[derive(Default)]
 pub struct History {
@@ -173,7 +190,7 @@ impl History {
     /// À appeler avec l'état d'AVANT un changement.
     pub fn commit(&mut self, before: &Edit, kind: &'static str) {
         // seuls les réglages qu'on fait glisser se regroupent ; deux coupes restent deux étapes
-        let slider = matches!(kind, "speed" | "scale");
+        let slider = matches!(kind, "speed" | "scale" | "style");
         let merge = slider && self.last.is_some_and(|(k, t)| k == kind && t.elapsed() < Duration::from_millis(800)) && !self.undo.is_empty();
         if !merge {
             self.undo.push(before.clone());

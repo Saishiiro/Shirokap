@@ -108,3 +108,4 @@ pub const SKIP_FWD: &str = "\u{f767}"; // skip-forward
 pub const SPEED: &str = "\u{f768}"; // gauge
 pub const RESIZE: &str = "\u{f769}"; // scaling
 pub const WEIGHT: &str = "\u{f76a}"; // weight
+pub const SELECT: &str = "\u{f76b}"; // mouse-pointer-2

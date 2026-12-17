@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 531] = [
+pub static TABLE: [[&str; 5]; 542] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -534,4 +534,15 @@ pub static TABLE: [[&str; 5]; 531] = [
     ["{0}  ·  {1} images  ·  {2} × {3}", "{0}  ·  {1} frames  ·  {2} × {3}", "{0}  ·  {1} imágenes  ·  {2} × {3}", "{0}  ·  {1} Bilder  ·  {2} × {3}", "{0}  ·  {1} 帧  ·  {2} × {3}"],
     ["Couper ici (S)", "Cut here (S)", "Cortar aquí (S)", "Hier schneiden (S)", "在此剪切（S）"],
     ["Passage enlevé", "Removed part", "Parte quitada", "Entfernter Teil", "已删除的片段"],
+    ["Poids estimé automatique", "Automatic estimated size", "Peso estimado automático", "Automatische Größenschätzung", "自动估算大小"],
+    ["Dans l'éditeur de GIF, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan.", "In the GIF editor, the size of the result is recalculated after each change. Off: a “Calculate” button does it on demand, with nothing running in the background.", "En el editor de GIF, el peso del resultado se recalcula tras cada cambio. Desactivado: un botón «Calcular» lo hace a petición, sin cálculos en segundo plano.", "Im GIF-Editor wird die Größe des Ergebnisses nach jeder Änderung neu berechnet. Aus: Eine Schaltfläche „Berechnen“ erledigt das auf Wunsch, ohne Berechnung im Hintergrund.", "在 GIF 编辑器中，每次更改后都会重新计算结果的大小。关闭时：点击“计算”按钮按需计算，后台不会运行任何计算。"],
+    ["Calculer", "Calculate", "Calcular", "Berechnen", "计算"],
+    ["Calcule le poids du GIF modifié", "Calculates the size of the edited GIF", "Calcula el peso del GIF editado", "Berechnet die Größe des bearbeiteten GIFs", "计算编辑后 GIF 的大小"],
+    ["Texte, flèches, formes, flou… sur tout le GIF ou un passage", "Text, arrows, shapes, blur… on the whole GIF or a part of it", "Texto, flechas, formas, desenfoque… en todo el GIF o en una parte", "Text, Pfeile, Formen, Unschärfe… auf dem ganzen GIF oder einem Teil", "文字、箭头、形状、模糊……作用于整个 GIF 或其中一段"],
+    ["Choisir", "Select", "Seleccionar", "Auswählen", "选择"],
+    ["Choisir une annotation pour la déplacer ou la modifier (double-clic sur un texte : le modifier)", "Select an annotation to move or change it (double-click a text to edit it)", "Selecciona una anotación para moverla o cambiarla (doble clic en un texto para editarlo)", "Eine Anmerkung auswählen, um sie zu verschieben oder zu ändern (Doppelklick auf einen Text: ihn bearbeiten)", "选择一个标注以移动或修改它（双击文字可编辑）"],
+    ["Enlever l'annotation choisie (Suppr)", "Remove the selected annotation (Del)", "Quitar la anotación seleccionada (Supr)", "Ausgewählte Anmerkung entfernen (Entf)", "删除选中的标注（Del）"],
+    ["Revenir au montage (Échap)", "Back to editing (Esc)", "Volver a la edición (Esc)", "Zurück zur Bearbeitung (Esc)", "返回剪辑（Esc）"],
+    ["Terminé", "Done", "Hecho", "Fertig", "完成"],
+    ["Épaisseur", "Thickness", "Grosor", "Stärke", "粗细"],
 ];

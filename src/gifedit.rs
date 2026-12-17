@@ -17,7 +17,8 @@ use crate::gallery::form::{accent_pill, ghost, pill, split_row};
 use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
 use crate::i18n::*;
 use crate::icons;
-use crate::montage::{Edit, History, OutFrame, SPEED_MAX, SPEED_MIN};
+use crate::annot::ShapeKind;
+use crate::montage::{Edit, History, Note, OutFrame, SPEED_MAX, SPEED_MIN};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Pos2, Rect, Sense, Stroke};
 use gif::DisposalMethod;
 use std::{
@@ -30,16 +31,52 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Une image du GIF telle qu'elle est stockée : un rectangle de pixels (indices dans une palette).
+mod notes;
+use notes::{ATool, NDrag, Typing, LANES_SHOWN};
+
+/// Une image du GIF telle qu'elle est stockée : les pixels d'un rectangle (indices dans une palette),
+/// gardés compressés comme dans le fichier et décompressés seulement pour être affichés. En mémoire,
+/// un GIF pèse ainsi à peu près le poids de son fichier, au lieu de 5 à 10 fois plus.
 struct Raw {
     left: usize,
     top: usize,
     w: usize,
     h: usize,
-    idx: Vec<u8>,
+    lzw: Vec<u8>, // données LZW, précédées de la taille de code minimale
+    interlaced: bool,
     pal: Option<Vec<u8>>,
     transp: Option<u8>,
     dispose: DisposalMethod,
+}
+
+impl Raw {
+    /// Les indices de palette du rectangle, ligne après ligne (remises dans l'ordre si le GIF est
+    /// entrelacé). Un GIF abîmé garde ce qui a pu être lu ; le reste est transparent.
+    fn pixels(&self) -> Vec<u8> {
+        let n = self.w * self.h;
+        let mut out = Vec::with_capacity(n);
+        if let Some((&size, data)) = self.lzw.split_first() {
+            if (2..=11).contains(&size) {
+                let mut dec = weezl::decode::Decoder::new(weezl::BitOrder::Lsb, size);
+                let _ = dec.into_vec(&mut out).decode(data);
+            }
+        }
+        out.resize(n, self.transp.unwrap_or(0));
+        if !self.interlaced || self.h < 2 {
+            return out;
+        }
+        // entrelacé : les lignes arrivent par passes (toutes les 8 depuis 0, toutes les 8 depuis 4,
+        // toutes les 4 depuis 2, toutes les 2 depuis 1)
+        let mut rows = vec![0u8; n];
+        let mut src = 0;
+        for (first, step) in [(0, 8), (4, 8), (2, 4), (1, 2)] {
+            for y in (first..self.h).step_by(step) {
+                rows[y * self.w..(y + 1) * self.w].copy_from_slice(&out[src * self.w..(src + 1) * self.w]);
+                src += 1;
+            }
+        }
+        rows
+    }
 }
 
 /// L'écran du GIF après une image : ce qu'on voit, et ce qu'il faudra effacer avant la suivante.
@@ -66,9 +103,12 @@ impl Anim {
     fn load(path: &Path) -> Result<Anim, String> {
         let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
         let mut opts = gif::DecodeOptions::new();
-        opts.set_color_output(gif::ColorOutput::Indexed);
+        opts.skip_frame_decoding(true); // les images restent compressées (voir `Raw`)
         let mut dec = opts.read_info(std::io::BufReader::new(file)).map_err(|e| e.to_string())?;
         let (w, h) = (dec.width() as usize, dec.height() as usize);
+        if w * h > 50_000_000 {
+            return Err("too big".into());
+        }
         let global = dec.global_palette().map(|p| p.to_vec());
         let (mut frames, mut start, mut delay) = (Vec::new(), Vec::new(), Vec::new());
         let (mut t, mut bytes) = (0u32, 0usize);
@@ -87,7 +127,8 @@ impl Anim {
                 top: f.top as usize,
                 w: f.width as usize,
                 h: f.height as usize,
-                idx: f.buffer.to_vec(),
+                lzw: f.buffer.to_vec(),
+                interlaced: f.interlaced,
                 pal: f.palette.clone(),
                 transp: f.transparent,
                 dispose: f.dispose,
@@ -141,6 +182,7 @@ impl Anim {
             st.saved = Some(st.canvas.clone());
         }
         let pal = f.pal.as_deref().or(self.global.as_deref()).unwrap_or(&[]);
+        let idx = f.pixels();
         for row in 0..f.h {
             let y = f.top + row;
             if y >= self.h {
@@ -151,7 +193,7 @@ impl Anim {
                 if x >= w {
                     break;
                 }
-                let Some(&i) = f.idx.get(row * f.w + col) else { break };
+                let i = idx[row * f.w + col];
                 if Some(i) == f.transp {
                     continue;
                 }
@@ -179,9 +221,14 @@ impl Anim {
     }
 
 
-    /// L'image `canvas` (de la taille du GIF) recadrée et redimensionnée comme le veut le montage.
-    fn output(&self, canvas: &[u8], edit: &Edit) -> image::RgbaImage {
-        let full = image::RgbaImage::from_raw(self.w as u32, self.h as u32, canvas.to_vec()).unwrap_or_default();
+    /// L'image `canvas` (de la taille du GIF, au temps `t` de la source) avec les annotations visibles
+    /// à ce moment, recadrée et redimensionnée comme le veut le montage.
+    fn output(&self, canvas: &[u8], edit: &Edit, t: u32) -> image::RgbaImage {
+        let mut full = image::RgbaImage::from_raw(self.w as u32, self.h as u32, canvas.to_vec()).unwrap_or_default();
+        let none = image::RgbaImage::new(0, 0); // (la gomme n'existe pas ici)
+        for n in edit.notes_at(t) {
+            crate::annot::apply(&mut full, &none, &n.op);
+        }
         let img = match edit.crop {
             Some([x, y, w, h]) => image::imageops::crop_imm(&full, x, y, w, h).to_image(),
             None => full,
@@ -220,7 +267,7 @@ impl Anim {
             // très accéléré : deux images à moins de 2 centièmes, la seconde est sautée (un GIF ne sait pas
             // aller plus vite)
             if last_t.is_none_or(|l| t - l >= 0.02) {
-                let img = self.output(&state.canvas, edit);
+                let img = self.output(&state.canvas, edit, self.start[f.src]);
                 if first.is_none() {
                     first = Some(img.clone());
                 }
@@ -269,6 +316,9 @@ enum Drag {
     Seek,
     /// tirer un bord du morceau (le gauche si vrai) ; le montage d'avant, pour annuler le glisser en une fois
     Edge(usize, bool, Edit),
+    /// la barre d'une annotation sous la frise : la déplacer (0), tirer son début (1) ou sa fin (2) ;
+    /// où on l'a attrapée (ms depuis son début) et le montage d'avant
+    Bar(usize, u8, f32, Edit),
 }
 
 pub struct GifEdit {
@@ -293,6 +343,18 @@ pub struct GifEdit {
     view: (f32, f32),             // partie de la frise visible : début et longueur (ms de la source)
     drag: Option<Drag>,
     cropping: Option<Cropping>,
+    tex_key: Option<(usize, Vec<Note>)>, // ce que montre la texture : image de la source, annotations dessinées dessus
+    // annotations
+    annot: bool, // mode « Annoter » : la barre du haut montre les outils de dessin
+    tool: ATool,
+    shape: ShapeKind,
+    col: [u8; 3],
+    width: f32,
+    tsize: f32,
+    nsel: Option<usize>, // annotation choisie
+    ndrag: Option<NDrag>,
+    typing: Option<Typing>,
+    lane_scroll: usize, // première ligne visible des barres d'annotations
     // poids
     orig: u64,
     est: Option<u64>,
@@ -300,6 +362,8 @@ pub struct GifEdit {
     est_due: Option<(Edit, Instant)>, // montage en attente de calcul, et quand le lancer
     est_rx: Option<mpsc::Receiver<Option<u64>>>,
     est_gen: Arc<AtomicU64>,
+    auto_est: bool, // poids estimé recalculé à chaque changement (réglage) ; sinon bouton « Calculer »
+    est_ask: bool,  // « Calculer » vient d'être cliqué
     // enregistrement
     confirm: bool,
     saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
@@ -339,6 +403,17 @@ impl GifEdit {
             thumbs_for: None,
             view: (0.0, 1.0),
             drag: None,
+            tex_key: None,
+            annot: false,
+            tool: ATool::Shape,
+            shape: ShapeKind::Arrow,
+            col: [239, 68, 68],
+            width: 4.0,
+            tsize: 24.0,
+            nsel: None,
+            ndrag: None,
+            typing: None,
+            lane_scroll: 0,
             cropping: None,
             orig: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             est: None,
@@ -346,6 +421,8 @@ impl GifEdit {
             est_due: None,
             est_rx: None,
             est_gen: Arc::new(AtomicU64::new(0)),
+            auto_est: crate::common::Config::load().gif_estimate,
+            est_ask: false,
             confirm: false,
             saving: None,
         })
@@ -367,6 +444,9 @@ impl GifEdit {
         }
         if self.sel.is_some_and(|s| s >= self.edit.pieces.len()) {
             self.sel = None;
+        }
+        if self.nsel.is_some_and(|s| s >= self.edit.notes.len()) {
+            self.nsel = None;
         }
         // un seul morceau : ses poignées restent visibles (rogner le début ou la fin tout de suite)
         if self.edit.pieces.len() == 1 && self.drag.is_none() {
@@ -391,24 +471,42 @@ impl GifEdit {
     }
 
     /// Met la texture à jour si l'image affichée a changé.
-    fn show(&mut self, ctx: &egui::Context, an: &Anim) {
+    /// `skip` : l'annotation qu'on est en train de modifier, dessinée à part par-dessus l'image.
+    fn show(&mut self, ctx: &egui::Context, an: &Anim, skip: Option<usize>) {
         let src = self.cur.min(an.start.len() - 1);
-        if self.shown.as_ref().is_some_and(|s| s.0 == src) && self.tex.is_some() {
+        if !self.shown.as_ref().is_some_and(|s| s.0 == src) {
+            let st = match self.shown.take() {
+                Some((k, mut st)) if k + 1 == src => {
+                    an.step(&mut st, src); // image suivante (lecture) : rien à recomposer
+                    st
+                }
+                _ => an.state_at(src),
+            };
+            self.shown = Some((src, st));
+        }
+        // les annotations visibles à cette image, dessinées sur les pixels comme dans le fichier final
+        let t = an.start[src];
+        let active: Vec<Note> = self.edit.notes.iter().enumerate().filter(|(i, n)| Some(*i) != skip && n.from <= t && t < n.to).map(|(_, n)| n.clone()).collect();
+        let key = (src, active);
+        if self.tex.is_some() && self.tex_key.as_ref() == Some(&key) {
             return;
         }
-        let st = match self.shown.take() {
-            Some((k, mut st)) if k + 1 == src => {
-                an.step(&mut st, src); // image suivante (lecture) : rien à recomposer
-                st
+        let Some((_, st)) = &self.shown else { return };
+        let img = if key.1.is_empty() {
+            egui::ColorImage::from_rgba_unmultiplied([an.w, an.h], &st.canvas)
+        } else {
+            let mut im = image::RgbaImage::from_raw(an.w as u32, an.h as u32, st.canvas.clone()).unwrap_or_default();
+            let none = image::RgbaImage::new(0, 0);
+            for n in &key.1 {
+                crate::annot::apply(&mut im, &none, &n.op);
             }
-            _ => an.state_at(src),
+            egui::ColorImage::from_rgba_unmultiplied([an.w, an.h], im.as_raw())
         };
-        let img = egui::ColorImage::from_rgba_unmultiplied([an.w, an.h], &st.canvas);
         match &mut self.tex {
             Some(t) => t.set(img, egui::TextureOptions::LINEAR),
             None => self.tex = Some(ctx.load_texture("gif_edit", img, egui::TextureOptions::LINEAR)),
         }
-        self.shown = Some((src, st));
+        self.tex_key = Some(key);
     }
 
     /// Miniature d'une image de la source pour la frise (recadrée comme le montage), en cache.
@@ -479,7 +577,8 @@ impl GifEdit {
     }
 
     /// Poids estimé du résultat : calculé dans un fil à part, un instant après le dernier changement
-    /// (un calcul en cours est abandonné si le montage change encore).
+    /// (un calcul en cours est abandonné si le montage change encore). Avec le réglage « à la demande »,
+    /// seulement quand on clique sur « Calculer ».
     fn estimate(&mut self, ctx: &egui::Context, an: &Arc<Anim>) {
         if let Some(rx) = &self.est_rx {
             match rx.try_recv() {
@@ -501,6 +600,17 @@ impl GifEdit {
             self.est_for = Some(self.edit.clone());
             self.est_rx = None;
             self.est_due = None;
+            return;
+        }
+        if self.est_ask {
+            self.est_ask = false;
+            self.est_due = Some((self.edit.clone(), Instant::now())); // tout de suite
+        } else if !self.auto_est {
+            // à la demande : rien ne tourne tant qu'on n'a pas cliqué sur « Calculer »
+            if self.est.is_some() || self.est_rx.is_some() || self.est_due.is_some() {
+                self.est_gen.fetch_add(1, Ordering::AcqRel);
+                (self.est, self.est_rx, self.est_due) = (None, None, None);
+            }
             return;
         }
         if self.est_due.as_ref().is_none_or(|(e, _)| *e != self.edit) {
@@ -577,6 +687,7 @@ impl GifEdit {
         if self.hist.undo(&mut self.edit) {
             self.sel = None;
             self.cropping = None;
+            (self.ndrag, self.typing) = (None, None);
         }
     }
 
@@ -584,6 +695,7 @@ impl GifEdit {
         if self.hist.redo(&mut self.edit) {
             self.sel = None;
             self.cropping = None;
+            (self.ndrag, self.typing) = (None, None);
         }
     }
 
@@ -595,6 +707,7 @@ impl GifEdit {
             match rx.try_recv() {
                 Ok(Ok(an)) => {
                     self.edit = Edit::new(an.total);
+                    self.tsize = (an.w as f32 / 30.0).clamp(14.0, 90.0).round();
                     self.view = (0.0, an.total.max(1) as f32);
                     self.anim = Some(Arc::new(an));
                     self.loading = None;
@@ -634,12 +747,20 @@ impl GifEdit {
         let (w, h) = self.anim.as_ref().map(|a| (a.w as u32, a.h as u32)).unwrap_or((1, 1));
         let tools = ready && self.cropping.is_none();
         let (can_undo, can_redo) = (self.hist.can_undo(), self.hist.can_redo());
+        let annot = self.annot;
         contained(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
+            // une mémoire de largeur par mode : la barre du montage et celle des annotations n'ont pas la
+            // même longueur
             split_row(
                 ui,
-                "gifedit_bar",
+                if annot { "gifedit_bar_annot" } else { "gifedit_bar" },
                 |ui| {
+                    // en mode Annoter, « Terminé » prend la place de « Fermer » (barre sur une seule ligne)
+                    if self.annot {
+                        ui.add_enabled_ui(tools, |ui| self.annot_tools(ui));
+                        return;
+                    }
                     if ghost(ui, icons::BACK, tr("← Fermer").trim_start_matches("← ")).clicked() {
                         exit = Exit::Close;
                     }
@@ -700,6 +821,10 @@ impl GifEdit {
                                 self.change(e, "scale");
                             }
                         });
+                        if pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Texte, flèches, formes, flou… sur tout le GIF ou un passage")).clicked() {
+                            self.annot = true;
+                            self.playing = false;
+                        }
                     });
                 },
                 |ui| {
@@ -710,7 +835,8 @@ impl GifEdit {
                         if accent_pill(ui, icons::SAVE, tr("Enregistrer")).on_hover_text(tr("Enregistre une copie modifiée (l'original est conservé)")).clicked() {
                             save = Some(false);
                         }
-                        dropdown(ui, &format!("{}  {}", icons::MORE, tr("Plus…")), false, |ui| {
+                        // « Plus » en icône seule : la barre tient sur une ligne avec « Annoter »
+                        dropdown(ui, icons::MORE, false, |ui| {
                             if menu_item(ui, icons::REPLACE, tr("Remplacer l'original"), false, "").clicked() {
                                 confirm = true;
                                 close_dropdown(ui);
@@ -810,7 +936,11 @@ impl GifEdit {
                     self.split(&an);
                 }
                 if k(Key::Delete) || k(Key::Backspace) {
-                    self.delete();
+                    if self.annot {
+                        self.delete_note();
+                    } else {
+                        self.delete();
+                    }
                 }
                 if cmd && k(Key::Z) {
                     if shift {
@@ -823,6 +953,11 @@ impl GifEdit {
                     self.redo();
                 }
                 if k(Key::Escape) {
+                    // en mode Annoter : d'abord ne plus rien choisir, puis revenir au montage
+                    if self.annot && self.nsel.is_none() {
+                        self.leave_annot();
+                    }
+                    self.nsel = None;
                     self.sel = None;
                 }
             }
@@ -830,10 +965,13 @@ impl GifEdit {
         self.refresh_frames(&an);
 
         // ---------- image ----------
-        let bottom = 256.0; // boutons de lecture, ligne d'infos, frise (et leurs espacements)
+        // boutons de lecture, ligne d'infos, frise et barres des annotations (et leurs espacements)
+        let bottom = 256.0 + self.lanes_height();
         let avail = ui.available_size();
-        let (area, _) = ui.allocate_exact_size(vec2(avail.x, (avail.y - bottom).max(80.0)), Sense::hover());
-        self.show(&ctx, &an);
+        let sense = if self.annot && self.cropping.is_none() { Sense::click_and_drag() } else { Sense::hover() };
+        let (area, aresp) = ui.allocate_exact_size(vec2(avail.x, (avail.y - bottom).max(80.0)), sense);
+        let skip = self.editing_note();
+        self.show(&ctx, &an, skip);
         if self.cropping.is_some() {
             self.crop_ui(ui, area, &an);
         } else if let Some(t) = &self.tex {
@@ -851,6 +989,9 @@ impl GifEdit {
                 let tag = Rect::from_center_size(r.center(), g.size() + vec2(24.0, 12.0));
                 ui.painter().rect_filled(tag, 14.0, Color32::from_black_alpha(190));
                 ui.painter().galley(tag.center() - g.size() / 2.0, g, Color32::WHITE);
+            }
+            if self.annot && ready {
+                self.notes_ui(ui, &an, &aresp, area, r, s, pos2(x as f32, y as f32));
             }
         }
         if busy {
@@ -884,12 +1025,18 @@ impl GifEdit {
                     ui.label(egui::RichText::new(info).color(ui.visuals().weak_text_color()));
                 },
                 |ui| {
+                    // à la demande et pas encore calculé : un bouton « Calculer » à la place du résultat
+                    let ask = !self.auto_est && self.est.is_none() && self.est_rx.is_none() && self.est_for.as_ref() != Some(&self.edit);
                     let after = match self.est {
+                        _ if ask => String::new(),
                         Some(b) => format!("≈ {}", human(b)),
                         None => tr("calcul…").to_string(),
                     };
                     let txt = format!("{}  {} {} → {}", icons::WEIGHT, tr("Poids"), human(self.orig), after);
                     ui.label(egui::RichText::new(txt).color(ui.visuals().weak_text_color())).on_hover_text(tr("Poids du GIF d'origine, et poids estimé du GIF modifié"));
+                    if ask && ui.link(tr("Calculer")).on_hover_text(tr("Calcule le poids du GIF modifié")).clicked() {
+                        self.est_ask = true;
+                    }
                 },
             );
         });
@@ -1095,10 +1242,13 @@ impl GifEdit {
         let v = ui.visuals().clone();
         let (text, bg, panel) = (v.text_color(), v.extreme_bg_color, v.panel_fill);
         let acc = accent_of(&v);
-        let (full, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::click_and_drag());
+        let lanes_h = self.lanes_height();
+        let (full, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0 + lanes_h), Sense::click_and_drag());
         let full = full.shrink2(vec2(24.0, 0.0));
         let track = Rect::from_min_size(full.min + vec2(0.0, 32.0), vec2(full.width(), 56.0));
-        let ruler = Rect::from_min_max(pos2(full.min.x, track.max.y + 3.0), pos2(full.max.x, full.max.y - 6.0));
+        let ruler = Rect::from_min_max(pos2(full.min.x, track.max.y + 3.0), pos2(full.max.x, track.max.y + 26.0));
+        // sous la règle : une barre par annotation, sur des lignes
+        let lanes = Rect::from_min_size(pos2(full.min.x, ruler.max.y + 4.0), vec2(full.width(), (lanes_h - 8.0).max(0.0)));
         let total = an.total.max(1) as f32;
         let n_src = an.start.len();
         // zoom (Ctrl + molette, autour de la souris) et défilement (molette) au-dessus de la frise
@@ -1110,7 +1260,13 @@ impl GifEdit {
                     self.zoom_view(an, zoom, self.view.0 + frac * self.view.1, frac);
                 }
                 let d = if scroll.x.abs() > scroll.y.abs() { scroll.x } else { scroll.y };
-                if d != 0.0 && self.view.1 < total {
+                if lanes.contains(p) && self.lanes().1 > LANES_SHOWN {
+                    // au-dessus des barres d'annotations (plus de lignes qu'il n'en tient) : faire défiler les lignes
+                    if scroll.y.abs() > 0.5 {
+                        let max = self.lanes().1 - LANES_SHOWN;
+                        self.lane_scroll = if scroll.y < 0.0 { (self.lane_scroll + 1).min(max) } else { self.lane_scroll.saturating_sub(1) };
+                    }
+                } else if d != 0.0 && self.view.1 < total {
                     self.view.0 -= d / track.width() * self.view.1;
                 }
             }
@@ -1171,10 +1327,16 @@ impl GifEdit {
         // passage enlevé)
         if ready {
             let (pressed, down, pos) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.interact_pos()));
+            let bars = self.bar_rects(lanes, &x_of);
             if let Some(p) = resp.hover_pos() {
+                let on_bar = bars.iter().find(|(_, r)| r.contains(p)).map(|(i, r)| Some(*i) == self.nsel && ((p.x - r.left()).abs() <= 7.0 || (p.x - r.right()).abs() <= 7.0));
                 let icon = match &self.drag {
                     Some(Drag::Seek) => CursorIcon::Grabbing,
-                    Some(Drag::Edge(..)) => CursorIcon::ResizeHorizontal,
+                    Some(Drag::Edge(..)) | Some(Drag::Bar(_, 1 | 2, ..)) => CursorIcon::ResizeHorizontal,
+                    Some(Drag::Bar(..)) => CursorIcon::Grabbing,
+                    None if on_bar == Some(true) => CursorIcon::ResizeHorizontal,
+                    None if on_bar == Some(false) => CursorIcon::Grab,
+                    None if lanes.contains(p) => CursorIcon::Default,
                     None if on_knob(p) => CursorIcon::Grab,
                     None if grip_at(&self.edit, self.sel, p).is_some() => CursorIcon::ResizeHorizontal,
                     None => CursorIcon::PointingHand,
@@ -1184,10 +1346,28 @@ impl GifEdit {
             if pressed && resp.hovered() {
                 if let Some(p) = pos {
                     self.playing = false;
-                    self.drag = Some(match grip_at(&self.edit, self.sel, p) {
-                        Some((i, left)) if !on_knob(p) => Drag::Edge(i, left, self.edit.clone()),
-                        _ => Drag::Seek,
-                    });
+                    if lanes.contains(p) {
+                        // une barre d'annotation : la choisir (mode Annoter), puis la déplacer ou tirer un bout
+                        if let Some(&(i, r)) = bars.iter().find(|(_, r)| r.contains(p)) {
+                            let part = if Some(i) != self.nsel {
+                                0
+                            } else if (p.x - r.left()).abs() <= 7.0 {
+                                1
+                            } else if (p.x - r.right()).abs() <= 7.0 {
+                                2
+                            } else {
+                                0
+                            };
+                            let from = self.edit.notes[i].from;
+                            self.drag = Some(Drag::Bar(i, part, t_of(p.x) - from as f32, self.edit.clone()));
+                            self.select_note(i, an);
+                        }
+                    } else {
+                        self.drag = Some(match grip_at(&self.edit, self.sel, p) {
+                            Some((i, left)) if !on_knob(p) => Drag::Edge(i, left, self.edit.clone()),
+                            _ => Drag::Seek,
+                        });
+                    }
                 }
             }
             match (&self.drag, pos) {
@@ -1218,14 +1398,36 @@ impl GifEdit {
                     // l'image montrée est celle du bord : la première gardée, ou la dernière
                     self.cur = if left { frame_of(an, t) } else { frame_of(an, t - 1) };
                 }
+                (Some(Drag::Bar(i, part, grab, _)), Some(p)) if down => {
+                    let (i, part, grab) = (*i, *part, *grab);
+                    // aimantée à la tête de lecture et aux bords des morceaux, sinon au bord d'image le plus proche
+                    let snap = |x: f32, t: f32| -> u32 {
+                        let near = std::iter::once(head).chain(self.edit.pieces.iter().flat_map(|&(a, b)| [a, b])).find(|&e| (x_of(e as f32) - x).abs() <= 8.0);
+                        near.unwrap_or_else(|| boundary(an, t))
+                    };
+                    let min = an.delay.iter().copied().min().unwrap_or(20).max(1);
+                    let Note { from, to, .. } = self.edit.notes[i].clone();
+                    let (nf, nt) = match part {
+                        1 => (snap(p.x, t_of(p.x)).min(to.saturating_sub(min)), to),
+                        2 => (from, snap(p.x, t_of(p.x)).max(from + min).min(an.total)),
+                        _ => {
+                            let len = to - from;
+                            let x0 = p.x - grab / vl * track.width();
+                            let f = snap(x0, t_of(p.x) - grab).min(an.total.saturating_sub(len));
+                            (f, f + len)
+                        }
+                    };
+                    let n = &mut self.edit.notes[i];
+                    (n.from, n.to) = (nf, nt);
+                }
                 _ => {}
             }
             if !down {
-                // poignée relâchée : une seule étape à annuler pour tout le glisser
-                if let Some(Drag::Edge(_, _, before)) = self.drag.take() {
-                    if before != self.edit {
-                        self.hist.commit(&before, "trim");
-                    }
+                // poignée ou barre relâchée : une seule étape à annuler pour tout le glisser
+                match self.drag.take() {
+                    Some(Drag::Edge(_, _, before)) if before != self.edit => self.hist.commit(&before, "trim"),
+                    Some(Drag::Bar(_, _, _, before)) if before != self.edit => self.hist.commit(&before, "range"),
+                    _ => {}
                 }
             }
             if resp.clicked() {
@@ -1360,11 +1562,14 @@ impl GifEdit {
             t += step;
         }
 
+        // barres des annotations
+        self.draw_bars(ui, &p, lanes, &self.bar_rects(lanes, &x_of));
+
         // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond, et sa poignée en
         // haut (onglet pointé vers la frise, deux traits pour dire qu'on peut l'attraper)
         if head_shown {
             let dark = Color32::from_black_alpha(190);
-            let (top, bot) = (pos2(xh, knob.bottom()), pos2(xh, ruler.top() + 4.0));
+            let (top, bot) = (pos2(xh, knob.bottom()), pos2(xh, if lanes.height() > 0.0 { lanes.bottom() } else { ruler.top() + 4.0 }));
             p.line_segment([top, bot], Stroke::new(4.0_f32, dark));
             p.line_segment([top, bot], Stroke::new(2.0_f32, Color32::WHITE));
             let grab = matches!(self.drag, Some(Drag::Seek)) || resp.hover_pos().is_some_and(on_knob);

@@ -56,12 +56,15 @@ src/
   gif.rs         GIF recording of a region (bar, red frame, pause, frame grabbing and encoding)
   gifplay.rs     animated GIF playback, one frame at a time (viewer, pin, preview)
   gifedit.rs     GIF editor (cut, speed, crop, size, timeline), opened from the gallery
-  montage.rs     edit of an animation, independent of its format: kept pieces, speed, crop, size, undo
+  gifedit/
+    notes.rs     "Annotate" mode of the GIF editor: drawing tools, editable annotations, their bars under the timeline
+  montage.rs     edit of an animation, independent of its format: kept pieces, speed, crop, size, annotations, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
+  annot.rs       annotations shared by both editors: what is drawn, its rendering on pixels and on screen, tool buttons
   zoom.rs        zoom and pan in an image (viewer and editor)
   icons.rs       icons (Lucide font)
   picker.rs      color picker
@@ -161,12 +164,15 @@ src/
   gif.rs         enregistrement d'une zone en GIF (barre, cadre rouge, pause, prise et écriture des images)
   gifplay.rs     lecture d'un GIF animé, image par image (visionneuse, épingle, aperçu)
   gifedit.rs     éditeur de GIF (couper, vitesse, recadrer, taille, frise), ouvert depuis la galerie
-  montage.rs     montage d'une animation, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annulation
+  gifedit/
+    notes.rs     mode « Annoter » de l'éditeur de GIF : outils de dessin, annotations modifiables, leurs barres sous la frise
+  montage.rs     montage d'une animation, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations
+  annot.rs       annotations communes aux deux éditeurs : ce qu'on dessine, son rendu sur les pixels et à l'écran, boutons d'outils
   zoom.rs        zoom et déplacement dans une image (visionneuse et éditeur)
   icons.rs       icônes (police Lucide)
   picker.rs      sélecteur de couleur
