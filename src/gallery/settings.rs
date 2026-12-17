@@ -244,6 +244,8 @@ impl App {
             toggle_row(ui, rows, tr("Compte à rebours"), tr("3 secondes avant le début de l'enregistrement, le temps de se préparer."), &mut c.gif_countdown);
             toggle_row(ui, rows, tr("Poids estimé automatique"), tr("Dans l'éditeur de GIF, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan."), &mut c.gif_estimate);
         });
+        self.set_video_proto(ui);
+        let c = &mut self.cfg;
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {
                 stepper(ui, "interval", &mut c.interval_secs, 5..=3600, 1, "s");

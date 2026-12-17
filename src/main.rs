@@ -24,12 +24,14 @@ mod i18n;
 mod icons;
 mod i18n_table;
 mod keydlg;
+mod obsrt;
 mod ocr;
 mod picker;
 mod pin;
 mod preview;
 mod region;
 mod trayui;
+mod video;
 mod zoom;
 
 fn main() {
@@ -43,6 +45,7 @@ fn main() {
     let menu_pos = a.iter().position(|x| x == "--menu");
     let hotkey_pos = a.iter().position(|x| x == "--hotkey");
     let preview_pos = a.iter().position(|x| x == "--preview");
+    let video_pos = a.iter().position(|x| x == "--video-test");
     let mode = if menu_pos.is_some() {
         "menu"
     } else if hotkey_pos.is_some() {
@@ -55,6 +58,8 @@ fn main() {
         "gif"
     } else if preview_pos.is_some() {
         "preview"
+    } else if video_pos.is_some() {
+        "video"
     } else if gui {
         "gallery"
     } else {
@@ -85,6 +90,8 @@ fn main() {
         gif::run(arg(i), a.get(i + 2).cloned().unwrap_or_default(), a.get(i + 3).cloned().unwrap_or_default()); // enregistrement GIF
     } else if let Some(i) = preview_pos {
         preview::run(arg(i)); // aperçu flottant après une capture
+    } else if let Some(i) = video_pos {
+        video::run_test(arg(i), 10); // test du moteur vidéo (lancé par la copie posée à côté d'OBS)
     } else if gui {
         let edit = a.iter().position(|x| x == "--edit").map(arg);
         let system = a.iter().any(|x| x == "--system"); // paramètres ouverts sur la page Système

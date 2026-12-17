@@ -1,0 +1,221 @@
+//! Moteur vidéo (OBS) : rien n'est installé tant qu'on n'active pas la vidéo. À l'activation, le fichier
+//! officiel d'OBS est téléchargé une seule fois depuis les releases d'OBS, vérifié par son empreinte
+//! SHA-256 (écrite ici, donc dans l'exe signé), puis seules les parties utiles sont gardées (environ
+//! 55 Mo : moteur, capture, encodeurs, son ; pas l'interface d'OBS) dans le dossier de données de
+//! Shirokap. Une copie de shirokap.exe est posée à côté (`shirokap-video.exe`) : OBS cherche ses
+//! fichiers (et son programme d'écriture des vidéos) à côté de l'exécutable qui l'utilise. C'est cette
+//! copie qui enregistre ; le tray et la galerie ne chargent jamais OBS.
+
+use crate::common::*;
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
+};
+
+/// Version d'OBS utilisée (celle attendue par les liaisons Rust libobs-rs du projet).
+pub const OBS_VERSION: &str = "32.1.0";
+/// Fichier officiel (Windows 64 bits) et son empreinte SHA-256.
+const OBS_URL: &str = "https://github.com/obsproject/obs-studio/releases/download/32.1.0/OBS-Studio-32.1.0-Windows-x64.zip";
+const OBS_SHA256: &str = "7c742f250dc1355ca4a7ccfbcd07a1b63f53ea46f4e052bce2426d8d324ee90d";
+pub const OBS_SIZE: u64 = 184_819_056;
+/// Modules d'OBS gardés : capture (écran, fenêtre, jeu), écriture des fichiers (MP4 d'OBS et FFmpeg),
+/// encodeurs AMD (dans obs-ffmpeg), NVIDIA, Intel, processeur, son.
+const PLUGINS: [&str; 7] = ["win-capture", "obs-outputs", "obs-ffmpeg", "obs-nvenc", "obs-qsv11", "obs-x264", "win-wasapi"];
+/// Fichiers du programme d'OBS laissés de côté : son interface, ses scripts.
+const BIN_SKIP: [&str; 6] = ["Qt6", "obs64", "lua51", "obs-scripting", "obs-frontend-api", "datachannel"];
+
+/// Dossier du moteur installé.
+pub fn runtime_dir() -> PathBuf {
+    data_local_dir().join(format!("obs-{OBS_VERSION}"))
+}
+
+/// La copie de Shirokap qui enregistre, à côté d'OBS.
+pub fn recorder_exe() -> PathBuf {
+    runtime_dir().join("shirokap-video.exe")
+}
+
+/// Le moteur est-il installé en entier ?
+pub fn installed() -> bool {
+    runtime_dir().join(".complete").exists()
+}
+
+/// Taille du moteur installé (octets).
+pub fn installed_size() -> u64 {
+    fn walk(p: &Path) -> u64 {
+        fs::read_dir(p)
+            .map(|d| {
+                d.flatten()
+                    .map(|e| match e.metadata() {
+                        Ok(m) if m.is_dir() => walk(&e.path()),
+                        Ok(m) => m.len(),
+                        Err(_) => 0,
+                    })
+                    .sum()
+            })
+            .unwrap_or(0)
+    }
+    walk(&runtime_dir())
+}
+
+/// Met (ou remet) à côté d'OBS une copie identique de l'exe en cours ; refaite après chaque mise à
+/// jour de Shirokap.
+pub fn ensure_recorder() -> Result<PathBuf, String> {
+    let src = self_exe().ok_or("exe path unknown")?;
+    let dst = recorder_exe();
+    let same = match (fs::read(&src), fs::read(&dst)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if !same {
+        fs::copy(&src, &dst).map_err(|e| format!("copy of the recorder failed: {e}"))?;
+    }
+    Ok(dst)
+}
+
+/// Avancement de l'installation, partagé avec l'interface.
+#[derive(Default)]
+pub struct Progress {
+    pub done: AtomicU64,  // octets téléchargés
+    pub stage: AtomicU8,  // 0 téléchargement, 1 installation
+    pub cancel: AtomicBool,
+}
+
+/// Télécharge, vérifie et installe le moteur. Long (plusieurs minutes selon la connexion) : à lancer
+/// dans un fil à part.
+pub fn install(p: &Progress) -> Result<(), String> {
+    let dir = runtime_dir();
+    let base = dir.parent().ok_or("no data folder")?.to_path_buf();
+    fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let zip = base.join(format!("obs-{OBS_VERSION}.zip.part"));
+    let r = (|| {
+        let hash = download(OBS_URL, &zip, p)?;
+        if hash != OBS_SHA256 {
+            return Err(format!("checksum mismatch: {hash}"));
+        }
+        p.stage.store(1, Ordering::Release);
+        // extraction dans un dossier à part, renommé seulement une fois complet
+        let tmp = base.join(format!("obs-{OBS_VERSION}.tmp"));
+        let _ = fs::remove_dir_all(&tmp);
+        extract(&zip, &tmp)?;
+        let _ = fs::remove_dir_all(&dir);
+        fs::rename(&tmp, &dir).map_err(|e| format!("rename: {e}"))?;
+        fs::write(dir.join(".complete"), OBS_VERSION).map_err(|e| e.to_string())?;
+        ensure_recorder()?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(&zip);
+    if let Err(e) = &r {
+        log(&format!("video engine: install failed: {e}"));
+    } else {
+        log(&format!("video engine: OBS {OBS_VERSION} installed in {}", dir.display()));
+    }
+    r
+}
+
+/// Enlève le moteur (place libérée sur le disque).
+pub fn uninstall() -> Result<(), String> {
+    fs::remove_dir_all(runtime_dir()).map_err(|e| e.to_string())
+}
+
+/// Où va un fichier du zip officiel dans le moteur installé (rien : on ne le garde pas). Le programme
+/// d'OBS (bin/64bit) est mis à plat à la racine, à côté de la copie de Shirokap.
+fn target(name: &str) -> Option<String> {
+    if name.ends_with('/') || name.ends_with(".pdb") {
+        return None;
+    }
+    let p: Vec<&str> = name.split('/').collect();
+    match p.as_slice() {
+        ["bin", "64bit", f] if !BIN_SKIP.iter().any(|s| f.starts_with(s)) => Some(f.to_string()),
+        ["data", "libobs", ..] => Some(name.to_string()),
+        ["data", "obs-plugins", m, ..] if PLUGINS.contains(m) => Some(name.to_string()),
+        ["obs-plugins", "64bit", f] if PLUGINS.iter().any(|m| f.strip_suffix(".dll") == Some(m)) => Some(name.to_string()),
+        _ => None,
+    }
+}
+
+fn extract(zip: &Path, dir: &Path) -> Result<(), String> {
+    let file = fs::File::open(zip).map_err(|e| e.to_string())?;
+    let mut ar = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("zip: {e}"))?;
+    for i in 0..ar.len() {
+        let mut f = ar.by_index(i).map_err(|e| format!("zip: {e}"))?;
+        // un nom de fichier qui sortirait du dossier est ignoré
+        if f.enclosed_name().is_none() {
+            continue;
+        }
+        let Some(rel) = target(f.name()) else { continue };
+        let out = dir.join(rel.replace('/', "\\"));
+        if let Some(parent) = out.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut w = fs::File::create(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+        std::io::copy(&mut f, &mut w).map_err(|e| format!("{}: {e}", out.display()))?;
+    }
+    Ok(())
+}
+
+/// Télécharge `url` dans `dest` (HTTPS, par le système, redirections suivies) ; renvoie l'empreinte
+/// SHA-256 du fichier.
+fn download(url: &str, dest: &Path, p: &Progress) -> Result<String, String> {
+    use windows_sys::Win32::Networking::WinHttp::*;
+    let rest = url.strip_prefix("https://").ok_or("https only")?;
+    let (host, path) = rest.split_once('/').map(|(h, q)| (h, format!("/{q}"))).ok_or("bad url")?;
+    let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (agent, host_w, path_w, get) = (w(&format!("Shirokap/{}", env!("CARGO_PKG_VERSION"))), w(host), w(&path), w("GET"));
+    struct H(*mut core::ffi::c_void);
+    impl Drop for H {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe { WinHttpCloseHandle(self.0) };
+            }
+        }
+    }
+    let err = |what: &str| format!("{what} failed ({})", std::io::Error::last_os_error());
+    unsafe {
+        let session = H(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, std::ptr::null(), std::ptr::null(), 0));
+        if session.0.is_null() {
+            return Err(err("WinHttpOpen"));
+        }
+        let conn = H(WinHttpConnect(session.0, host_w.as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0));
+        if conn.0.is_null() {
+            return Err(err("WinHttpConnect"));
+        }
+        let req = H(WinHttpOpenRequest(conn.0, get.as_ptr(), path_w.as_ptr(), std::ptr::null(), std::ptr::null(), std::ptr::null(), WINHTTP_FLAG_SECURE));
+        if req.0.is_null() {
+            return Err(err("WinHttpOpenRequest"));
+        }
+        if WinHttpSendRequest(req.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0) == 0 || WinHttpReceiveResponse(req.0, std::ptr::null_mut()) == 0 {
+            return Err(err("download"));
+        }
+        let mut status = 0u32;
+        let mut len = 4u32;
+        WinHttpQueryHeaders(req.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, std::ptr::null(), &mut status as *mut u32 as *mut _, &mut len, std::ptr::null_mut());
+        if status != 200 {
+            return Err(format!("HTTP {status}"));
+        }
+        let mut out = std::io::BufWriter::new(fs::File::create(dest).map_err(|e| e.to_string())?);
+        let mut hash = Sha256::new();
+        let mut buf = vec![0u8; 256 * 1024];
+        p.done.store(0, Ordering::Release);
+        loop {
+            if p.cancel.load(Ordering::Acquire) {
+                return Err("cancelled".into());
+            }
+            let mut n = 0u32;
+            if WinHttpReadData(req.0, buf.as_mut_ptr() as *mut _, buf.len() as u32, &mut n) == 0 {
+                return Err(err("read"));
+            }
+            if n == 0 {
+                break;
+            }
+            let chunk = &buf[..n as usize];
+            hash.update(chunk);
+            out.write_all(chunk).map_err(|e| e.to_string())?;
+            p.done.fetch_add(n as u64, Ordering::AcqRel);
+        }
+        out.flush().map_err(|e| e.to_string())?;
+        Ok(format!("{:x}", hash.finalize()))
+    }
+}

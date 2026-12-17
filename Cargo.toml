@@ -1,6 +1,6 @@
 [package]
 name = "shirokap"
-version = "1.4.6"
+version = "1.5.0"
 edition = "2021"
 
 [dependencies]
@@ -20,8 +20,13 @@ directories = "6"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 ab_glyph = "0.2"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Security", "Win32_Security_Authorization", "Win32_Media_Audio", "Win32_System_Registry", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Security", "Win32_Security_Authorization", "Win32_Media_Audio", "Win32_Networking_WinHttp", "Win32_System_Registry", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 raw-window-handle = "0.6"
+# vidéo : liaisons Rust vers OBS (moteur téléchargé à part à l'activation, voir src/obsrt.rs)
+libobs-wrapper = { version = "=10.0.2", default-features = false, features = ["enable_runtime"] }
+libobs-simple = { version = "=9.0.1", default-features = false, features = ["enable_runtime"] }
+zip = { version = "8", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
 # capture d'écran à jour même au-dessus d'un jeu en plein écran (même version que celle de xcap)
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Performance", "Win32_System_TaskScheduler", "Win32_System_Variant", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_WindowsAndMessaging"] }
 

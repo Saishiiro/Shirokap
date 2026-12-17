@@ -22,6 +22,7 @@ pub(crate) mod hotkeys;
 mod settings;
 pub(crate) mod ui_kit;
 mod views;
+mod video_set;
 
 use form::*;
 use hotkeys::*;
@@ -136,6 +137,8 @@ struct App {
     elevated: bool,    // cette fenêtre (et donc Shirokap) tourne en administrateur
     /// activation / désactivation en cours du démarrage en administrateur (confirmation de Windows)
     admin_job: Option<(bool, std::sync::mpsc::Receiver<Result<(), String>>)>,
+    /// moteur vidéo : installation et test (aperçu technique de la 1.5)
+    video: video_set::VideoProto,
     cfg_mtime: Option<std::time::SystemTime>, // date de config.toml lue en dernier (réglages changés depuis le tray)
     fronted: u8, // premières images : on demande le premier plan
     focused: bool,
@@ -273,6 +276,7 @@ impl App {
             notice_err: false,
             elevated: is_elevated(),
             admin_job: None,
+            video: Default::default(),
             cfg_mtime: config_mtime(),
             fronted: 0,
             focused: true,

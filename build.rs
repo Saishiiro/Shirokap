@@ -19,5 +19,11 @@ fn main() {
         if let Err(e) = res.compile() {
             println!("cargo:warning=icone de l'exe ignoree : {e}");
         }
+        // OBS (obs.dll) n'est chargé qu'au premier appel : l'exe démarre sans lui, et seule la copie
+        // posée à côté du moteur vidéo téléchargé s'en sert (voir src/obsrt.rs)
+        if std::env::var("CARGO_CFG_TARGET_ENV").map(|e| e == "msvc").unwrap_or(false) {
+            println!("cargo:rustc-link-lib=dylib=delayimp");
+            println!("cargo:rustc-link-arg-bins=/DELAYLOAD:obs.dll");
+        }
     }
 }

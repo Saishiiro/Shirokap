@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 547] = [
+pub static TABLE: [[&str; 5]; 568] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -550,4 +550,25 @@ pub static TABLE: [[&str; 5]; 547] = [
     ["Pour les garder, utilise d'abord « Enregistrer ».", "To keep them, use “Save” first.", "Para conservarlos, usa antes «Guardar».", "Um sie zu behalten, zuerst „Speichern“ verwenden.", "如需保留，请先点击“保存”。"],
     ["Fermer sans enregistrer", "Close without saving", "Cerrar sin guardar", "Ohne Speichern schließen", "不保存并关闭"],
     ["Visible de {0} à {1}", "Shown from {0} to {1}", "Visible de {0} a {1}", "Sichtbar von {0} bis {1}", "显示时间：{0} 至 {1}"],
+    ["processeur (x264)", "processor (x264)", "procesador (x264)", "Prozessor (x264)", "处理器（x264）"],
+    ["Moteur vidéo installé.", "Video engine installed.", "Motor de vídeo instalado.", "Video-Engine installiert.", "视频引擎已安装。"],
+    ["Installation annulée.", "Installation cancelled.", "Instalación cancelada.", "Installation abgebrochen.", "已取消安装。"],
+    ["L'installation a échoué : {0}", "Installation failed: {0}", "La instalación falló: {0}", "Installation fehlgeschlagen: {0}", "安装失败：{0}"],
+    ["Réussi : {0} enregistrées avec {1}.", "Success: {0} recorded with {1}.", "Correcto: {0} grabados con {1}.", "Erfolgreich: {0} aufgenommen mit {1}.", "成功：使用 {1} 录制了 {0}。"],
+    ["Le test a échoué. Le détail est dans le journal (obs.log et shirokap.log).", "The test failed. Details are in the log (obs.log and shirokap.log).", "La prueba falló. Los detalles están en el registro (obs.log y shirokap.log).", "Der Test ist fehlgeschlagen. Details stehen im Protokoll (obs.log und shirokap.log).", "测试失败。详情见日志（obs.log 和 shirokap.log）。"],
+    ["Vidéo (aperçu technique)", "Video (technical preview)", "Vídeo (vista previa técnica)", "Video (technische Vorschau)", "视频（技术预览）"],
+    ["Téléchargement… {0} sur {1}", "Downloading… {0} of {1}", "Descargando… {0} de {1}", "Wird heruntergeladen… {0} von {1}", "正在下载… {0} / {1}"],
+    ["Vérifié. Installation des fichiers utiles…", "Verified. Installing the needed files…", "Verificado. Instalando los archivos necesarios…", "Geprüft. Benötigte Dateien werden installiert…", "已验证。正在安装所需文件…"],
+    ["Moteur vidéo (OBS)", "Video engine (OBS)", "Motor de vídeo (OBS)", "Video-Engine (OBS)", "视频引擎（OBS）"],
+    ["OBS {0} est installé ({1}). Il ne tourne que pendant un enregistrement.", "OBS {0} is installed ({1}). It only runs while recording.", "OBS {0} está instalado ({1}). Solo se ejecuta durante una grabación.", "OBS {0} ist installiert ({1}). Es läuft nur während einer Aufnahme.", "OBS {0} 已安装（{1}）。它只在录制时运行。"],
+    ["Moteur vidéo supprimé.", "Video engine removed.", "Motor de vídeo eliminado.", "Video-Engine entfernt.", "视频引擎已删除。"],
+    ["Suppression impossible : {0}", "Couldn't remove it: {0}", "No se pudo eliminar: {0}", "Entfernen nicht möglich: {0}", "无法删除：{0}"],
+    ["Pas installé. Téléchargement unique d'environ {0} depuis les versions officielles d'OBS, vérifié par son empreinte ; environ {1} restent sur le disque.", "Not installed. One-time download of about {0} from the official OBS releases, checked against its fingerprint; about {1} stays on disk.", "No instalado. Descarga única de unos {0} desde las versiones oficiales de OBS, comprobada con su huella; quedan unos {1} en el disco.", "Nicht installiert. Einmaliger Download von etwa {0} aus den offiziellen OBS-Versionen, anhand seines Fingerabdrucks geprüft; etwa {1} bleiben auf der Festplatte.", "未安装。从 OBS 官方版本一次性下载约 {0}，并校验其指纹；磁盘上保留约 {1}。"],
+    ["Installer", "Install", "Instalar", "Installieren", "安装"],
+    ["Enregistrement en cours… {0} s", "Recording… {0} s", "Grabando… {0} s", "Aufnahme läuft… {0} s", "正在录制… {0} 秒"],
+    ["Enregistre 10 secondes de l'écran principal en MP4, puis ouvre la vidéo.", "Records 10 seconds of the main screen as MP4, then opens the video.", "Graba 10 segundos de la pantalla principal en MP4 y luego abre el vídeo.", "Nimmt 10 Sekunden des Hauptbildschirms als MP4 auf und öffnet dann das Video.", "录制主屏幕 10 秒为 MP4，然后打开视频。"],
+    ["Tester l'enregistrement", "Test recording", "Probar la grabación", "Aufnahme testen", "测试录制"],
+    ["Tester", "Test", "Probar", "Testen", "测试"],
+    ["Résultat", "Result", "Resultado", "Ergebnis", "结果"],
+    ["Problème", "Problem", "Problema", "Problem", "问题"],
 ];

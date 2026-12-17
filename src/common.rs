@@ -204,6 +204,10 @@ impl Default for Config {
 fn proj() -> directories::ProjectDirs {
     directories::ProjectDirs::from("", "", "Shirokap").expect("dossier utilisateur introuvable")
 }
+/// Dossier des données locales de Shirokap (journaux, moteur vidéo…).
+pub fn data_local_dir() -> PathBuf {
+    proj().data_local_dir().to_path_buf()
+}
 pub fn config_path() -> PathBuf {
     proj().config_dir().join("config.toml")
 }
