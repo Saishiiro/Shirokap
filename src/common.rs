@@ -25,6 +25,10 @@ use windows_sys::Win32::{
 };
 
 static BEEP: &[u8] = include_bytes!("../assets/beep.wav");
+// sons de la vidéo (fabriqués par tools/make-sounds.py), distincts du bip des captures
+static CLIP_SOUND: &[u8] = include_bytes!("../assets/clip.wav");
+static REC_START_SOUND: &[u8] = include_bytes!("../assets/rec-start.wav");
+static REC_STOP_SOUND: &[u8] = include_bytes!("../assets/rec-stop.wav");
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -699,6 +703,24 @@ pub fn copy_to_clipboard(img: &RgbaImage) {
 /// depuis un fil à part.
 pub fn beep() {
     unsafe { PlaySoundW(BEEP.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY) };
+}
+
+/// Sons de la vidéo : clip gardé, début et fin d'un enregistrement.
+#[derive(Clone, Copy)]
+pub enum VideoSound {
+    Clip,
+    RecStart,
+    RecStop,
+}
+
+/// Joue un son de la vidéo. Lecture synchrone : à appeler depuis un fil à part.
+pub fn video_sound(s: VideoSound) {
+    let data = match s {
+        VideoSound::Clip => CLIP_SOUND,
+        VideoSound::RecStart => REC_START_SOUND,
+        VideoSound::RecStop => REC_STOP_SOUND,
+    };
+    unsafe { PlaySoundW(data.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY) };
 }
 
 /// Chemin d'une nouvelle capture : dossier (par fenêtre, par mois), nom selon le modèle, et un numéro

@@ -906,22 +906,23 @@ fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
 /// Ce que l'enregistreur annonce : bip, notification, clignotement de l'icône.
 fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
     use crate::vidctl::Event;
-    let beep_now = || {
+    // le bip des captures reste pour les captures ; la vidéo a ses propres sons
+    let beep_now = |s: VideoSound| {
         if cfg.sound {
-            std::thread::spawn(beep);
+            std::thread::spawn(move || video_sound(s));
         }
     };
     match ev {
         Event::Ready => false,
         Event::Clip(secs, size) => {
-            beep_now();
+            beep_now(VideoSound::Clip);
             if cfg.video_notify {
                 toast("ok", tr("Clip enregistré"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
             }
             true
         }
         Event::Recording => {
-            beep_now();
+            beep_now(VideoSound::RecStart);
             if cfg.video_notify {
                 let sub = if cfg.hotkey_record.is_empty() { String::new() } else { trf("{0} pour arrêter", &[&cfg.hotkey_record]) };
                 toast("rec", tr("Enregistrement en cours"), &sub);
@@ -929,7 +930,7 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
             false
         }
         Event::Saved(secs, size) => {
-            beep_now();
+            beep_now(VideoSound::RecStop);
             if cfg.video_notify {
                 toast("ok", tr("Vidéo enregistrée"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
             }

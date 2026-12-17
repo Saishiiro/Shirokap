@@ -297,31 +297,56 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
     ];
     // vidéo, une fois activée : clip, enregistrement, replay (sous « Capturer »)
     if cfg.video && crate::obsrt::installed() {
-        let st = crate::vidcfg::state();
-        let (rec_icon, rec_label, label) = match st.rec_since {
-            Some(t) => {
-                let secs = std::time::SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
-                (icons::STOP, tr("Arrêter l'enregistrement").to_string(), format!("{} · ● {}", tr("Vidéo"), crate::vidcfg::clock(secs)))
-            }
-            None => (icons::RECORD, tr("Démarrer l'enregistrement").to_string(), tr("Vidéo").to_string()),
-        };
-        let clip_hint = if st.buffer { cfg.hotkey_clip.clone() } else { tr("replay coupé").to_string() };
-        let video = It::Sub {
+        let mut video = It::Sub {
             icon: icons::VIDEO,
-            label,
+            label: String::new(),
             kids: vec![
-                act("clip", icons::CLIP, tr("Garder un clip"), &clip_hint),
-                act("record", rec_icon, &rec_label, &cfg.hotkey_record),
+                act("clip", icons::CLIP, tr("Garder un clip"), ""),
+                act("record", icons::RECORD, "", &cfg.hotkey_record),
                 It::Sep,
                 chk("tog_buffer", icons::MEMORY, tr("Replay en continu"), cfg.video_buffer),
                 act("settings_video", icons::SETTINGS, tr("Paramètres vidéo…"), ""),
             ],
         };
+        video_texts(std::slice::from_mut(&mut video), cfg);
         if let Some(i) = menu.iter().position(|it| matches!(it, It::Sub { label, .. } if label == tr("Capturer"))) {
             menu.insert(i + 1, video);
         }
     }
     menu
+}
+
+/// Textes du sous-menu « Vidéo » qui suivent ce que fait l'enregistreur : durée de l'enregistrement en
+/// cours (mise à jour pendant que le menu est ouvert), « Démarrer » ou « Arrêter », replay coupé.
+/// Vrai si un enregistrement est en cours.
+fn video_texts(items: &mut [It], cfg: &Config) -> bool {
+    let st = crate::vidcfg::state();
+    for it in items.iter_mut() {
+        let It::Sub { icon, label, kids } = it else { continue };
+        if *icon != icons::VIDEO {
+            continue;
+        }
+        *label = match st.rec_since {
+            Some(t) => {
+                let secs = std::time::SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
+                format!("{} · ● {}", tr("Vidéo"), crate::vidcfg::clock(secs))
+            }
+            None => tr("Vidéo").to_string(),
+        };
+        for k in kids.iter_mut() {
+            match k {
+                It::Act { id, icon, label, .. } if id == "record" => {
+                    *icon = if st.rec_since.is_some() { icons::STOP } else { icons::RECORD };
+                    *label = if st.rec_since.is_some() { tr("Arrêter l'enregistrement") } else { tr("Démarrer l'enregistrement") }.to_string();
+                }
+                It::Act { id, hint, .. } if id == "clip" => {
+                    *hint = if st.buffer { cfg.hotkey_clip.clone() } else { tr("replay coupé").to_string() };
+                }
+                _ => {}
+            }
+        }
+    }
+    st.rec_since.is_some()
 }
 
 #[derive(Default)]
@@ -589,6 +614,8 @@ struct Popup {
     reload_at: Option<Instant>,
     paused: bool,
     auto: bool,
+    /// dernière relecture de l'état de la vidéo (durée de l'enregistrement en cours)
+    video_at: Instant,
 }
 
 /// Réglages et interrupteurs qu'on change sans fermer le menu : on peut en changer plusieurs d'affilée.
@@ -674,6 +701,7 @@ pub fn run(x: i32, y: i32, paused: bool, auto: bool) {
                 reload_at: None,
                 paused,
                 auto,
+                video_at: Instant::now(),
             }))
         }),
     );
@@ -777,6 +805,13 @@ impl eframe::App for Popup {
         if self.reload_at.is_some_and(|t| Instant::now() >= t) && self.queue.is_empty() && !popup_cmd_path().exists() {
             self.reload_at = None;
             self.items = model(&Config::load(), self.paused, self.auto);
+        }
+        // vidéo : la durée de l'enregistrement en cours avance pendant que le menu est ouvert
+        if self.video_at.elapsed() >= Duration::from_millis(500) {
+            self.video_at = Instant::now();
+            if video_texts(&mut self.items, &Config::load()) {
+                ctx.request_repaint_after(Duration::from_millis(500));
+            }
         }
         // fermeture : Échap, clic ailleurs (perte du focus), ou jamais activé
         if esc || (self.had_focus && !focused && age > 250) || (!self.had_focus && age > 2500) {
