@@ -446,7 +446,7 @@ impl App {
                 ui,
                 rows,
                 tr("Capture de jeu"),
-                tr("Plus fluide dans certains jeux en plein écran, en s'accrochant au jeu (injection). Désactivée : l'écran est filmé tel quel, ce qui suffit presque toujours."),
+                tr("Pour les jeux en plein écran (ou fenêtre sans bordure) qui sortent noirs ou figés dans les vidéos : Shirokap s'accroche au jeu (injection) pour le filmer directement. Désactivée : l'écran est filmé tel quel, ce qui suffit presque toujours."),
                 &mut game,
             ) {
                 if game {

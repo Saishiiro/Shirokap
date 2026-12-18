@@ -94,6 +94,7 @@ enum Cmd {
     TogFlash,
     TogPreview,
     TogVPreview,   // aperçu flottant des clips et vidéos
+    TogVNotify,    // notification discrète après un clip ou un enregistrement
     Edit(String), // ouvrir l'éditeur sur cette capture (depuis l'aperçu flottant)
     Folders(u8), // sous-dossiers : 0 aucun, 1 par fenêtre, 2 par mois
     TogLoupe,
@@ -314,6 +315,7 @@ struct Items {
     v_buffer: CheckMenuItem,
     v_on: CheckMenuItem,
     v_preview: CheckMenuItem,
+    v_notify: CheckMenuItem,
     s_video: Submenu,
     auto: CheckMenuItem,
     pause: CheckMenuItem,
@@ -417,6 +419,9 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.v_preview.set_text(tr("Aperçu flottant des vidéos"));
     it.v_preview.set_checked(cfg.video_preview);
     it.v_preview.set_enabled(video);
+    it.v_notify.set_text(tr("Notification discrète"));
+    it.v_notify.set_checked(cfg.video_notify);
+    it.v_notify.set_enabled(video);
     it.v_buffer.set_checked(cfg.video_buffer);
     it.v_buffer.set_enabled(video);
     it.s_video.set_text(if vs.rec_since.is_some() { format!("{} · ● {}", tr("Vidéo"), tr("REC")) } else { tr("Vidéo").to_string() });
@@ -858,6 +863,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "tog_flash" => Cmd::TogFlash,
         "tog_preview" => Cmd::TogPreview,
         "tog_vpreview" => Cmd::TogVPreview,
+        "tog_vnotify" => Cmd::TogVNotify,
         s if s.starts_with("edit:") => Cmd::Edit(s[5..].to_string()),
         "folders:none" => Cmd::Folders(0),
         "folders:window" => Cmd::Folders(1),
@@ -1019,6 +1025,7 @@ pub fn run() {
         v_buffer: ck(&mut cmds, tr("Replay buffer"), false, Cmd::TogBuffer),
         v_on: ck(&mut cmds, tr("Capture vidéo"), false, Cmd::TogVideo),
         v_preview: ck(&mut cmds, tr("Aperçu flottant des vidéos"), false, Cmd::TogVPreview),
+        v_notify: ck(&mut cmds, tr("Notification discrète"), false, Cmd::TogVNotify),
         s_video: Submenu::new(tr("Vidéo"), true),
         auto: ck(&mut cmds, tr("Capture automatique (timelapse)"), false, Cmd::Auto),
         pause: ck(&mut cmds, tr("Suspendre les raccourcis"), false, Cmd::Pause),
@@ -1131,6 +1138,7 @@ pub fn run() {
             &PredefinedMenuItem::separator(),
             &it.v_on,
             &it.v_preview,
+            &it.v_notify,
             &PredefinedMenuItem::separator(),
             &it.setdir,
             &it.autostart,
@@ -1551,6 +1559,7 @@ pub fn run() {
                 | Cmd::TogFlash
                 | Cmd::TogPreview
                 | Cmd::TogVPreview
+                | Cmd::TogVNotify
                 | Cmd::Folders(_)
                 | Cmd::TogLoupe
                 | Cmd::Res(_)
@@ -1566,6 +1575,7 @@ pub fn run() {
                         Cmd::TogFlash => cfg.flash = !cfg.flash,
                         Cmd::TogPreview => cfg.preview = !cfg.preview,
                         Cmd::TogVPreview => cfg.video_preview = !cfg.video_preview,
+                        Cmd::TogVNotify => cfg.video_notify = !cfg.video_notify,
                         Cmd::Folders(m) => {
                             cfg.folder_per_window = m == 1;
                             cfg.folder_per_month = m == 2;

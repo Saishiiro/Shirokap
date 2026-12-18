@@ -197,9 +197,10 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         It::Label(tr("Vidéo").to_string()),
         chk("tog_video", icons::VIDEO, tr("Capture vidéo"), cfg.video && crate::obsrt::installed()),
     ];
-    // vidéo activée : son aperçu flottant (à part de celui des captures)
+    // vidéo activée : son aperçu flottant (à part de celui des captures) et sa notification discrète
     if cfg.video && crate::obsrt::installed() {
         quick.push(chk("tog_vpreview", icons::PREVIEW, tr("Aperçu flottant des vidéos"), cfg.video_preview));
+        quick.push(chk("tog_vnotify", icons::BELL, tr("Notification discrète"), cfg.video_notify));
     }
     quick.extend([
         It::Sep,
@@ -661,7 +662,7 @@ struct Popup {
 /// La langue et le style du menu le ferment (tout le menu change), comme les actions.
 fn keeps_open(id: &str) -> bool {
     ["fmt:", "res:", "mon:", "delay:", "every:", "folders:"].iter().any(|p| id.starts_with(p))
-        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_vpreview" | "tog_loupe" | "tog_autostart" | "tog_buffer" | "pause" | "auto")
+        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_vpreview" | "tog_vnotify" | "tog_loupe" | "tog_autostart" | "tog_buffer" | "pause" | "auto")
         // la vidéo : un interrupteur une fois le moteur installé ; avant, il ouvre la page qui l'installe
         || (id == "tog_video" && crate::obsrt::installed())
 }
