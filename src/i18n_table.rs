@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 672] = [
+pub static TABLE: [[&str; 5]; 669] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -550,7 +550,6 @@ pub static TABLE: [[&str; 5]; 672] = [
     ["Pour les garder, utilise d'abord « Enregistrer ».", "To keep them, use “Save” first.", "Para conservarlos, usa antes «Guardar».", "Um sie zu behalten, zuerst „Speichern“ verwenden.", "如需保留，请先点击“保存”。"],
     ["Fermer sans enregistrer", "Close without saving", "Cerrar sin guardar", "Ohne Speichern schließen", "不保存并关闭"],
     ["Visible de {0} à {1}", "Shown from {0} to {1}", "Visible de {0} a {1}", "Sichtbar von {0} bis {1}", "显示时间：{0} 至 {1}"],
-    ["processeur (x264)", "processor (x264)", "procesador (x264)", "Prozessor (x264)", "处理器（x264）"],
     ["Installation annulée.", "Installation cancelled.", "Instalación cancelada.", "Installation abgebrochen.", "已取消安装。"],
     ["L'installation a échoué : {0}", "Installation failed: {0}", "La instalación falló: {0}", "Installation fehlgeschlagen: {0}", "安装失败：{0}"],
     ["Le test a échoué. Le détail est dans le journal (obs.log et shirokap.log).", "The test failed. Details are in the log (obs.log and shirokap.log).", "La prueba falló. Los detalles están en el registro (obs.log y shirokap.log).", "Der Test ist fehlgeschlagen. Details stehen im Protokoll (obs.log und shirokap.log).", "测试失败。详情见日志（obs.log 和 shirokap.log）。"],
@@ -566,8 +565,6 @@ pub static TABLE: [[&str; 5]; 672] = [
     ["Activer la capture de jeu par injection ?", "Turn on game capture by injection?", "¿Activar la captura de juego por inyección?", "Spielaufnahme per Injektion aktivieren?", "要开启注入式游戏捕获吗？"],
     ["Activer quand même", "Turn on anyway", "Activar de todos modos", "Trotzdem aktivieren", "仍然开启"],
     ["Arrêter l'enregistrement", "Stop recording", "Detener la grabación", "Aufnahme beenden", "停止录制"],
-    ["Auto", "Auto", "Auto", "Auto", "自动"],
-    ["Auto choisit la carte graphique (bien plus léger pour le processeur pendant un jeu), sinon le processeur.", "Auto picks the graphics card (much lighter on the processor while gaming), otherwise the processor.", "Auto elige la tarjeta gráfica (mucho más ligera para el procesador mientras juegas); si no, el procesador.", "Auto wählt die Grafikkarte (entlastet den Prozessor beim Spielen deutlich), sonst den Prozessor.", "“自动”会优先使用显卡（游戏时大大减轻处理器负担），否则使用处理器。"],
     ["Bonne", "Good", "Buena", "Gut", "良好"],
     ["Capture de jeu", "Game capture", "Captura de juego", "Spielaufnahme", "游戏捕获"],
     ["Ces deux raccourcis ne sont pris qu'une fois la vidéo activée (Paramètres > Vidéo).", "These two shortcuts are only taken once video is turned on (Settings > Video).", "Estos dos atajos solo se usan una vez activado el vídeo (Ajustes > Vídeo).", "Diese beiden Tastenkürzel werden erst belegt, wenn Video aktiviert ist (Einstellungen > Video).", "只有开启视频后（设置 > 视频）才会占用这两个快捷键。"],
@@ -614,7 +611,6 @@ pub static TABLE: [[&str; 5]; 672] = [
     ["Personnalisé", "Custom", "Personalizado", "Eigene", "自定义"],
     ["Plus fluide dans certains jeux en plein écran, en s'accrochant au jeu (injection). Désactivée : l'écran est filmé tel quel, ce qui suffit presque toujours.", "Smoother in some fullscreen games, by hooking into the game (injection). Off: the screen is recorded as is, which is almost always enough.", "Más fluida en algunos juegos a pantalla completa, enganchándose al juego (inyección). Desactivada: se graba la pantalla tal cual, lo que casi siempre basta.", "Flüssiger in manchen Vollbildspielen, indem sich Shirokap ins Spiel einklinkt (Injektion). Aus: Der Bildschirm wird so aufgenommen, wie er ist – das reicht fast immer.", "通过挂钩到游戏（注入），在部分全屏游戏中更流畅。关闭时直接录制屏幕，几乎总是够用。"],
     ["Plus net : des fichiers plus lourds.", "Sharper means heavier files.", "Más nitidez: archivos más pesados.", "Schärfer: größere Dateien.", "越清晰，文件越大。"],
-    ["Processeur", "Processor", "Procesador", "Prozessor", "处理器"],
     ["Préréglage", "Preset", "Preajuste", "Voreinstellung", "预设"],
     ["Prête : le moteur démarre avec un enregistrement.", "Ready: the engine starts with a recording.", "Listo: el motor arranca con una grabación.", "Bereit: Die Engine startet mit einer Aufnahme.", "就绪：开始录制时引擎才会启动。"],
     ["Qualité", "Quality", "Calidad", "Qualität", "画质"],
@@ -675,4 +671,5 @@ pub static TABLE: [[&str; 5]; 672] = [
     ["Après un clip ou un enregistrement", "After a clip or a recording", "Después de un clip o una grabación", "Nach einem Clip oder einer Aufnahme", "片段或录制完成后"],
     ["Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. À part de celui des captures et des GIF (Paramètres > Capture).", "The clip or video shows for a few seconds in the corner of the screen: Copy, Play, Folder, Delete. Separate from the one for captures and GIFs (Settings > Capture).", "El clip o el vídeo aparece unos segundos en la esquina de la pantalla: Copiar, Reproducir, Carpeta, Eliminar. Aparte de la de las capturas y los GIF (Ajustes > Captura).", "Der Clip oder das Video erscheint einige Sekunden in der Bildschirmecke: Kopieren, Abspielen, Ordner, Löschen. Getrennt von der Vorschau für Aufnahmen und GIFs (Einstellungen > Aufnahme).", "片段或视频会在屏幕角落显示几秒：复制、播放、文件夹、删除。与截图和 GIF 的预览分开设置（设置 > 截图）。"],
     ["En cliquant sur « Galerie » dans le menu : le logo de Shirokap, qui respire doucement ou reste fixe, et un bouton pour chaque onglet. L'animation s'arrête quand la fenêtre n'est pas au premier plan.", "When you click “Gallery” in the menu: the Shirokap logo, breathing gently or still, and a button for each tab. The animation stops when the window isn't in front.", "Al hacer clic en «Galería» en el menú: el logo de Shirokap, que respira suavemente o queda fijo, y un botón para cada pestaña. La animación se detiene cuando la ventana no está en primer plano.", "Beim Klick auf „Galerie“ im Menü: das Shirokap-Logo, das sanft atmet oder stillsteht, und eine Schaltfläche für jeden Tab. Die Animation stoppt, wenn das Fenster nicht im Vordergrund ist.", "点击菜单中的“图库”时：显示 Shirokap 标志（轻轻呼吸或静止），以及每个标签各一个按钮。窗口不在前台时动画会停止。"],
+    ["GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode.", "GPU: the graphics card encodes, much lighter on the processor while gaming (without a compatible card, the CPU takes over). CPU: the processor encodes.", "GPU: la tarjeta gráfica codifica, mucho más ligero para el procesador mientras juegas (sin una tarjeta compatible, la CPU toma el relevo). CPU: el procesador codifica.", "GPU: Die Grafikkarte kodiert, viel schonender für den Prozessor beim Spielen (ohne kompatible Karte übernimmt die CPU). CPU: Der Prozessor kodiert.", "GPU：由显卡编码，游戏时对处理器负担小得多（没有兼容的显卡时由 CPU 接手）。CPU：由处理器编码。"],
 ];

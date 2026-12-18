@@ -164,7 +164,7 @@ impl App {
                 Ok(enc) => {
                     let _ = Command::new("explorer").arg(obsrt::test_file()).spawn(); // la vidéo s'ouvre dans le lecteur par défaut
                     let fam = vidcfg::family(&enc);
-                    let name = if fam == "x264" { tr("processeur (x264)").to_string() } else { vidcfg::family_name(fam).to_string() };
+                    let name = if fam == "x264" { "CPU (x264)".to_string() } else { vidcfg::family_name(fam).to_string() };
                     (true, trf("Réussi : 10 secondes enregistrées avec {0}.", &[&name]))
                 }
                 Err(e) => {
@@ -377,17 +377,9 @@ impl App {
             if c.video_preset != "custom" {
                 return;
             }
-            // encodeurs trouvés sur ce PC (tous proposés tant qu'OBS n'a jamais tourné ici)
-            let has = |fam: &str| caps.is_empty() || caps.iter().any(|(f, _)| f == fam);
-            let mut encs: Vec<(String, &str)> = vec![("auto".into(), tr("Auto"))];
-            for (fam, label) in [("nvenc", "NVIDIA"), ("amf", "AMD"), ("qsv", "Intel")] {
-                if has(fam) || c.video_encoder == fam {
-                    encs.push((fam.into(), label));
-                }
-            }
-            encs.push(("x264".into(), tr("Processeur")));
-            row(ui, rows, tr("Encodeur"), tr("Auto choisit la carte graphique (bien plus léger pour le processeur pendant un jeu), sinon le processeur."), |ui| {
-                segmented(ui, &mut c.video_encoder, &encs);
+            // GPU : la carte graphique trouvée sur ce PC (NVIDIA, AMD ou Intel), sinon le CPU prend le relais
+            row(ui, rows, tr("Encodeur"), tr("GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode."), |ui| {
+                segmented(ui, &mut c.video_encoder, &[("auto".to_string(), "GPU"), ("x264".to_string(), "CPU")]);
             });
             if c.video_encoder == "x264" {
                 c.video_codec = "h264".into();
