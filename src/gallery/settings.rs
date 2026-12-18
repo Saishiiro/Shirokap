@@ -727,52 +727,16 @@ impl App {
                 tr("Journal"),
                 tr("En cas de problème (plantage, capture qui échoue, raccourci indisponible), le journal contient les détails. Joins-le quand tu signales un bug."),
                 |ui| {
-                    // à gauche : ouvrir ; tout à droite : vider, et juste avant, sauvegarder
                     let has = log_size() > 0;
                     let clear_label = if has { format!("{} ({})", tr("Vider le journal"), human(log_size())) } else { tr("Vider le journal").to_string() };
-                    let font = egui::TextStyle::Button.resolve(ui.style());
-                    let pad = 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
-                    let w = |icon: &str, l: &str| ui.painter().layout_no_wrap(ic(icon, l), font.clone(), Color32::WHITE).size().x + pad;
-                    let need = w(icons::BUG, tr("Ouvrir le journal"))
-                        + w(icons::FOLDER_OPEN, tr("Ouvrir le dossier des journaux"))
-                        + w(icons::SAVE, tr("Sauvegarder le journal"))
-                        + w(icons::ERASER, &clear_label)
-                        + 24.0;
-                    let mut act = None;
-                    let left = |ui: &mut egui::Ui, act: &mut Option<u8>| {
-                        if pill(ui, icons::BUG, tr("Ouvrir le journal")).clicked() {
-                            *act = Some(0);
-                        }
-                        if ghost(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier des journaux")).clicked() {
-                            *act = Some(1);
-                        }
-                    };
-                    // de droite à gauche : vider (en rouge quand il y a de quoi), puis sauvegarder ; grisés sinon
-                    let right = |ui: &mut egui::Ui, act: &mut Option<u8>| {
-                        let tip = tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version.");
-                        let btip = tr("Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée.");
-                        if has {
-                            if tinted_pill(ui, icons::ERASER, &clear_label, danger(ui)).on_hover_text(tip).clicked() {
-                                *act = Some(3);
-                            }
-                            if pill(ui, icons::SAVE, tr("Sauvegarder le journal")).on_hover_text(btip).clicked() {
-                                *act = Some(2);
-                            }
-                        } else {
-                            ui.add_enabled_ui(false, |ui| ghost(ui, icons::ERASER, &clear_label)).response.on_disabled_hover_text(tip);
-                            ui.add_enabled_ui(false, |ui| pill(ui, icons::SAVE, tr("Sauvegarder le journal"))).response.on_disabled_hover_text(btip);
-                        }
-                    };
-                    if need <= ui.available_width() {
-                        ui.horizontal(|ui| {
-                            left(ui, &mut act);
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| right(ui, &mut act));
-                        });
-                    } else {
-                        // fenêtre étroite : sauvegarder et vider passent à la ligne, toujours à droite
-                        ui.horizontal_wrapped(|ui| left(ui, &mut act));
-                        ui.allocate_ui_with_layout(vec2(ui.available_width(), 36.0), egui::Layout::right_to_left(egui::Align::Center), |ui| right(ui, &mut act));
-                    }
+                    let act = log_actions(
+                        ui,
+                        tr("Ouvrir le journal"),
+                        &clear_label,
+                        has,
+                        tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version."),
+                        tr("Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée."),
+                    );
                     match act {
                         Some(0) => {
                             // journal absent (vidé ou sauvegardé) : on le crée vide, sinon le Bloc-notes demande
@@ -936,4 +900,48 @@ fn notice_text() -> String {
         out = out.replace("\n\n\n", "\n\n");
     }
     out.trim().to_string()
+}
+
+/// Les boutons d'un journal (celui de Shirokap, celui d'OBS) : à gauche ouvrir et le dossier ; tout à
+/// droite vider (en rouge quand il y a de quoi), et juste avant sauvegarder, grisés quand il est vide.
+/// Fenêtre étroite : sauvegarder et vider passent à la ligne, toujours à droite. Renvoie le bouton
+/// cliqué : 0 ouvrir, 1 dossier, 2 sauvegarder, 3 vider.
+pub(super) fn log_actions(ui: &mut egui::Ui, open: &str, clear_label: &str, has: bool, clear_tip: &str, save_tip: &str) -> Option<u8> {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let pad = 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
+    let w = |icon: &str, l: &str| ui.painter().layout_no_wrap(ic(icon, l), font.clone(), Color32::WHITE).size().x + pad;
+    let need = w(icons::BUG, open) + w(icons::FOLDER_OPEN, tr("Ouvrir le dossier des journaux")) + w(icons::SAVE, tr("Sauvegarder le journal")) + w(icons::ERASER, clear_label) + 24.0;
+    let mut act = None;
+    let left = |ui: &mut egui::Ui, act: &mut Option<u8>| {
+        if pill(ui, icons::BUG, open).clicked() {
+            *act = Some(0);
+        }
+        if ghost(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier des journaux")).clicked() {
+            *act = Some(1);
+        }
+    };
+    // de droite à gauche : vider, puis sauvegarder
+    let right = |ui: &mut egui::Ui, act: &mut Option<u8>| {
+        if has {
+            if tinted_pill(ui, icons::ERASER, clear_label, danger(ui)).on_hover_text(clear_tip).clicked() {
+                *act = Some(3);
+            }
+            if pill(ui, icons::SAVE, tr("Sauvegarder le journal")).on_hover_text(save_tip).clicked() {
+                *act = Some(2);
+            }
+        } else {
+            ui.add_enabled_ui(false, |ui| ghost(ui, icons::ERASER, clear_label)).response.on_disabled_hover_text(clear_tip);
+            ui.add_enabled_ui(false, |ui| pill(ui, icons::SAVE, tr("Sauvegarder le journal"))).response.on_disabled_hover_text(save_tip);
+        }
+    };
+    if need <= ui.available_width() {
+        ui.horizontal(|ui| {
+            left(ui, &mut act);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| right(ui, &mut act));
+        });
+    } else {
+        ui.horizontal_wrapped(|ui| left(ui, &mut act));
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 36.0), egui::Layout::right_to_left(egui::Align::Center), |ui| right(ui, &mut act));
+    }
+    act
 }

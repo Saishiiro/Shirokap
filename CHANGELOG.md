@@ -22,7 +22,7 @@
 - **Game detection** (game capture, game sound): Windows' own fullscreen screens (Alt+Tab, Start menu…) and Shirokap are no longer taken for a game.
 - **Crash log**: a crash outside Rust (in a driver, a decoder…) is now written to the log with its module, the thread and the call stack, to find the cause; prepared in advance, the report is written even when memory is damaged, and stays in place if a graphics driver installs its own crash handler.
 - **Faster big jumps in videos**: after a jump far back or forward, the frames decoded only to reach the new position are no longer copied (several hundred 8 MB images for a far jump).
-- **Settings > Video > Cleanup**: clear OBS's log and delete the recording test video, each with a confirmation.
+- **Settings > Video > Troubleshooting**, laid out like Shirokap's log in System: **OBS's log** can be opened, its folder too, saved to a dated copy (obs-backup-date.log) or cleared (with its size); the **recording test video** can be opened or deleted. Clearing and deleting ask for confirmation.
 - **Licenses**: an "OBS · GPL-2.0" tab (OBS's license now comes with the video engine).
 
 ### 1.5.0 — December 2026
@@ -308,7 +308,7 @@ First stable release.
 - **Détection des jeux** (capture de jeu, son du jeu) : les écrans de Windows en plein écran (Alt+Tab, menu Démarrer…) et Shirokap ne sont plus pris pour un jeu.
 - **Journal des plantages** : un plantage hors de Rust (dans un pilote, un décodeur…) est maintenant écrit dans le journal avec le module en cause, le fil et la pile d'appels, pour en trouver la raison ; préparé d'avance, le rapport s'écrit même quand la mémoire est abîmée, et reste en place si un pilote graphique pose son propre gestionnaire de plantage.
 - **Grands sauts plus rapides dans les vidéos** : après un saut loin en arrière ou en avant, les images décodées seulement pour atteindre la nouvelle position ne sont plus recopiées (plusieurs centaines d'images de 8 Mo pour un saut lointain).
-- **Paramètres > Vidéo > Nettoyage** : vider le journal d'OBS et supprimer la vidéo du test d'enregistrement, chacun avec une confirmation.
+- **Paramètres > Vidéo > Dépannage**, disposé comme le journal de Shirokap dans Système : le **journal d'OBS** s'ouvre, son dossier aussi, il se sauvegarde dans une copie datée (obs-backup-date.log) ou se vide (avec sa taille) ; la **vidéo du test d'enregistrement** s'ouvre ou se supprime. Vider et supprimer demandent confirmation.
 - **Licences** : un onglet « OBS · GPL-2.0 » (la licence d'OBS est maintenant posée avec le moteur vidéo).
 
 ### 1.5.0 — décembre 2026

@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 722] = [
+pub static TABLE: [[&str; 5]; 724] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -698,13 +698,8 @@ pub static TABLE: [[&str; 5]; 722] = [
     ["Réduction de bruit", "Noise reduction", "Reducción de ruido", "Rauschunterdrückung", "降噪"],
     ["Pistes séparées", "Separate tracks", "Pistas separadas", "Getrennte Spuren", "分离音轨"],
     ["En plus du mélange (piste 1, lue partout) : le son du PC sur la piste 2 et le micro sur la piste 3, pour les régler à part au montage. Relance le replay.", "On top of the mix (track 1, played everywhere): PC sound on track 2 and the microphone on track 3, to adjust them separately when editing. Restarts the replay.", "Además de la mezcla (pista 1, se reproduce en todas partes): el sonido del PC en la pista 2 y el micrófono en la pista 3, para ajustarlos por separado al editar. Reinicia el replay.", "Zusätzlich zur Mischung (Spur 1, wird überall abgespielt): PC-Ton auf Spur 2 und Mikrofon auf Spur 3, um sie beim Schnitt getrennt einzustellen. Startet das Replay neu.", "在混音（音轨 1，处处可播放）之外：电脑声音放在音轨 2，麦克风放在音轨 3，便于剪辑时分别调整。会重新启动回放。"],
-    ["Journal d'OBS : {0} · vidéo du test : {1}.", "OBS log: {0} · test video: {1}.", "Registro de OBS: {0} · vídeo de prueba: {1}.", "OBS-Protokoll: {0} · Testvideo: {1}.", "OBS 日志：{0} · 测试视频：{1}。"],
-    ["Journal d'OBS : {0} · pas de vidéo de test.", "OBS log: {0} · no test video.", "Registro de OBS: {0} · sin vídeo de prueba.", "OBS-Protokoll: {0} · kein Testvideo.", "OBS 日志：{0} · 没有测试视频。"],
-    ["Nettoyage", "Cleanup", "Limpieza", "Aufräumen", "清理"],
     ["Vidéo du test", "Test video", "Vídeo de prueba", "Testvideo", "测试视频"],
-    ["Supprimer la vidéo du test d'enregistrement", "Delete the recording test video", "Eliminar el vídeo de la prueba de grabación", "Video des Aufnahmetests löschen", "删除录制测试的视频"],
     ["Journal d'OBS", "OBS log", "Registro de OBS", "OBS-Protokoll", "OBS 日志"],
-    ["Vider le journal d'OBS", "Clear the OBS log", "Vaciar el registro de OBS", "OBS-Protokoll leeren", "清空 OBS 日志"],
     ["Il sert seulement à comprendre un problème d'enregistrement : vide-le après l'avoir envoyé si on te l'a demandé.", "It's only used to understand a recording problem: clear it after sending it if you were asked for it.", "Solo sirve para entender un problema de grabación: vacíalo después de enviarlo si te lo pidieron.", "Es dient nur dazu, ein Aufnahmeproblem zu verstehen: Leere es, nachdem du es geschickt hast, falls du danach gefragt wurdest.", "它只用于排查录制问题：如果有人向你要过，发送之后再清空。"],
     ["OBS en recommence un au prochain démarrage du replay.", "OBS starts a new one the next time the replay starts.", "OBS empieza uno nuevo la próxima vez que arranque el replay.", "OBS beginnt beim nächsten Start des Replays ein neues.", "下次回放启动时 OBS 会重新开始记录。"],
     ["Vider le journal d'OBS ?", "Clear the OBS log?", "¿Vaciar el registro de OBS?", "OBS-Protokoll leeren?", "清空 OBS 日志？"],
@@ -725,4 +720,11 @@ pub static TABLE: [[&str; 5]; 722] = [
     ["Mélange", "Mix", "Mezcla", "Mix", "混音"],
     ["Piste {0}", "Track {0}", "Pista {0}", "Spur {0}", "音轨 {0}"],
     ["Jouer ou couper cette piste", "Play or mute this track", "Reproducir o silenciar esta pista", "Diese Spur abspielen oder stummschalten", "播放或静音此音轨"],
+    ["Ouvrir le journal d'OBS", "Open the OBS log", "Abrir el registro de OBS", "OBS-Protokoll öffnen", "打开 OBS 日志"],
+    ["Les détails du moteur vidéo (démarrage, encodeur, son, capture de jeu). Joins-le avec le journal de Shirokap quand tu signales un souci de vidéo. Il repart de zéro à chaque démarrage du moteur.", "Details of the video engine (startup, encoder, sound, game capture). Attach it with Shirokap's log when you report a video problem. It starts over each time the engine starts.", "Los detalles del motor de vídeo (arranque, codificador, sonido, captura de juego). Adjúntalo con el registro de Shirokap cuando informes de un problema de vídeo. Empieza de cero cada vez que arranca el motor.", "Die Details der Video-Engine (Start, Encoder, Ton, Spielaufnahme). Hänge es zusammen mit dem Shirokap-Protokoll an, wenn du ein Videoproblem meldest. Es beginnt bei jedem Start der Engine von vorn.", "视频引擎的详细信息（启动、编码器、声音、游戏捕获）。报告视频问题时，请与 Shirokap 日志一起附上。每次引擎启动时都会重新开始。"],
+    ["Efface le journal d'OBS. Il repart de toute façon de zéro à chaque démarrage du moteur vidéo.", "Erases the OBS log. It starts over anyway each time the video engine starts.", "Borra el registro de OBS. De todos modos empieza de cero cada vez que arranca el motor de vídeo.", "Löscht das OBS-Protokoll. Es beginnt ohnehin bei jedem Start der Video-Engine von vorn.", "清除 OBS 日志。无论如何，每次视频引擎启动时它都会重新开始。"],
+    ["Range le journal d'OBS actuel dans une copie datée (obs-backup-date.log), dans le même dossier, puis repart d'un journal vide. Une seule sauvegarde est gardée : la précédente est remplacée.", "Moves the current OBS log into a dated copy (obs-backup-date.log), in the same folder, then starts a fresh log. Only one backup is kept: the previous one is replaced.", "Guarda el registro de OBS actual en una copia con fecha (obs-backup-fecha.log), en la misma carpeta, y empieza un registro vacío. Solo se conserva una copia: la anterior se reemplaza.", "Legt das aktuelle OBS-Protokoll in einer datierten Kopie (obs-backup-datum.log) im selben Ordner ab und beginnt dann ein leeres Protokoll. Es wird nur eine Sicherung behalten: die vorherige wird ersetzt.", "将当前 OBS 日志存入带日期的副本（obs-backup-日期.log，同一文件夹），然后开始一个空日志。只保留一个备份：之前的会被替换。"],
+    ["Journal d'OBS sauvegardé dans « {0} »", "OBS log saved to “{0}”", "Registro de OBS guardado en «{0}»", "OBS-Protokoll gespeichert in „{0}“", "OBS 日志已保存到“{0}”"],
+    ["Enregistrée par « Tester » ({0}).", "Recorded by “Test” ({0}).", "Grabado con «Probar» ({0}).", "Mit „Testen“ aufgenommen ({0}).", "由“测试”录制（{0}）。"],
+    ["Aucune pour l'instant : « Tester » en enregistre une.", "None yet: “Test” records one.", "Ninguno por ahora: «Probar» graba uno.", "Noch keins: „Testen“ nimmt eins auf.", "暂无：“测试”会录制一个。"],
 ];

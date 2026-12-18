@@ -220,6 +220,7 @@ impl App {
             self.video_capture(ui);
             self.video_sound(ui);
             self.video_after(ui);
+            self.video_troubleshoot(ui);
         });
         self.video_dialogs(&ctx);
         self.reset_row(ui, SetCat::Video);
@@ -322,11 +323,7 @@ impl App {
         };
         let mut remove = false;
         let mut test = false;
-        let (mut ask_logs, mut ask_test) = (false, false);
         let busy = self.video.test.is_some() || self.video.removing.is_some();
-        // ce qu'OBS laisse derrière lui : son journal (et le compte rendu du test), la vidéo du test
-        let logs: u64 = [log_dir().join("obs.log"), log_dir().join("video-test.txt")].iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
-        let test_size = std::fs::metadata(obsrt::test_file()).map(|m| m.len()).ok();
         let v = &mut self.video;
         let c = &mut self.cfg;
         group(ui, tr("Moteur"), |ui, rows| {
@@ -352,26 +349,7 @@ impl App {
             if let Some((ok, m)) = &v.msg {
                 row_info(ui, rows, if *ok { icons::CHECK } else { icons::ALERT }, m);
             }
-            let desc = match test_size {
-                Some(t) => trf("Journal d'OBS : {0} · vidéo du test : {1}.", &[&human(logs), &human(t)]),
-                None => trf("Journal d'OBS : {0} · pas de vidéo de test.", &[&human(logs)]),
-            };
-            row(ui, rows, tr("Nettoyage"), &desc, |ui| {
-                ui.add_enabled_ui(!busy, |ui| {
-                    if ui.add_enabled_ui(test_size.is_some(), |ui| pill(ui, icons::TRASH, tr("Vidéo du test"))).inner.on_hover_text(tr("Supprimer la vidéo du test d'enregistrement")).clicked() {
-                        ask_test = true;
-                    }
-                    if ui.add_enabled_ui(logs > 0, |ui| pill(ui, icons::TRASH, tr("Journal d'OBS"))).inner.on_hover_text(tr("Vider le journal d'OBS")).clicked() {
-                        ask_logs = true;
-                    }
-                });
-            });
-            if let Some(m) = &v.clean_msg {
-                row_info(ui, rows, icons::CHECK, m);
-            }
         });
-        self.video.ask_logs |= ask_logs;
-        self.video.ask_test |= ask_test;
         if test {
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
@@ -639,6 +617,76 @@ impl App {
         });
     }
 
+    /// Dépannage : le journal d'OBS (comme celui de Shirokap dans Système) et la vidéo du test.
+    fn video_troubleshoot(&mut self, ui: &mut egui::Ui) {
+        // le journal d'OBS, et le compte rendu du dernier test
+        let files = [log_dir().join("obs.log"), log_dir().join("video-test.txt")];
+        let size: u64 = files.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
+        let test = obsrt::test_file();
+        let test_size = std::fs::metadata(&test).map(|m| m.len()).ok();
+        let busy = self.video.test.is_some() || self.video.removing.is_some();
+        let mut act = None;
+        let mut del_test = false;
+        group(ui, tr("Dépannage"), |ui, rows| {
+            row_below(
+                ui,
+                rows,
+                tr("Journal d'OBS"),
+                tr("Les détails du moteur vidéo (démarrage, encodeur, son, capture de jeu). Joins-le avec le journal de Shirokap quand tu signales un souci de vidéo. Il repart de zéro à chaque démarrage du moteur."),
+                |ui| {
+                    let has = size > 0;
+                    let clear_label = if has { format!("{} ({})", tr("Vider le journal"), human(size)) } else { tr("Vider le journal").to_string() };
+                    act = super::settings::log_actions(
+                        ui,
+                        tr("Ouvrir le journal d'OBS"),
+                        &clear_label,
+                        has,
+                        tr("Efface le journal d'OBS. Il repart de toute façon de zéro à chaque démarrage du moteur vidéo."),
+                        tr("Range le journal d'OBS actuel dans une copie datée (obs-backup-date.log), dans le même dossier, puis repart d'un journal vide. Une seule sauvegarde est gardée : la précédente est remplacée."),
+                    );
+                },
+            );
+            let desc = match test_size {
+                Some(t) => trf("Enregistrée par « Tester » ({0}).", &[&human(t)]),
+                None => tr("Aucune pour l'instant : « Tester » en enregistre une.").to_string(),
+            };
+            row(ui, rows, tr("Vidéo du test"), &desc, |ui| {
+                ui.add_enabled_ui(test_size.is_some() && !busy, |ui| {
+                    // ouvrir, puis supprimer (en rouge) tout au bout, comme pour le journal
+                    if pill(ui, icons::PLAY, tr("Ouvrir")).clicked() {
+                        let _ = Command::new("explorer").arg(&test).spawn();
+                    }
+                    if tinted_pill(ui, icons::TRASH, tr("Supprimer"), danger(ui)).clicked() {
+                        del_test = true;
+                    }
+                });
+            });
+            if let Some(m) = &self.video.clean_msg {
+                row_info(ui, rows, icons::CHECK, m);
+            }
+        });
+        match act {
+            Some(0) => {
+                // journal absent (vidé, ou moteur pas encore démarré) : on le crée vide, sinon le Bloc-notes demande
+                let _ = std::fs::create_dir_all(log_dir());
+                let _ = std::fs::OpenOptions::new().create(true).append(true).open(&files[0]);
+                let _ = Command::new("notepad").arg(&files[0]).spawn();
+            }
+            Some(1) => {
+                let _ = std::fs::create_dir_all(log_dir());
+                let _ = Command::new("explorer").arg(log_dir()).spawn();
+            }
+            Some(2) => {
+                if let Some(name) = backup_obs_log() {
+                    self.video.clean_msg = Some(trf("Journal d'OBS sauvegardé dans « {0} »", &[&name]));
+                }
+            }
+            Some(3) => self.video.ask_logs = true,
+            _ => {}
+        }
+        self.video.ask_test |= del_test;
+    }
+
     fn video_dialogs(&mut self, ctx: &egui::Context) {
         if self.video.ask_game {
             let lines = [
@@ -659,13 +707,7 @@ impl App {
             match confirm_dialog(ctx, "video_logs", icons::TRASH, tr("Vider le journal d'OBS ?"), &lines, tr("Vider"), true) {
                 Some(true) => {
                     self.video.ask_logs = false;
-                    for f in ["obs.log", "video-test.txt"] {
-                        let p = log_dir().join(f);
-                        // encore ouvert par l'enregistreur : on le vide au lieu de le supprimer
-                        if std::fs::remove_file(&p).is_err() {
-                            let _ = std::fs::OpenOptions::new().write(true).open(&p).and_then(|f| f.set_len(0));
-                        }
-                    }
+                    clear_obs_log();
                     self.video.clean_msg = Some(tr("Journal d'OBS vidé.").to_string());
                 }
                 Some(false) => self.video.ask_logs = false,
@@ -706,4 +748,41 @@ impl App {
             }
         }
     }
+}
+
+/// Vide le journal d'OBS et le compte rendu du dernier test.
+fn clear_obs_log() {
+    for f in ["obs.log", "video-test.txt"] {
+        let p = log_dir().join(f);
+        // encore ouvert par l'enregistreur : on le vide au lieu de le supprimer
+        if std::fs::remove_file(&p).is_err() {
+            let _ = std::fs::OpenOptions::new().write(true).open(&p).and_then(|f| f.set_len(0));
+        }
+    }
+}
+
+/// Range le journal d'OBS (et le compte rendu du dernier test) dans une copie datée, à côté
+/// (obs-backup-date.log, la précédente remplacée), puis repart d'un journal vide. Renvoie son nom.
+fn backup_obs_log() -> Option<String> {
+    let mut all = Vec::new();
+    for f in ["video-test.txt", "obs.log"] {
+        if let Ok(b) = std::fs::read(log_dir().join(f)) {
+            all.extend_from_slice(&b);
+        }
+    }
+    if all.is_empty() {
+        return None;
+    }
+    if let Ok(rd) = std::fs::read_dir(log_dir()) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("obs-backup-") && n.ends_with(".log") {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let name = format!("obs-backup-{}.log", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"));
+    std::fs::write(log_dir().join(&name), all).ok()?;
+    clear_obs_log();
+    Some(name)
 }
