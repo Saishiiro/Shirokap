@@ -51,8 +51,8 @@ pub fn out_size(p: &Params, base: (u32, u32)) -> (u32, u32) {
 pub fn signature(c: &Config) -> String {
     let p = params(c);
     format!(
-        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        p.height, p.fps, p.codec, p.encoder, p.cq, c.video_monitor, c.video_cursor, c.video_game, c.video_buffer_secs, c.video_buffer_mb, c.video_buffer_reset
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        p.height, p.fps, p.codec, p.encoder, p.cq, c.video_monitor, c.video_cursor, c.video_game, c.video_stretch, c.video_buffer_secs, c.video_buffer_mb, c.video_buffer_reset
     )
 }
 

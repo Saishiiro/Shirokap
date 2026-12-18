@@ -127,6 +127,7 @@ impl App {
                 c.video_fps = d.video_fps;
                 c.video_height = d.video_height;
                 c.video_monitor = d.video_monitor;
+                c.video_stretch = d.video_stretch;
                 c.video_cursor = d.video_cursor;
                 c.video_game = d.video_game;
                 c.video_notify = d.video_notify;

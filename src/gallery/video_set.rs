@@ -20,6 +20,20 @@ pub(super) struct VideoProto {
     /// confirmations ouvertes : capture de jeu, suppression du moteur
     ask_game: bool,
     ask_remove: bool,
+    /// écrans branchés (nom Windows, nom affiché), relus toutes les quelques secondes
+    screens: Option<(std::time::Instant, Vec<(String, String)>)>,
+}
+
+/// Les écrans branchés : nom Windows (« \\.\DISPLAY2 ») et nom à afficher (modèle et définition).
+fn list_screens() -> Vec<(String, String)> {
+    let all = display_info::DisplayInfo::all().unwrap_or_default();
+    all.iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let model = if d.friendly_name.trim().is_empty() { trf("Écran {0}", &[&(i + 1)]) } else { d.friendly_name.trim().to_string() };
+            (d.name.clone(), format!("{model} · {}×{}", d.width, d.height))
+        })
+        .collect()
 }
 
 /// Lance la copie posée à côté d'OBS et attend la fin de ses 10 secondes.
@@ -436,9 +450,32 @@ impl App {
     fn video_capture(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.cfg;
         let mut ask = false;
+        // écrans branchés : relus toutes les 3 secondes (un écran peut être branché pendant ce temps)
+        let fresh = self.video.screens.as_ref().is_some_and(|(at, _)| at.elapsed().as_secs() < 3);
+        if !fresh {
+            self.video.screens = Some((std::time::Instant::now(), list_screens()));
+        }
+        let screens = self.video.screens.as_ref().map(|(_, s)| s.clone()).unwrap_or_default();
         group(ui, tr("Capture"), |ui, rows| {
-            row(ui, rows, tr("Écran"), tr("L'écran filmé, choisi au démarrage du replay ou de l'enregistrement."), |ui| {
-                segmented(ui, &mut c.video_monitor, &[("primary".to_string(), tr("Principal")), ("cursor".to_string(), tr("Sous la souris"))]);
+            row(ui, rows, tr("Écran"), tr("L'écran filmé : le principal, celui sous la souris au démarrage du replay ou de l'enregistrement, ou un écran précis."), |ui| {
+                let label = |v: &str| -> String {
+                    match v {
+                        "primary" => tr("Principal").to_string(),
+                        "cursor" => tr("Sous la souris").to_string(),
+                        // un écran débranché : le principal le remplace en attendant
+                        name => screens.iter().find(|(n, _)| n == name).map(|(_, l)| l.clone()).unwrap_or_else(|| trf("{0} (débranché)", &[&name.trim_start_matches("\\\\.\\")])),
+                    }
+                };
+                egui::ComboBox::new("video_screen", "").width(240.0).selected_text(label(&c.video_monitor)).show_ui(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let mut opts: Vec<(String, &str)> = vec![("primary".into(), icons::MONITOR), ("cursor".into(), icons::SELECT)];
+                    opts.extend(screens.iter().map(|(n, _)| (n.clone(), icons::MONITOR)));
+                    for (v, icon) in opts {
+                        if menu_item(ui, icon, &label(&v), c.video_monitor == v, "").clicked() {
+                            c.video_monitor = v;
+                        }
+                    }
+                });
             });
             toggle_row(ui, rows, tr("Montrer la souris"), tr("Le pointeur apparaît dans les vidéos."), &mut c.video_cursor);
             let mut game = c.video_game;
@@ -455,6 +492,16 @@ impl App {
                     c.video_game = false;
                 }
             }
+            // avec la capture de jeu seulement : un jeu en 4:3 étiré sur toute la vidéo
+            ui.add_enabled_ui(c.video_game, |ui| {
+                toggle_row(
+                    ui,
+                    rows,
+                    tr("Étirer le 4:3 en 16:9"),
+                    tr("Avec la capture de jeu : un jeu en 4:3 (1440×1080, 1024×768…) remplit toute la vidéo au lieu d'avoir des bandes noires sur les côtés."),
+                    &mut c.video_stretch,
+                );
+            });
         });
         if ask {
             self.video.ask_game = true;

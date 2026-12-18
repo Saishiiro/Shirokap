@@ -88,7 +88,8 @@ pub struct Config {
     pub video_cq: u32,            // personnalisé : qualité constante (plus bas : plus net et plus lourd)
     pub video_fps: u32,           // personnalisé : images par seconde
     pub video_height: u32,        // personnalisé : hauteur de l'image (0 : celle de l'écran)
-    pub video_monitor: String,    // "primary" | "cursor" (écran sous la souris au démarrage)
+    pub video_monitor: String,    // "primary" | "cursor" (écran sous la souris au démarrage) | nom d'un écran (« \\.\DISPLAY2 »)
+    pub video_stretch: bool,      // capture de jeu : un jeu en 4:3 est étiré en 16:9 (pas de bandes noires)
     pub video_cursor: bool,       // la souris apparaît dans les vidéos
     pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
     pub video_notify: bool,       // petite notification après un clip ou un enregistrement
@@ -236,6 +237,7 @@ impl Default for Config {
             video_fps: 60,
             video_height: 1080,
             video_monitor: "primary".into(),
+            video_stretch: true,
             video_cursor: true,
             video_game: false,
             video_notify: true,

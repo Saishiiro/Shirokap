@@ -14,7 +14,7 @@
 
 use crate::common::*;
 use crate::vidcfg::{self, Params};
-use libobs_simple::sources::windows::{GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod, ObsGameCaptureMode};
+use libobs_simple::sources::windows::{GameCaptureSource, GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod, ObsGameCaptureMode};
 use libobs_wrapper::{
     capabilities::{EncoderKind, EncoderTypeInfo},
     context::ObsContext,
@@ -27,7 +27,9 @@ use libobs_wrapper::{
     encoders::{audio::ObsAudioEncoder, video::ObsVideoEncoder},
     enums::ObsLogLevel,
     logger::ObsLogger,
-    scenes::{ObsSceneRef, ObsTransformInfoBuilder, SceneItemTrait},
+    data::object::ObsObjectTrait,
+    enums::ObsBoundsType,
+    scenes::{ObsSceneItemRef, ObsSceneRef, ObsTransformInfoBuilder, SceneItemTrait},
     sources::ObsSourceBuilder,
     utils::{ObsError, ObsPath, OutputInfo, StartupInfo},
 };
@@ -85,14 +87,14 @@ fn start_obs(p: &Params, monitor: &str) -> Result<Started, String> {
     let _ = fs::remove_file(log_dir().join("obs.log"));
     let monitors = MonitorCaptureSourceBuilder::get_monitors().map_err(err("monitors"))?;
     let primary = monitors.iter().find(|m| m.is_primary).or(monitors.first()).ok_or("no monitor")?;
-    let mon = if monitor == "cursor" {
-        let (cx, cy) = cursor_pos();
-        monitors
-            .iter()
-            .find(|m| cx >= m.x && cx < m.x + m.width as i32 && cy >= m.y && cy < m.y + m.height as i32)
-            .unwrap_or(primary)
-    } else {
-        primary
+    let mon = match monitor {
+        "primary" => primary,
+        "cursor" => {
+            let (cx, cy) = cursor_pos();
+            monitors.iter().find(|m| cx >= m.x && cx < m.x + m.width as i32 && cy >= m.y && cy < m.y + m.height as i32).unwrap_or(primary)
+        }
+        // un écran choisi par son nom (« \\.\DISPLAY2 ») ; débranché : l'écran principal
+        name => monitors.iter().find(|m| m.name == name).unwrap_or(primary),
     }
     .clone();
     let base = (mon.width.max(2) & !1, mon.height.max(2) & !1);
@@ -215,6 +217,49 @@ struct Recorder {
     reset: bool,
     /// enregistrements faits (nom de chaque sortie d'OBS)
     n_rec: u32,
+    /// capture de jeu (si activée)
+    game: Option<Game>,
+}
+
+/// La capture de jeu dans la scène. Un jeu en 4:3 (1440×1080, 1024×768…) peut être étiré sur toute
+/// la vidéo au lieu d'avoir des bandes noires sur les côtés.
+#[derive(Clone)]
+struct Game {
+    item: ObsSceneItemRef<GameCaptureSource>,
+    base: (u32, u32),
+    stretch: bool,
+    stretched: bool,
+}
+
+impl Game {
+    /// Taille de l'image du jeu accroché (0 × 0 tant qu'aucun jeu ne l'est).
+    fn size(&self) -> (u32, u32) {
+        let src = self.item.inner_source();
+        let h = src.__native_handle();
+        let rt = src.runtime().clone();
+        rt.run_with_obs_result(move || unsafe {
+            // SAFETY : la source reste vivante tant que la scène la garde (et `h` la retient)
+            let p = h.raw_ptr_unchecked();
+            (libobs_wrapper::sys::obs_source_get_width(p), libobs_wrapper::sys::obs_source_get_height(p))
+        })
+        .unwrap_or((0, 0))
+    }
+
+    /// Étire un jeu en 4:3 sur toute la vidéo, garde les proportions des autres.
+    fn fit(&mut self) {
+        if !self.stretch {
+            return;
+        }
+        let (w, h) = self.size();
+        let want = h > 0 && ((w as f64 / h as f64) - 4.0 / 3.0).abs() < 0.1;
+        if want != self.stretched {
+            let bounds = if want { ObsBoundsType::Stretch } else { ObsBoundsType::ScaleInner };
+            if self.item.set_transform_info(&ObsTransformInfoBuilder::new().set_bounds_type(bounds).build(self.base.0, self.base.1)).is_ok() {
+                self.stretched = want;
+                log(&format!("video: game {w}x{h}, {}", if want { "stretched to the whole video" } else { "kept in proportion" }));
+            }
+        }
+    }
 }
 
 impl Recorder {
@@ -224,6 +269,7 @@ impl Recorder {
         let encoders = video_encoders(&ctx);
         note_encoders(&encoders);
         let mut scene = ctx.scene("main", Some(0)).map_err(err("scene"))?;
+        let mut game = None;
         ctx.source_builder::<MonitorCaptureSourceBuilder, _>("screen")
             .map_err(err("screen"))?
             .set_monitor(&mon)
@@ -244,6 +290,7 @@ impl Recorder {
                 .add_to_scene(&mut scene)
                 .map_err(err("game"))?;
             let _ = item.set_transform_info(&ObsTransformInfoBuilder::new().build(base.0, base.1));
+            game = Some(Game { item, base, stretch: cfg.video_stretch, stretched: false });
         }
         // son : une piste AAC (silencieuse pour l'instant ; les sources de son arrivent en 1.5.1)
         let caps = ctx.capabilities().map_err(err("capabilities"))?;
@@ -275,6 +322,7 @@ impl Recorder {
                 secs: cfg.video_buffer_secs.clamp(5, 1200),
                 reset: cfg.video_buffer_reset,
                 n_rec: 0,
+                game: game.clone(),
             };
             if !buffer {
                 return Ok(r);
@@ -478,6 +526,9 @@ pub fn run_recorder(args: Vec<String>) {
         let cmd = match rx.recv_timeout(Duration::from_millis(500)) {
             Ok(c) => c,
             Err(mpsc::RecvTimeoutError::Timeout) => {
+                if let Some(g) = r.game.as_mut() {
+                    g.fit(); // un jeu en 4:3 vient peut-être d'être accroché
+                }
                 if r.rec_died() {
                     if let Some(res) = r.stop_rec() {
                         log("video: the recording stopped by itself");
