@@ -221,17 +221,77 @@ struct Recorder {
     game: Option<Game>,
 }
 
-/// La capture de jeu dans la scène. Un jeu en 4:3 (1440×1080, 1024×768…) peut être étiré sur toute
-/// la vidéo au lieu d'avoir des bandes noires sur les côtés.
+/// La capture de jeu dans la scène, par-dessus l'écran. Elle ne se montre que quand le jeu est au
+/// premier plan, en plein écran sur l'écran filmé : le reste du temps (bureau, autre fenêtre, jeu en
+/// fenêtre), la vidéo montre l'écran tel qu'il est. Un jeu en 4:3 (1440×1080, 1024×768…) peut être
+/// étiré sur toute la vidéo au lieu d'avoir des bandes noires sur les côtés.
 #[derive(Clone)]
 struct Game {
     item: ObsSceneItemRef<GameCaptureSource>,
     base: (u32, u32),
+    /// l'écran filmé (« \\.\DISPLAY1 »)
+    screen: String,
     stretch: bool,
     stretched: bool,
+    shown: bool,
+}
+
+/// La fenêtre au premier plan occupe-t-elle tout l'écran filmé (`device`, « \\.\DISPLAY1 »), comme
+/// un jeu en plein écran ou en fenêtre sans bordure ? Même règle que la capture de jeu d'OBS : pas une
+/// fenêtre agrandie avec bordure, une zone utile de la taille de l'écran (dans sa définition du moment :
+/// un jeu en plein écran exclusif peut la changer) ; et pas le bureau, qui couvre aussi l'écran.
+fn fullscreen_on(device: &str) -> bool {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST},
+        UI::WindowsAndMessaging::{GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GWL_STYLE, WS_BORDER, WS_MAXIMIZE},
+    };
+    unsafe {
+        let w = GetForegroundWindow();
+        if w.is_null() {
+            return false;
+        }
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(w, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+        let class = String::from_utf16_lossy(&class[..n]);
+        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return false;
+        }
+        let style = GetWindowLongPtrW(w, GWL_STYLE) as u32;
+        if style & WS_MAXIMIZE != 0 && style & WS_BORDER != 0 {
+            return false; // fenêtre ordinaire agrandie
+        }
+        // l'écran de la fenêtre : celui qu'on filme ?
+        let mut mi: MONITORINFOEXW = std::mem::zeroed();
+        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi as *mut MONITORINFOEXW as *mut _) == 0 {
+            return false;
+        }
+        let len = mi.szDevice.iter().position(|&c| c == 0).unwrap_or(mi.szDevice.len());
+        if String::from_utf16_lossy(&mi.szDevice[..len]) != device {
+            return false;
+        }
+        let mut cr: RECT = std::mem::zeroed();
+        if GetClientRect(w, &mut cr) == 0 {
+            return false;
+        }
+        let m = mi.monitorInfo.rcMonitor;
+        cr.right - cr.left == m.right - m.left && cr.bottom - cr.top == m.bottom - m.top
+    }
 }
 
 impl Game {
+    /// À chaque tour de l'enregistreur : la capture de jeu montrée ou non, le 4:3 étiré ou non.
+    fn tick(&mut self) {
+        let show = fullscreen_on(&self.screen);
+        if show != self.shown && self.item.set_visible(show).is_ok() {
+            self.shown = show;
+        }
+        if show {
+            self.fit();
+        }
+    }
+
     /// Taille de l'image du jeu accroché (0 × 0 tant qu'aucun jeu ne l'est).
     fn size(&self) -> (u32, u32) {
         let src = self.item.inner_source();
@@ -290,7 +350,7 @@ impl Recorder {
                 .add_to_scene(&mut scene)
                 .map_err(err("game"))?;
             let _ = item.set_transform_info(&ObsTransformInfoBuilder::new().build(base.0, base.1));
-            game = Some(Game { item, base, stretch: cfg.video_stretch, stretched: false });
+            game = Some(Game { item, base, screen: mon.name.clone(), stretch: cfg.video_stretch, stretched: false, shown: true });
         }
         // son : une piste AAC (silencieuse pour l'instant ; les sources de son arrivent en 1.5.1)
         let caps = ctx.capabilities().map_err(err("capabilities"))?;
@@ -523,11 +583,11 @@ pub fn run_recorder(args: Vec<String>) {
     log(&format!("video: recorder ready with {} ({}x{}, replay {})", r.encoder, r.size.0, r.size.1, if buffer { "on" } else { "off" }));
     say(&format!("ready\t{}", r.encoder));
     loop {
-        let cmd = match rx.recv_timeout(Duration::from_millis(500)) {
+        let cmd = match rx.recv_timeout(Duration::from_millis(if r.game.is_some() { 200 } else { 500 })) {
             Ok(c) => c,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if let Some(g) = r.game.as_mut() {
-                    g.fit(); // un jeu en 4:3 vient peut-être d'être accroché
+                    g.tick(); // jeu au premier plan ou non ; un jeu en 4:3 vient peut-être d'être accroché
                 }
                 if r.rec_died() {
                     if let Some(res) = r.stop_rec() {
