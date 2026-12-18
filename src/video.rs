@@ -182,6 +182,14 @@ fn encoder_settings(e: &EncoderTypeInfo, p: &Params) -> Result<ObsData, ObsError
         s.set_string("rate_control", "CQP")?;
         s.set_int("cqp", cq)?;
     }
+    if vidcfg::family(e.id()) == "nvenc" {
+        // NVENC allégé : sans double passe, sans analyse anticipée ni quantification adaptative. Ce travail
+        // en plus prend du temps à la carte graphique ; un jeu qui l'occupe à fond le prive alors de place,
+        // l'encodeur prend du retard et des images sautent. La qualité visée (CQP) ne change pas.
+        s.set_string("multipass", "disabled")?;
+        s.set_bool("lookahead", false)?;
+        s.set_bool("adaptive_quantization", false)?;
+    }
     Ok(s)
 }
 
