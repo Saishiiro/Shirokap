@@ -5,6 +5,10 @@
 //! Shirokap. Une copie de shirokap.exe est posée à côté (`shirokap-video.exe`) : OBS cherche ses
 //! fichiers (et son programme d'écriture des vidéos) à côté de l'exécutable qui l'utilise. C'est cette
 //! copie qui enregistre ; le tray et la galerie ne chargent jamais OBS.
+//!
+//! Les fichiers ajoutés depuis (filtre anti-bruit du micro, licence d'OBS) sont récupérés seuls pour un
+//! moteur déjà installé : quelques centaines de Ko lus directement dans le même fichier officiel
+//! (requêtes partielles), chacun vérifié par son empreinte SHA-256 écrite ici.
 
 use crate::common::*;
 use sha2::{Digest, Sha256};
@@ -130,6 +134,102 @@ pub fn install(p: &Progress) -> Result<(), String> {
     r
 }
 
+/// Un fichier du zip officiel ajouté au moteur après la 1.5.0 : où il est dans le zip (pour le lire
+/// seul), et son empreinte une fois décompressé.
+pub struct Extra {
+    name: &'static str,
+    offset: u64, // en-tête local dans le zip
+    packed: u64, // taille compressée (deflate)
+    sha256: &'static str,
+}
+
+/// Le filtre anti-bruit du micro (obs-filters, avec son texte anglais) et la licence d'OBS.
+const EXTRAS: [Extra; 3] = [
+    Extra {
+        name: "obs-plugins/64bit/obs-filters.dll",
+        offset: 172_547_293,
+        packed: 186_059,
+        sha256: "ed4cf1da5ccdc8f4e04eda5d18a9a81dfc7bdd33aa14eef3967a69e8c59edfd6",
+    },
+    Extra {
+        name: "data/obs-plugins/obs-filters/locale/en-US.ini",
+        offset: 49_111_248,
+        packed: 1_490,
+        sha256: "c7a48d517977ee95a334b7ffe94dd6d20e70fedd58687f2c4d5ece52a573f82d",
+    },
+    Extra {
+        name: "data/obs-studio/license/gplv2.txt",
+        offset: 54_261_214,
+        packed: 5_365,
+        sha256: "78ce5d7501f02474332840dc892748c304033a94d23356ba7a95a939dc38f7b2",
+    },
+];
+
+/// Licence d'OBS (GPL-2.0), posée avec le moteur.
+pub fn license_file() -> PathBuf {
+    runtime_dir().join("data").join("obs-studio").join("license").join("gplv2.txt")
+}
+
+/// Le filtre anti-bruit du micro est-il là ?
+pub fn has_noise_filter() -> bool {
+    runtime_dir().join("obs-plugins").join("64bit").join("obs-filters.dll").exists()
+}
+
+/// Complète un moteur installé par une version précédente : récupère seulement les fichiers ajoutés
+/// depuis (quelques centaines de Ko), vérifiés un par un. Sans connexion, tout le reste marche quand
+/// même ; on réessaiera au prochain démarrage.
+pub fn complete() {
+    if !installed() {
+        return;
+    }
+    for e in EXTRAS.iter() {
+        let out = runtime_dir().join(e.name.replace('/', "\\"));
+        if out.exists() {
+            continue;
+        }
+        match fetch_extra(e) {
+            Ok(data) => {
+                let tmp = out.with_extension("part");
+                let ok = out.parent().map(fs::create_dir_all).transpose().is_ok() && fs::write(&tmp, &data).is_ok() && fs::rename(&tmp, &out).is_ok();
+                if ok {
+                    log(&format!("video engine: added {}", e.name));
+                } else {
+                    let _ = fs::remove_file(&tmp);
+                    log(&format!("video engine: could not write {}", out.display()));
+                }
+            }
+            Err(x) => {
+                log(&format!("video engine: could not fetch {}: {x}", e.name));
+                return; // pas de connexion : inutile d'essayer les autres
+            }
+        }
+    }
+}
+
+/// Lit un seul fichier dans le zip officiel : son en-tête local, puis ses données, décompressées et
+/// vérifiées par leur empreinte.
+fn fetch_extra(e: &Extra) -> Result<Vec<u8>, String> {
+    // en-tête local (30 octets) + nom + champ extra : 30 + 512 suffit largement
+    let raw = http_get(OBS_URL, Some((e.offset, 30 + 512 + e.packed)), None)?;
+    if raw.len() < 30 || raw[..4] != [0x50, 0x4b, 0x03, 0x04] {
+        return Err("not a zip entry".into());
+    }
+    let nl = u16::from_le_bytes([raw[26], raw[27]]) as usize;
+    let el = u16::from_le_bytes([raw[28], raw[29]]) as usize;
+    let start = 30 + nl + el;
+    let end = start + e.packed as usize;
+    if &raw[30..30 + nl] != e.name.as_bytes() || raw.len() < end {
+        return Err("unexpected zip entry".into());
+    }
+    let mut data = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::DeflateDecoder::new(&raw[start..end]), &mut data).map_err(|x| format!("inflate: {x}"))?;
+    let hash = format!("{:x}", Sha256::digest(&data));
+    if hash != e.sha256 {
+        return Err(format!("checksum mismatch: {hash}"));
+    }
+    Ok(data)
+}
+
 /// Vidéo du test d'enregistrement (une seule, remplacée à chaque test).
 pub fn test_file() -> PathBuf {
     data_local_dir().join("video-test.mp4")
@@ -170,6 +270,8 @@ fn target(name: &str) -> Option<String> {
         ["data", "libobs", ..] => Some(name.to_string()),
         ["data", "obs-plugins", m, ..] if PLUGINS.contains(m) => Some(name.to_string()),
         ["obs-plugins", "64bit", f] if PLUGINS.iter().any(|m| f.strip_suffix(".dll") == Some(m)) => Some(name.to_string()),
+        // depuis la 1.5.1 : le filtre anti-bruit (sans les effets vidéo de ce module) et la licence d'OBS
+        _ if EXTRAS.iter().any(|e| e.name == name) => Some(name.to_string()),
         _ => None,
     }
 }
@@ -205,6 +307,33 @@ fn extract(zip: &Path, dir: &Path, p: &Progress) -> Result<(), String> {
 /// Télécharge `url` dans `dest` (HTTPS, par le système, redirections suivies) ; renvoie l'empreinte
 /// SHA-256 du fichier.
 fn download(url: &str, dest: &Path, p: &Progress) -> Result<String, String> {
+    p.total.store(OBS_SIZE, Ordering::Release);
+    p.done.store(0, Ordering::Release);
+    let mut out = std::io::BufWriter::new(fs::File::create(dest).map_err(|e| e.to_string())?);
+    let mut hash = Sha256::new();
+    http_get(
+        url,
+        None,
+        Some(&mut |chunk: &[u8]| {
+            if p.cancel.load(Ordering::Acquire) {
+                return Err("cancelled".into());
+            }
+            hash.update(chunk);
+            out.write_all(chunk).map_err(|e| e.to_string())?;
+            p.done.fetch_add(chunk.len() as u64, Ordering::AcqRel);
+            Ok(())
+        }),
+    )?;
+    out.flush().map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+/// Reçoit chaque morceau lu ; une erreur arrête la lecture.
+type Sink<'a> = &'a mut dyn FnMut(&[u8]) -> Result<(), String>;
+
+/// Lit `url` (HTTPS, par le système, redirections suivies), en entier ou seulement `range` (début,
+/// longueur). Avec `sink`, chaque morceau lui est donné au fil de l'eau ; sinon le tout est renvoyé.
+fn http_get(url: &str, range: Option<(u64, u64)>, mut sink: Option<Sink>) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::Networking::WinHttp::*;
     let rest = url.strip_prefix("https://").ok_or("https only")?;
     let (host, path) = rest.split_once('/').map(|(h, q)| (h, format!("/{q}"))).ok_or("bad url")?;
@@ -224,6 +353,10 @@ fn download(url: &str, dest: &Path, p: &Progress) -> Result<String, String> {
         if session.0.is_null() {
             return Err(err("WinHttpOpen"));
         }
+        if range.is_some() {
+            // petites lectures faites en arrière-plan : sans connexion, on abandonne vite
+            WinHttpSetTimeouts(session.0, 5000, 5000, 10000, 10000);
+        }
         let conn = H(WinHttpConnect(session.0, host_w.as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0));
         if conn.0.is_null() {
             return Err(err("WinHttpConnect"));
@@ -232,24 +365,21 @@ fn download(url: &str, dest: &Path, p: &Progress) -> Result<String, String> {
         if req.0.is_null() {
             return Err(err("WinHttpOpenRequest"));
         }
-        if WinHttpSendRequest(req.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0) == 0 || WinHttpReceiveResponse(req.0, std::ptr::null_mut()) == 0 {
+        // une partie seulement : en-tête Range (gardé par WinHTTP en suivant les redirections)
+        let header = range.map(|(a, n)| w(&format!("Range: bytes={a}-{}", a + n - 1)));
+        let (hp, hl) = header.as_ref().map(|h| (h.as_ptr(), (h.len() - 1) as u32)).unwrap_or((std::ptr::null(), 0));
+        if WinHttpSendRequest(req.0, hp, hl, std::ptr::null(), 0, 0, 0) == 0 || WinHttpReceiveResponse(req.0, std::ptr::null_mut()) == 0 {
             return Err(err("download"));
         }
         let mut status = 0u32;
         let mut len = 4u32;
         WinHttpQueryHeaders(req.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, std::ptr::null(), &mut status as *mut u32 as *mut _, &mut len, std::ptr::null_mut());
-        if status != 200 {
+        if status != if range.is_some() { 206 } else { 200 } {
             return Err(format!("HTTP {status}"));
         }
-        p.total.store(OBS_SIZE, Ordering::Release);
-        let mut out = std::io::BufWriter::new(fs::File::create(dest).map_err(|e| e.to_string())?);
-        let mut hash = Sha256::new();
+        let mut all = Vec::new();
         let mut buf = vec![0u8; 256 * 1024];
-        p.done.store(0, Ordering::Release);
         loop {
-            if p.cancel.load(Ordering::Acquire) {
-                return Err("cancelled".into());
-            }
             let mut n = 0u32;
             if WinHttpReadData(req.0, buf.as_mut_ptr() as *mut _, buf.len() as u32, &mut n) == 0 {
                 return Err(err("read"));
@@ -258,11 +388,11 @@ fn download(url: &str, dest: &Path, p: &Progress) -> Result<String, String> {
                 break;
             }
             let chunk = &buf[..n as usize];
-            hash.update(chunk);
-            out.write_all(chunk).map_err(|e| e.to_string())?;
-            p.done.fetch_add(n as u64, Ordering::AcqRel);
+            match sink.as_mut() {
+                Some(f) => f(chunk)?,
+                None => all.extend_from_slice(chunk),
+            }
         }
-        out.flush().map_err(|e| e.to_string())?;
-        Ok(format!("{:x}", hash.finalize()))
+        Ok(all)
     }
 }

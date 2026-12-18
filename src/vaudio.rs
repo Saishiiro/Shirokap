@@ -1,0 +1,275 @@
+//! Son des vidéos, dans l'enregistreur : le son du PC (ou seulement celui du jeu en plein écran), le
+//! micro, leurs volumes et la réduction de bruit du micro. Tout se règle en direct (l'enregistreur
+//! relit les réglages quand ils changent) : le replay buffer continue sans repartir de zéro. Seul le
+//! choix des pistes séparées demande de le relancer (d'autres encodeurs).
+//!
+//! Pistes : la 1 mélange tout (c'est celle que les lecteurs jouent) ; avec « pistes séparées », la 2
+//! garde seulement le son du PC et la 3 seulement le micro.
+
+use crate::common::*;
+use libobs_wrapper::{
+    data::{
+        audio::{AudioMixMask, LinearVolume},
+        object::ObsObjectTrait,
+        ObsData, ObsDataSetters,
+    },
+    scenes::{ObsSceneItemRef, ObsSceneRef},
+    sources::{ObsFilterRef, ObsSourceAudioExt, ObsSourceRef, ObsSourceTrait},
+};
+
+/// Réglages du son, tels qu'ils comptent pour l'enregistreur.
+#[derive(Clone, PartialEq)]
+pub struct AudioCfg {
+    pc: bool,
+    game_only: bool,
+    pc_vol: u32,
+    mic: bool,
+    mic_dev: String,
+    mic_vol: u32,
+    noise: bool,
+}
+
+impl AudioCfg {
+    pub fn of(c: &Config) -> AudioCfg {
+        AudioCfg {
+            pc: c.video_audio,
+            game_only: c.video_audio_game,
+            pc_vol: c.video_audio_vol.min(200),
+            mic: c.video_mic,
+            mic_dev: if c.video_mic_device.is_empty() { "default".into() } else { c.video_mic_device.clone() },
+            mic_vol: c.video_mic_vol.min(200),
+            noise: c.video_mic_noise,
+        }
+    }
+}
+
+type Item = ObsSceneItemRef<ObsSourceRef>;
+
+/// Le micro dans la scène, avec son filtre anti-bruit s'il en a un.
+struct Mic {
+    item: Item,
+    dev: String,
+    noise: bool,
+    _filter: Option<ObsFilterRef>,
+}
+
+/// Le son du jeu : la source qui écoute un seul programme, et le programme suivi (son nom, sa fenêtre).
+struct App {
+    item: Item,
+    target: Option<(String, isize)>,
+}
+
+pub struct Audio {
+    scene: ObsSceneRef,
+    tracks: bool,
+    cfg: Option<AudioCfg>,
+    pc: Option<Item>,
+    app: Option<App>,
+    mic: Option<Mic>,
+    /// écran filmé (« \\.\DISPLAY1 ») : le jeu suivi est celui en plein écran dessus
+    screen: String,
+}
+
+fn err<E: std::fmt::Debug>(what: &'static str) -> impl Fn(E) -> String {
+    move |e| format!("{what}: {e:?}")
+}
+
+impl Audio {
+    pub fn new(scene: ObsSceneRef, tracks: bool, screen: String) -> Audio {
+        Audio { scene, tracks, cfg: None, pc: None, app: None, mic: None, screen }
+    }
+
+    /// Crée une source de son et la pose dans la scène (mélangée dans la piste 1, et dans `track` si les
+    /// pistes sont séparées).
+    fn add(&mut self, id: &str, name: &str, settings: ObsData, track: u32) -> Result<Item, String> {
+        let src = ObsSourceRef::new(id, name, Some(settings.into_immutable()), None, self.scene.runtime().clone()).map_err(err("source"))?;
+        let mask = if self.tracks { 1 | (1 << track) } else { 1 };
+        src.set_audio_mixes(AudioMixMask::from_bits(mask).map_err(err("mixes"))?).map_err(err("mixes"))?;
+        self.scene.add(src).map_err(err("scene"))
+    }
+
+    fn data(&self) -> Result<ObsData, String> {
+        ObsData::new(self.scene.runtime().clone()).map_err(err("data"))
+    }
+
+    fn remove(&mut self, item: &Item) {
+        let _ = self.scene.remove_item(item);
+    }
+
+    /// Met le son au niveau des réglages : ajoute, enlève ou règle chaque source.
+    pub fn apply(&mut self, new: &AudioCfg) {
+        if self.cfg.as_ref() == Some(new) {
+            return;
+        }
+        if let Err(e) = self.apply_inner(new) {
+            log(&format!("video: sound: {e}"));
+        }
+        self.cfg = Some(new.clone());
+    }
+
+    fn apply_inner(&mut self, new: &AudioCfg) -> Result<(), String> {
+        // son du PC (toujours là quand il est activé : il prend le relais tant qu'aucun jeu n'est suivi)
+        if new.pc && self.pc.is_none() {
+            let mut s = self.data()?;
+            s.set_string("device_id", "default").map_err(err("settings"))?;
+            self.pc = Some(self.add("wasapi_output_capture", "pc sound", s, 1)?);
+            log("video: PC sound on");
+        } else if !new.pc {
+            if let Some(i) = self.pc.take() {
+                self.remove(&i);
+                log("video: PC sound off");
+            }
+        }
+        // seulement le jeu : une source qui écoute un seul programme, choisi au fil des tours
+        let want_app = new.pc && new.game_only;
+        if want_app && self.app.is_none() {
+            let mut s = self.data()?;
+            s.set_string("window", "").map_err(err("settings"))?;
+            s.set_int("priority", 2).map_err(err("settings"))?; // le programme compte, pas le titre de la fenêtre
+            let item = self.add("wasapi_process_output_capture", "game sound", s, 1)?;
+            self.app = Some(App { item, target: None });
+        } else if !want_app {
+            if let Some(a) = self.app.take() {
+                self.remove(&a.item);
+            }
+            // plus de jeu suivi : le son de tout le PC reprend
+            if let Some(i) = &self.pc {
+                let _ = i.inner_source().set_muted(false);
+            }
+        }
+        // micro : refait s'il change d'appareil ou de filtre
+        let redo = self.mic.as_ref().is_some_and(|m| !new.mic || m.dev != new.mic_dev || m.noise != new.noise);
+        if redo {
+            if let Some(m) = self.mic.take() {
+                self.remove(&m.item);
+                log("video: microphone off");
+            }
+        }
+        if new.mic && self.mic.is_none() {
+            let mut s = self.data()?;
+            s.set_string("device_id", new.mic_dev.as_str()).map_err(err("settings"))?;
+            let item = self.add("wasapi_input_capture", "microphone", s, 2)?;
+            let mut filter = None;
+            if new.noise {
+                if crate::obsrt::has_noise_filter() {
+                    let mut f = self.data()?;
+                    f.set_string("method", "rnnoise").map_err(err("settings"))?;
+                    match ObsFilterRef::new("noise_suppress_filter_v2", "noise", Some(f.into_immutable()), None, self.scene.runtime().clone()) {
+                        Ok(fl) => match item.inner_source().apply_filter(&fl) {
+                            Ok(()) => filter = Some(fl),
+                            Err(e) => log(&format!("video: noise filter: {e:?}")),
+                        },
+                        Err(e) => log(&format!("video: noise filter: {e:?}")),
+                    }
+                } else {
+                    log("video: noise filter not installed yet");
+                }
+            }
+            log(&format!("video: microphone on ({}{})", new.mic_dev, if filter.is_some() { ", noise reduction" } else { "" }));
+            self.mic = Some(Mic { item, dev: new.mic_dev.clone(), noise: new.noise, _filter: filter });
+        }
+        // volumes (100 % = tel quel)
+        let vol = |v: u32| LinearVolume::new(v as f32 / 100.0).unwrap_or(LinearVolume::silence());
+        if let Some(i) = &self.pc {
+            let _ = i.inner_source().set_volume(vol(new.pc_vol));
+        }
+        if let Some(a) = &self.app {
+            let _ = a.item.inner_source().set_volume(vol(new.pc_vol));
+        }
+        if let Some(m) = &self.mic {
+            let _ = m.item.inner_source().set_volume(vol(new.mic_vol));
+        }
+        self.cfg = Some(new.clone());
+        self.follow_game(true);
+        Ok(())
+    }
+
+    /// À chaque tour : en « seulement le jeu », suit le programme en plein écran sur l'écran filmé. Tant
+    /// qu'aucun jeu n'est suivi (ou après sa fermeture), le son de tout le PC prend le relais.
+    pub fn tick(&mut self) {
+        self.follow_game(false);
+    }
+
+    fn follow_game(&mut self, force: bool) {
+        let Some(app) = self.app.as_mut() else { return };
+        let mut changed = force;
+        // le jeu suivi s'est fermé : plus de cible
+        if let Some((exe, hwnd)) = &app.target {
+            if !window_alive(*hwnd) {
+                log(&format!("video: {exe} closed, PC sound again"));
+                app.target = None;
+                changed = true;
+            }
+        }
+        // un programme en plein écran au premier plan : c'est lui qu'on écoute
+        if let Some(hwnd) = crate::video::fullscreen_window(&self.screen) {
+            if app.target.as_ref().map(|t| t.1) != Some(hwnd) {
+                if let Some((exe, spec)) = window_spec(hwnd) {
+                    if app.target.as_ref().map(|t| t.0.as_str()) != Some(exe.as_str()) {
+                        let mut s = match ObsData::new(self.scene.runtime().clone()) {
+                            Ok(s) => s,
+                            Err(_) => return,
+                        };
+                        let ok = s.set_string("window", spec.as_str()).is_ok() && s.set_int("priority", 2).is_ok() && app.item.inner_source().update_settings(s).is_ok();
+                        if ok {
+                            log(&format!("video: game sound from {exe}"));
+                        }
+                    }
+                    app.target = Some((exe, hwnd));
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            // le son de tout le PC se tait pendant qu'un jeu est suivi (sinon il serait en double)
+            let following = app.target.is_some();
+            if let Some(i) = &self.pc {
+                let _ = i.inner_source().set_muted(following);
+            }
+            let _ = app.item.inner_source().set_muted(!following);
+        }
+    }
+}
+
+fn window_alive(hwnd: isize) -> bool {
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(hwnd as _) != 0 }
+}
+
+/// Nom du programme d'une fenêtre, et la façon dont OBS la désigne (« titre:classe:programme », avec
+/// « # » et « : » codés).
+fn window_spec(hwnd: isize) -> Option<(String, String)> {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
+        UI::WindowsAndMessaging::{GetClassNameW, GetWindowTextW, GetWindowThreadProcessId},
+    };
+    unsafe {
+        let w = hwnd as _;
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(w, &mut pid);
+        if pid == 0 || pid == std::process::id() {
+            return None;
+        }
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(h);
+        if !ok {
+            return None;
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        let exe = path.rsplit(['\\', '/']).next().unwrap_or(&path).to_string();
+        let mut t = [0u16; 512];
+        let n = GetWindowTextW(w, t.as_mut_ptr(), t.len() as i32).max(0) as usize;
+        let title = String::from_utf16_lossy(&t[..n]);
+        let mut c = [0u16; 256];
+        let n = GetClassNameW(w, c.as_mut_ptr(), c.len() as i32).max(0) as usize;
+        let class = String::from_utf16_lossy(&c[..n]);
+        let enc = |s: &str| s.replace('#', "#22").replace(':', "#3A");
+        Some((exe.clone(), format!("{}:{}:{}", enc(&title), enc(&class), enc(&exe))))
+    }
+}

@@ -11,6 +11,7 @@
 #![windows_subsystem = "windows"] // pas de fenêtre de console
 
 mod annot;
+mod audiodev;
 mod capture;
 mod common;
 mod daemon;
@@ -32,6 +33,7 @@ mod preview;
 mod region;
 mod toast;
 mod trayui;
+mod vaudio;
 mod vdec;
 mod vidcfg;
 mod vidctl;

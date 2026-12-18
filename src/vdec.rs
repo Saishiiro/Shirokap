@@ -251,13 +251,17 @@ pub struct Player {
     ended: bool,
     /// une image a déjà été montrée
     pub shown: bool,
+    /// son de la vidéo (pas de piste audio : rien)
+    sound: Option<Sound>,
 }
 
 impl Player {
-    pub fn open(path: &Path) -> Option<Player> {
+    /// `volume` : 0 (muet) à 1 (tel quel), réglable ensuite avec `set_volume`.
+    pub fn open(path: &Path, volume: f32) -> Option<Player> {
         let (cmd, cmd_rx) = mpsc::channel::<Cmd>();
         let (tx, rx) = mpsc::sync_channel::<Msg>(3);
         let (info_tx, info_rx) = mpsc::channel::<Option<f64>>();
+        let path_sound = path.to_path_buf();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
             let Some(mut r) = Reader::open(&path, MAX) else {
@@ -325,7 +329,8 @@ impl Player {
             }
         });
         let duration = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
-        Some(Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false })
+        let sound = Some(Sound::open(&path_sound, volume));
+        Some(Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, sound })
     }
 
     pub fn playing(&self) -> bool {
@@ -350,11 +355,24 @@ impl Player {
             self.seek(0.0); // fini : on recommence
         }
         self.since = Some(Instant::now());
+        if let Some(s) = &self.sound {
+            s.send(ACmd::Play(self.base, Instant::now()));
+        }
     }
 
     pub fn pause(&mut self) {
         self.base = self.pos();
         self.since = None;
+        if let Some(s) = &self.sound {
+            s.send(ACmd::Pause);
+        }
+    }
+
+    /// Volume du son : 0 (muet) à 1 (tel quel).
+    pub fn set_volume(&self, v: f32) {
+        if let Some(s) = &self.sound {
+            s.send(ACmd::Volume(v.clamp(0.0, 1.0)));
+        }
     }
 
     pub fn toggle(&mut self) {
@@ -372,6 +390,9 @@ impl Player {
         self.base = t;
         if self.since.is_some() {
             self.since = Some(Instant::now());
+            if let Some(s) = &self.sound {
+                s.send(ACmd::Play(t, Instant::now()));
+            }
         }
         self.pending = None;
         self.waiting = true;
@@ -418,6 +439,9 @@ impl Player {
             if self.ended && self.pending.is_none() && now >= self.duration - 0.02 {
                 self.base = self.duration;
                 self.since = None; // fin de la vidéo : pause sur la dernière image
+                if let Some(s) = &self.sound {
+                    s.send(ACmd::Pause);
+                }
             }
             ctx.request_repaint_after(Duration::from_millis(8));
         } else if self.waiting {
@@ -430,6 +454,199 @@ impl Player {
                 true
             }
             None => false,
+        }
+    }
+}
+
+// ---------- son du lecteur ----------
+enum ACmd {
+    /// jouer à partir de cet instant (demandé à ce moment : le retard pris d'ici là est rattrapé)
+    Play(f64, Instant),
+    Pause,
+    /// volume (0 = muet, 1 = tel quel)
+    Volume(f32),
+}
+
+/// Son d'une vidéo : un fil décode sa première piste audio (le mélange) et la joue par le système
+/// (WASAPI, sortie par défaut). L'image garde la main : à chaque lecture ou déplacement, le son repart
+/// du même instant. Pas de piste audio : pas de fil.
+struct Sound {
+    cmd: mpsc::Sender<ACmd>,
+}
+
+impl Sound {
+    /// Ne bloque pas : le fil ouvre la piste et la sortie, les demandes faites entre-temps attendent.
+    fn open(path: &Path, volume: f32) -> Sound {
+        let (cmd, rx) = mpsc::channel::<ACmd>();
+        let path = path.to_path_buf();
+        std::thread::spawn(move || {
+            if let Some(mut out) = AudioOut::open(&path, volume) {
+                out.run(rx);
+            }
+        });
+        Sound { cmd }
+    }
+
+    fn send(&self, c: ACmd) {
+        let _ = self.cmd.send(c);
+    }
+}
+
+const AUDIO: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+
+/// Lecteur de la piste audio et sortie vers les haut-parleurs (dans le fil du son).
+struct AudioOut {
+    r: IMFSourceReader,
+    rate: u32,
+    ch: usize,
+    client: windows::Win32::Media::Audio::IAudioClient,
+    render: windows::Win32::Media::Audio::IAudioRenderClient,
+    frames: u32,
+    /// échantillons décodés pas encore joués (entrelacés)
+    queue: std::collections::VecDeque<f32>,
+    volume: f32,
+    ended: bool,
+}
+
+impl AudioOut {
+    fn open(path: &Path, volume: f32) -> Option<AudioOut> {
+        use windows::Win32::{
+            Media::Audio::{eConsole, eRender, IAudioClient, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX},
+            System::Com::{CoCreateInstance, CLSCTX_ALL},
+        };
+        init();
+        unsafe {
+            // la piste audio, décodée en nombres flottants
+            let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None).ok()?;
+            let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
+            r.SetStreamSelection(AUDIO, true).ok()?;
+            let mt = MFCreateMediaType().ok()?;
+            mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio).ok()?;
+            mt.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_Float).ok()?;
+            r.SetCurrentMediaType(AUDIO, None, &mt).ok()?;
+            let cur = r.GetCurrentMediaType(AUDIO).ok()?;
+            let rate = cur.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).ok()?;
+            let ch = cur.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).ok()?.clamp(1, 8);
+            // sortie : le système convertit vers le format de la carte son
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+            let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).ok()?;
+            let wfx = WAVEFORMATEX {
+                wFormatTag: 3, // WAVE_FORMAT_IEEE_FLOAT
+                nChannels: ch as u16,
+                nSamplesPerSec: rate,
+                nAvgBytesPerSec: rate * ch * 4,
+                nBlockAlign: (ch * 4) as u16,
+                wBitsPerSample: 32,
+                cbSize: 0,
+            };
+            client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 2_000_000, 0, &wfx, None).ok()?;
+            let frames = client.GetBufferSize().ok()?;
+            let render: IAudioRenderClient = client.GetService().ok()?;
+            Some(AudioOut { r, rate, ch: ch as usize, client, render, frames, queue: Default::default(), volume, ended: false })
+        }
+    }
+
+    /// Repart de `t` : la piste est relue depuis là, l'ancien son est jeté.
+    fn restart(&mut self, t: f64) {
+        unsafe {
+            let _ = self.client.Stop();
+            let _ = self.client.Reset();
+            let pos = PROPVARIANT::from((t.max(0.0) * 1e7) as i64);
+            let _ = self.r.SetCurrentPosition(&windows::core::GUID::zeroed(), &pos);
+        }
+        self.queue.clear();
+        self.ended = false;
+        // les premiers morceaux peuvent commencer avant `t` : leur début est sauté
+        while !self.ended && self.queue.is_empty() {
+            self.decode(Some(t));
+        }
+        self.fill();
+        unsafe {
+            let _ = self.client.Start();
+        }
+    }
+
+    /// Décode le morceau suivant de la piste dans la file (en sautant ce qui précède `from`).
+    fn decode(&mut self, from: Option<f64>) {
+        unsafe {
+            let (mut flags, mut ts, mut sample) = (0u32, 0i64, None);
+            if self.r.ReadSample(AUDIO, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).is_err() || flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                self.ended = true;
+                return;
+            }
+            let Some(sample) = sample else { return };
+            let Ok(buf) = sample.ConvertToContiguousBuffer() else { return };
+            let (mut p, mut len) = (std::ptr::null_mut(), 0u32);
+            if buf.Lock(&mut p, None, Some(&mut len)).is_err() {
+                return;
+            }
+            let all = std::slice::from_raw_parts(p as *const f32, len as usize / 4);
+            let skip = from.map(|t| ((t - ts as f64 / 1e7) * self.rate as f64).max(0.0) as usize * self.ch).unwrap_or(0);
+            if skip < all.len() {
+                self.queue.extend(&all[skip..]);
+            }
+            let _ = buf.Unlock();
+        }
+    }
+
+    /// Donne à la carte son ce qu'elle peut prendre (le volume appliqué au passage).
+    fn fill(&mut self) {
+        unsafe {
+            let pad = self.client.GetCurrentPadding().unwrap_or(self.frames);
+            let free = self.frames.saturating_sub(pad) as usize;
+            while !self.ended && self.queue.len() < free * self.ch {
+                self.decode(None);
+            }
+            let n = free.min(self.queue.len() / self.ch);
+            if n == 0 {
+                return;
+            }
+            let Ok(p) = self.render.GetBuffer(n as u32) else { return };
+            let out = std::slice::from_raw_parts_mut(p as *mut f32, n * self.ch);
+            for (o, s) in out.iter_mut().zip(self.queue.drain(..n * self.ch)) {
+                *o = s * self.volume;
+            }
+            let _ = self.render.ReleaseBuffer(n as u32, 0);
+        }
+    }
+
+    fn run(&mut self, rx: mpsc::Receiver<ACmd>) {
+        let mut playing = false;
+        loop {
+            // en pause, on attend la prochaine demande ; en lecture, on nourrit la carte son
+            let c = if playing {
+                match rx.recv_timeout(Duration::from_millis(10)) {
+                    Ok(c) => Some(c),
+                    Err(mpsc::RecvTimeoutError::Timeout) => None,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            } else {
+                match rx.recv() {
+                    Ok(c) => Some(c),
+                    Err(_) => break,
+                }
+            };
+            match c {
+                Some(ACmd::Play(t, at)) => {
+                    self.restart(t + at.elapsed().as_secs_f64());
+                    playing = true;
+                }
+                Some(ACmd::Pause) => {
+                    unsafe {
+                        let _ = self.client.Stop();
+                    }
+                    playing = false;
+                }
+                Some(ACmd::Volume(v)) => self.volume = v,
+                None => {}
+            }
+            if playing {
+                self.fill();
+            }
+        }
+        unsafe {
+            let _ = self.client.Stop();
         }
     }
 }

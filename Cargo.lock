@@ -3534,7 +3534,7 @@ dependencies = [
 
 [[package]]
 name = "shirokap"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "ab_glyph",
  "arboard",
@@ -3542,6 +3542,7 @@ dependencies = [
  "directories",
  "display-info",
  "eframe",
+ "flate2",
  "gif",
  "global-hotkey",
  "image",

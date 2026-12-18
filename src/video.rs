@@ -207,7 +207,8 @@ struct Recorder {
     ctx: ObsContext,
     _scene: ObsSceneRef,
     venc: Arc<ObsVideoEncoder>,
-    aenc: Arc<ObsAudioEncoder>,
+    /// un encodeur AAC par piste : 1 (mélange), puis 2 (son du PC) et 3 (micro) si séparées
+    aenc: Vec<Arc<ObsAudioEncoder>>,
     encoder: String,
     replay: Option<ObsReplayBufferOutputRef>,
     buffer_since: Instant,
@@ -219,6 +220,10 @@ struct Recorder {
     n_rec: u32,
     /// capture de jeu (si activée)
     game: Option<Game>,
+    /// son : sources, volumes, jeu suivi (donné au recorder qui a pu démarrer)
+    audio: Option<crate::vaudio::Audio>,
+    /// date des réglages relus en dernier (le son suit leurs changements en direct)
+    cfg_at: Option<std::time::SystemTime>,
 }
 
 /// La capture de jeu dans la scène, par-dessus l'écran. Elle ne se montre que quand le jeu est au
@@ -240,7 +245,7 @@ struct Game {
 /// un jeu en plein écran ou en fenêtre sans bordure ? Même règle que la capture de jeu d'OBS : pas une
 /// fenêtre agrandie avec bordure, une zone utile de la taille de l'écran (dans sa définition du moment :
 /// un jeu en plein écran exclusif peut la changer) ; et pas le bureau, qui couvre aussi l'écran.
-fn fullscreen_on(device: &str) -> bool {
+pub(crate) fn fullscreen_window(device: &str) -> Option<isize> {
     use windows_sys::Win32::{
         Foundation::RECT,
         Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST},
@@ -249,41 +254,41 @@ fn fullscreen_on(device: &str) -> bool {
     unsafe {
         let w = GetForegroundWindow();
         if w.is_null() {
-            return false;
+            return None;
         }
         let mut class = [0u16; 64];
         let n = GetClassNameW(w, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
         let class = String::from_utf16_lossy(&class[..n]);
         if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
-            return false;
+            return None;
         }
         let style = GetWindowLongPtrW(w, GWL_STYLE) as u32;
         if style & WS_MAXIMIZE != 0 && style & WS_BORDER != 0 {
-            return false; // fenêtre ordinaire agrandie
+            return None; // fenêtre ordinaire agrandie
         }
         // l'écran de la fenêtre : celui qu'on filme ?
         let mut mi: MONITORINFOEXW = std::mem::zeroed();
         mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
         if GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi as *mut MONITORINFOEXW as *mut _) == 0 {
-            return false;
+            return None;
         }
         let len = mi.szDevice.iter().position(|&c| c == 0).unwrap_or(mi.szDevice.len());
         if String::from_utf16_lossy(&mi.szDevice[..len]) != device {
-            return false;
+            return None;
         }
         let mut cr: RECT = std::mem::zeroed();
         if GetClientRect(w, &mut cr) == 0 {
-            return false;
+            return None;
         }
         let m = mi.monitorInfo.rcMonitor;
-        cr.right - cr.left == m.right - m.left && cr.bottom - cr.top == m.bottom - m.top
+        (cr.right - cr.left == m.right - m.left && cr.bottom - cr.top == m.bottom - m.top).then_some(w as isize)
     }
 }
 
 impl Game {
     /// À chaque tour de l'enregistreur : la capture de jeu montrée ou non, le 4:3 étiré ou non.
     fn tick(&mut self) {
-        let show = fullscreen_on(&self.screen);
+        let show = fullscreen_window(&self.screen).is_some();
         if show != self.shown && self.item.set_visible(show).is_ok() {
             self.shown = show;
         }
@@ -352,12 +357,19 @@ impl Recorder {
             let _ = item.set_transform_info(&ObsTransformInfoBuilder::new().build(base.0, base.1));
             game = Some(Game { item, base, screen: mon.name.clone(), stretch: cfg.video_stretch, stretched: false, shown: true });
         }
-        // son : une piste AAC (silencieuse pour l'instant ; les sources de son arrivent en 1.5.1)
+        // son : une piste AAC par mélange (1 seule, ou 3 avec les pistes séparées), puis les sources
         let caps = ctx.capabilities().map_err(err("capabilities"))?;
         let aac = caps.select_audio_encoder().codec("aac").best_available().cloned().ok_or("no AAC encoder")?;
-        let mut a_set = aac.default_settings_mut().map_err(err("aac"))?;
-        let _ = a_set.set_int("bitrate", 160);
-        let aenc = ctx.create_audio_encoder_for_mix(&aac, "aac", Some(a_set), AudioMixIndex::new(0).map_err(err("mix"))?).map_err(err("aac"))?;
+        let mut aenc = Vec::new();
+        for mix in 0..if cfg.video_tracks { 3 } else { 1 } {
+            let mut a_set = aac.default_settings_mut().map_err(err("aac"))?;
+            let _ = a_set.set_int("bitrate", 160);
+            let name = if mix == 0 { "aac".to_string() } else { format!("aac{}", mix + 1) };
+            aenc.push(ctx.create_audio_encoder_for_mix(&aac, name, Some(a_set), AudioMixIndex::new(mix).map_err(err("mix"))?).map_err(err("aac"))?);
+        }
+        let mut audio = crate::vaudio::Audio::new(scene.clone(), cfg.video_tracks, mon.name.clone());
+        audio.apply(&crate::vaudio::AudioCfg::of(cfg));
+        let mut audio = Some(audio);
         let mut last = String::from("no video encoder");
         for e in encoder_candidates(&encoders, &p) {
             let settings = encoder_settings(&e, &p).map_err(err("encoder settings"))?;
@@ -383,13 +395,19 @@ impl Recorder {
                 reset: cfg.video_buffer_reset,
                 n_rec: 0,
                 game: game.clone(),
+                audio: None,
+                cfg_at: fs::metadata(config_path()).and_then(|m| m.modified()).ok(),
             };
             if !buffer {
+                r.audio = audio.take();
                 return Ok(r);
             }
             // l'encodeur ne démarre vraiment qu'avec la première sortie : un échec fait passer au suivant
             match r.start_buffer(cfg) {
-                Ok(()) => return Ok(r),
+                Ok(()) => {
+                    r.audio = audio.take();
+                    return Ok(r);
+                }
                 Err(x) => {
                     last = format!("{}: {x}", e.id());
                     log(&format!("video: encoder {} failed to start: {x}", e.id()));
@@ -415,7 +433,9 @@ impl Recorder {
         .map_err(err("replay settings"))?;
         let out = self.ctx.replay_buffer(OutputInfo::new("replay_buffer", "replay", Some(s), None)).map_err(err("replay"))?;
         out.set_video_encoder(self.venc.clone()).map_err(err("replay"))?;
-        out.set_audio_encoder(self.aenc.clone(), 0).map_err(err("replay"))?;
+        for (i, a) in self.aenc.iter().enumerate() {
+            out.set_audio_encoder(a.clone(), i).map_err(err("replay"))?;
+        }
         out.start().map_err(err("replay start"))?;
         self.buffer_since = Instant::now();
         self.replay = Some(out);
@@ -465,7 +485,9 @@ impl Recorder {
         s.set_string("path", path.to_string_lossy().to_string()).map_err(err("path"))?;
         let out = self.ctx.output(OutputInfo::new("mp4_output", name, Some(s), None)).map_err(err("output"))?;
         out.set_video_encoder(self.venc.clone()).map_err(err("output"))?;
-        out.set_audio_encoder(self.aenc.clone(), 0).map_err(err("output"))?;
+        for (i, a) in self.aenc.iter().enumerate() {
+            out.set_audio_encoder(a.clone(), i).map_err(err("output"))?;
+        }
         out.start().map_err(err("output start"))?;
         Ok(out)
     }
@@ -488,6 +510,20 @@ impl Recorder {
     /// L'enregistrement s'est-il arrêté tout seul (disque plein, encodeur perdu) ?
     fn rec_died(&self) -> bool {
         self.rec.as_ref().is_some_and(|r| !r.out.is_active().unwrap_or(false))
+    }
+
+    /// Le son suit les réglages en direct (relus quand le fichier change) et le jeu au premier plan.
+    fn sound_tick(&mut self) {
+        let at = fs::metadata(config_path()).and_then(|m| m.modified()).ok();
+        if at != self.cfg_at {
+            self.cfg_at = at;
+            if let Some(a) = self.audio.as_mut() {
+                a.apply(&crate::vaudio::AudioCfg::of(&Config::load()));
+            }
+        }
+        if let Some(a) = self.audio.as_mut() {
+            a.tick();
+        }
     }
 
     fn shutdown(mut self) {
@@ -558,6 +594,9 @@ pub fn run_recorder(args: Vec<String>) {
         // comme OBS : un jeu qui occupe tout le processeur ne doit pas faire sauter d'images
         SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
     }
+    // moteur installé par une version précédente : les fichiers ajoutés depuis, en arrière-plan
+    // (utiles au prochain démarrage)
+    std::thread::spawn(crate::obsrt::complete);
     let cfg = Config::load();
     let buffer = args.iter().any(|a| a == "buffer");
     recover(&cfg);
@@ -583,12 +622,13 @@ pub fn run_recorder(args: Vec<String>) {
     log(&format!("video: recorder ready with {} ({}x{}, replay {})", r.encoder, r.size.0, r.size.1, if buffer { "on" } else { "off" }));
     say(&format!("ready\t{}", r.encoder));
     loop {
-        let cmd = match rx.recv_timeout(Duration::from_millis(if r.game.is_some() { 200 } else { 500 })) {
+        let cmd = match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(c) => c,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if let Some(g) = r.game.as_mut() {
                     g.tick(); // jeu au premier plan ou non ; un jeu en 4:3 vient peut-être d'être accroché
                 }
+                r.sound_tick();
                 if r.rec_died() {
                     if let Some(res) = r.stop_rec() {
                         log("video: the recording stopped by itself");

@@ -128,6 +128,14 @@ impl App {
                 c.video_height = d.video_height;
                 c.video_monitor = d.video_monitor;
                 c.video_stretch = d.video_stretch;
+                c.video_audio = d.video_audio;
+                c.video_audio_game = d.video_audio_game;
+                c.video_audio_vol = d.video_audio_vol;
+                c.video_mic = d.video_mic;
+                c.video_mic_device = d.video_mic_device;
+                c.video_mic_vol = d.video_mic_vol;
+                c.video_mic_noise = d.video_mic_noise;
+                c.video_tracks = d.video_tracks;
                 c.video_cursor = d.video_cursor;
                 c.video_game = d.video_game;
                 c.video_notify = d.video_notify;
@@ -803,7 +811,7 @@ impl App {
                 ui,
                 rows,
                 tr("Licences"),
-                tr("Police Inter © Rasmus Andersson (SIL Open Font License 1.1) · icônes Lucide © Lucide Icons and Contributors (licence ISC)."),
+                tr("Police Inter © Rasmus Andersson (SIL Open Font License 1.1) · icônes Lucide © Lucide Icons and Contributors (licence ISC) · moteur vidéo OBS Studio © OBS Project (GPL-2.0 ou ultérieure)."),
                 |ui| {
                     if pill(ui, icons::LICENSE, tr("Voir les licences")).clicked() {
                         self.show_licenses = true;
@@ -857,19 +865,28 @@ impl App {
                             });
                         });
                         ui.add_space(8.0);
-                        segmented(
-                            ui,
-                            &mut self.license_tab,
-                            &[(0, "Shirokap · GPL-3.0"), (3, "Shirokap · NOTICE"), (1, "Inter · OFL 1.1"), (2, "Lucide · ISC")],
-                        );
+                        // la licence d'OBS est posée avec le moteur vidéo : son onglet n'apparaît qu'avec lui
+                        let obs = obs_license();
+                        let mut tabs = vec![(0, "Shirokap · GPL-3.0"), (3, "Shirokap · NOTICE"), (1, "Inter · OFL 1.1"), (2, "Lucide · ISC")];
+                        if obs.is_some() {
+                            tabs.push((4, "OBS · GPL-2.0"));
+                        } else if self.license_tab == 4 {
+                            self.license_tab = 0;
+                        }
+                        segmented(ui, &mut self.license_tab, &tabs);
                         ui.add_space(4.0);
-                        let sub = if self.license_tab == 3 { tr("Conditions supplémentaires de Shirokap, en anglais puis en français.") } else { tr("Textes officiels, en anglais.") };
+                        let sub = match self.license_tab {
+                            3 => tr("Conditions supplémentaires de Shirokap, en anglais puis en français."),
+                            4 => tr("Moteur vidéo OBS Studio © OBS Project, téléchargé depuis ses versions officielles. Texte officiel, en anglais."),
+                            _ => tr("Textes officiels, en anglais."),
+                        };
                         ui.label(egui::RichText::new(sub).size(12.5).color(ui.visuals().weak_text_color()));
                         ui.add_space(6.0);
                         let text: std::borrow::Cow<str> = match self.license_tab {
                             1 => include_str!("../../assets/fonts/LICENSE-Inter.txt").into(),
                             2 => include_str!("../../assets/fonts/LICENSE-Lucide.txt").into(),
                             3 => notice_text().into(),
+                            4 => obs.unwrap_or_default().into(),
                             _ => include_str!("../../LICENSE").into(),
                         };
                         egui::Frame::none().fill(ui.visuals().extreme_bg_color).rounding(12.0).inner_margin(egui::Margin::same(14.0)).show(ui, |ui| {
@@ -890,6 +907,16 @@ impl App {
 
 /// Dépôt du code source.
 const REPO_URL: &str = "https://github.com/Saishiiro/Shirokap";
+
+/// Licence d'OBS (GPL-2.0), lue une fois dans le moteur vidéo installé (rien sans lui).
+fn obs_license() -> Option<&'static str> {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(t) = TEXT.get() {
+        return Some(t.as_str());
+    }
+    let t = std::fs::read_to_string(crate::obsrt::license_file()).ok()?;
+    Some(TEXT.get_or_init(|| t).as_str())
+}
 
 /// NOTICE.md lisible dans l'appli : sans la mise en forme Markdown (titres, gras, code) ni le lien
 /// « English · Français » qui ne sert que sur GitHub.

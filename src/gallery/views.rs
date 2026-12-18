@@ -242,7 +242,7 @@ impl App {
         }
         if video {
             if self.vplay.as_ref().map(|v| v.0 != path).unwrap_or(true) {
-                self.vplay = crate::vdec::Player::open(&path).map(|mut p| {
+                self.vplay = crate::vdec::Player::open(&path, self.player_volume()).map(|mut p| {
                     p.play(); // un clip se lit tout de suite
                     (path.clone(), p)
                 });
@@ -465,11 +465,32 @@ impl App {
                 i.key_pressed(Key::F),
                 i.key_pressed(Key::F11),
                 i.key_pressed(Key::Space),
+                (i.key_pressed(Key::J), i.key_pressed(Key::L), i.key_pressed(Key::M)),
             )
         });
         // pas de raccourcis pendant qu'on tape un nom
         // (ni pendant la confirmation de la corbeille : Échap et Entrée sont pour elle)
-        let k = if ctx.wants_keyboard_input() || self.confirm_trash.is_some() { (false, false, false, false, false, false, false) } else { k };
+        let k = if ctx.wants_keyboard_input() || self.confirm_trash.is_some() { (false, false, false, false, false, false, false, (false, false, false)) } else { k };
+        // J / L : 5 s en arrière / en avant (vidéo ou GIF animé) ; M : son coupé ou remis (vidéo)
+        let (kj, kl, km) = k.7;
+        if kj || kl {
+            let d = if kj { -5.0 } else { 5.0 };
+            if let (true, Some((_, pl))) = (video, self.vplay.as_mut()) {
+                pl.seek(pl.pos() + d);
+                self.zoom.wake(ui);
+            } else if let Some((_, g)) = self.gif_play.as_mut().filter(|g| gif && g.0 == path) {
+                g.skip(d);
+                self.zoom.wake(ui);
+            }
+        }
+        if km && video {
+            let muted = !self.cfg.player_muted;
+            self.save_now(|c| c.player_muted = muted);
+            if let Some((_, pl)) = self.vplay.as_ref() {
+                pl.set_volume(self.player_volume());
+            }
+            self.zoom.wake(ui);
+        }
         if k.0 {
             step = -1;
         }
@@ -635,13 +656,45 @@ impl App {
             } else {
                 ctx.animate_bool_with_time(egui::Id::new("slide_pill_bar"), false, 0.0);
             }
+            let mut full = false;
             if let (true, Some((_, pl))) = (video, self.vplay.as_mut()) {
                 let awake = self.zoom.awake(ui);
-                if vplayer::video_controls(ui, area, pl, &mut self.vscrub, awake, is_clip(&path)) {
+                let (mut vol, mut muted) = (self.cfg.player_volume.min(100), self.cfg.player_muted);
+                let out = vplayer::video_controls(ui, area, pl, &mut self.vscrub, awake, is_clip(&path), self.fullscreen, &mut vol, &mut muted);
+                if out.over {
                     self.zoom.wake(ui);
                 }
+                if out.volume {
+                    pl.set_volume(if muted { 0.0 } else { vol as f32 / 100.0 });
+                    self.cfg.player_volume = vol;
+                    self.cfg.player_muted = muted;
+                }
+                if out.commit {
+                    self.save_now(|c| {
+                        c.player_volume = vol;
+                        c.player_muted = muted;
+                    });
+                }
+                full = out.full;
             } else {
-                self.zoom.controls(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"));
+                // image ou GIF : plein écran au bout de la barre de zoom ; un GIF animé a aussi ±5 s
+                let anim = gif && self.gif_play.as_ref().is_some_and(|g| g.0 == path && g.1.total().is_some_and(|t| t.as_secs_f32() > 0.2));
+                let (mut back5, mut fwd5) = (false, false);
+                let fs = self.fullscreen;
+                self.zoom.controls_with(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"), if anim { 128.0 } else { 46.0 }, |ui| {
+                    if anim {
+                        back5 = ui.add(egui::Button::new(icons::BACK_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5 s en arrière (J)")).clicked();
+                        fwd5 = ui.add(egui::Button::new(icons::FWD_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5 s en avant (L)")).clicked();
+                    }
+                    let (icon, tip) = if fs { (icons::EXIT_FULLSCREEN, tr("Quitter le plein écran (F11)")) } else { (icons::FULLSCREEN, tr("Plein écran (F11)")) };
+                    full = ui.add(egui::Button::new(icon).min_size(vec2(34.0, 30.0))).on_hover_text(tip).clicked();
+                });
+                if let Some((_, g)) = self.gif_play.as_mut().filter(|_| back5 || fwd5) {
+                    g.skip(if back5 { -5.0 } else { 5.0 });
+                }
+            }
+            if full {
+                self.toggle_fullscreen(ctx);
             }
             if let Some(d) = go {
                 let n = pos as i32 + d;

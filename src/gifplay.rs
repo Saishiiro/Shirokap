@@ -13,12 +13,19 @@ use std::{
 enum Msg {
     /// durée d'un tour d'animation, et nombre d'images
     Info(Duration, usize),
-    /// une image, sa durée, et si c'est la dernière du tour
-    Frame(egui::ColorImage, Duration, bool),
+    /// une image (de la demande `gen`), le moment où elle commence dans le tour, sa durée, et si c'est la
+    /// dernière du tour
+    Frame(u64, egui::ColorImage, Duration, Duration, bool),
 }
 
 pub struct GifPlayer {
     rx: Receiver<Msg>,
+    /// demandes de déplacement (instant visé dans le tour, numéro de la demande)
+    seek: mpsc::Sender<(Duration, u64)>,
+    gen: u64,
+    /// image affichée : son début dans le tour et l'instant où elle est apparue
+    at: Duration,
+    shown_at: Instant,
     until: Instant,
     alive: bool,
     total: Option<Duration>,
@@ -44,6 +51,7 @@ impl GifPlayer {
         }
         // une image d'avance au plus : le fil attend que l'interface la prenne
         let (tx, rx) = mpsc::sync_channel(1);
+        let (seek, seek_rx) = mpsc::channel::<(Duration, u64)>();
         let p = path.to_path_buf();
         std::thread::spawn(move || {
             // un premier passage rapide (sans recomposer les images) donne la durée d'un tour
@@ -62,24 +70,52 @@ impl GifPlayer {
             if tx.send(Msg::Info(total, n)).is_err() || n <= 1 {
                 return; // pas animé : rien de plus à montrer
             }
-            // puis en boucle, jusqu'à ce que l'interface n'en veuille plus (GifPlayer lâché : envoi refusé)
-            loop {
+            // puis en boucle, jusqu'à ce que l'interface n'en veuille plus (GifPlayer lâché : envoi refusé).
+            // Un déplacement relit le GIF depuis le début, sans envoyer les images d'avant l'instant visé
+            // (chacune dépend des précédentes).
+            let (mut gen, mut skip) = (0u64, Duration::ZERO);
+            'tour: loop {
                 let Ok(f) = std::fs::File::open(&p) else { return };
                 let Ok(dec) = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(f)) else { return };
+                let mut start = Duration::ZERO;
                 for (k, fr) in dec.into_frames().enumerate() {
+                    if let Some((t, g)) = seek_rx.try_iter().last() {
+                        (gen, skip) = (g, t);
+                        continue 'tour;
+                    }
                     let Ok(fr) = fr else { return };
                     let (num, den) = fr.delay().numer_denom_ms();
                     let ms = num.checked_div(den).unwrap_or(100);
-                    let ms = if ms < 20 { 100 } else { ms };
+                    let d = Duration::from_millis(if ms < 20 { 100 } else { ms } as u64);
+                    if start + d <= skip {
+                        start += d;
+                        continue;
+                    }
+                    skip = Duration::ZERO;
                     let img = fr.into_buffer();
                     let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
-                    if tx.send(Msg::Frame(ci, Duration::from_millis(ms as u64), k + 1 == n)).is_err() {
+                    if tx.send(Msg::Frame(gen, ci, start, d, k + 1 == n)).is_err() {
                         return;
                     }
+                    start += d;
                 }
             }
         });
-        Some(Self { rx, until: Instant::now(), alive: true, total: None, frames: None, last_shown: false, loops: 0 })
+        Some(Self { rx, seek, gen: 0, at: Duration::ZERO, shown_at: Instant::now(), until: Instant::now(), alive: true, total: None, frames: None, last_shown: false, loops: 0 })
+    }
+
+    /// Où en est l'animation dans son tour.
+    pub fn position(&self) -> Duration {
+        self.at + self.shown_at.elapsed().min(self.until.saturating_duration_since(self.shown_at))
+    }
+
+    /// Avance ou recule de `secs` dans le tour (sans en sortir : au début ou à la fin au plus).
+    pub fn skip(&mut self, secs: f64) {
+        let Some(total) = self.total.filter(|_| self.alive && self.frames.unwrap_or(0) > 1) else { return };
+        let t = (self.position().as_secs_f64() + secs).clamp(0.0, (total.as_secs_f64() - 0.001).max(0.0));
+        self.gen += 1;
+        let _ = self.seek.send((Duration::from_secs_f64(t), self.gen));
+        self.until = Instant::now(); // la prochaine image arrive tout de suite
     }
 
     /// Durée d'un tour d'animation, une fois connue.
@@ -107,12 +143,15 @@ impl GifPlayer {
                         self.frames = Some(n);
                         continue;
                     }
-                    Ok(Msg::Frame(img, d, last)) => {
+                    Ok(Msg::Frame(g, ..)) if g != self.gen => continue, // d'avant un déplacement
+                    Ok(Msg::Frame(_, img, start, d, last)) => {
                         if self.last_shown {
                             self.loops += 1; // la dernière image du tour a fini d'être affichée
                         }
                         tex.set(img, opts);
                         self.until = now + d;
+                        self.at = start;
+                        self.shown_at = now;
                         self.last_shown = last;
                     }
                     Err(TryRecvError::Empty) => {

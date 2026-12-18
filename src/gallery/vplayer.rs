@@ -8,18 +8,49 @@ fn time_label(secs: f64) -> String {
     crate::vidcfg::clock(secs.max(0.0).floor() as u64)
 }
 
+/// Ce que la barre de lecture demande à la visionneuse.
+#[derive(Default)]
+pub(super) struct BarOut {
+    /// la souris est sur la barre (elle reste alors affichée)
+    pub over: bool,
+    /// passer en plein écran (ou en sortir)
+    pub full: bool,
+    /// le volume a changé (à appliquer tout de suite) ; `commit` : à garder dans les réglages
+    pub volume: bool,
+    pub commit: bool,
+}
+
+/// Petit bouton rond dessiné dans la barre (icône seule, cercle discret au survol).
+fn round_btn(ui: &mut egui::Ui, p: &egui::Painter, c: Pos2, id: &str, icon: &str, tip: &str) -> egui::Response {
+    let r = Rect::from_center_size(c, vec2(30.0, 30.0));
+    let resp = ui.interact(r, egui::Id::new(id), Sense::click());
+    let v = ui.visuals();
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), anim::HOVER);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if hk > 0.01 {
+        p.circle_filled(c, 15.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(hk));
+    }
+    p.text(c, Align2::CENTER_CENTER, icon, FontId::proportional(15.0), v.text_color());
+    resp.on_hover_text(tip)
+}
+
 /// Barre de lecture en bas de l'image. `awake` : la souris a bougé il y a peu (pendant la lecture, la
 /// barre se cache sinon). `scrub` : position de lecture qu'on glisse (et si la vidéo jouait avant).
-/// Renvoie vrai si la souris est sur la barre (elle reste alors affichée).
-pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scrub: &mut Option<bool>, awake: bool, clip: bool) -> bool {
+/// `full` : la visionneuse est en plein écran ; `vol` (0 à 100) et `muted` : le son du lecteur.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scrub: &mut Option<bool>, awake: bool, clip: bool, full: bool, vol: &mut u32, muted: &mut bool) -> BarOut {
+    let mut out = BarOut::default();
     let ctx = ui.ctx().clone();
-    let w = (area.width() - 48.0).clamp(200.0, 760.0);
+    let w = (area.width() - 48.0).clamp(260.0, 900.0);
     let bar = Rect::from_center_size(pos2(area.center().x, area.max.y - 18.0 - 23.0), vec2(w, 46.0));
     let over = ui.rect_contains_pointer(bar.expand(10.0));
+    out.over = over;
     let shown = awake || over || !pl.playing() || scrub.is_some();
     let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("video_bar"), shown, 0.3, egui::emath::easing::cubic_out);
     if k < 0.02 {
-        return false;
+        return out;
     }
     let bar = bar.translate(vec2(0.0, 12.0 * (1.0 - k)));
     let v = ui.visuals().clone();
@@ -44,15 +75,70 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     if rb.on_hover_text(tr("Lecture / pause (Espace)")).clicked() {
         pl.toggle();
     }
+    // 5 secondes en arrière / en avant
+    let cy = bar.center().y;
+    if round_btn(ui, &p, pos2(btn.max.x + 21.0, cy), "video_back5", icons::BACK_5, tr("5 s en arrière (J)")).clicked() {
+        pl.seek(pl.pos() - 5.0);
+    }
+    if round_btn(ui, &p, pos2(btn.max.x + 53.0, cy), "video_fwd5", icons::FWD_5, tr("5 s en avant (L)")).clicked() {
+        pl.seek(pl.pos() + 5.0);
+    }
+    // à droite : plein écran, puis le son (bouton muet et curseur)
+    let fs_icon = if full { icons::EXIT_FULLSCREEN } else { icons::FULLSCREEN };
+    let fs_tip = if full { tr("Quitter le plein écran (F11)") } else { tr("Plein écran (F11)") };
+    if round_btn(ui, &p, pos2(bar.max.x - 25.0, cy), "video_full", fs_icon, fs_tip).clicked() {
+        out.full = true;
+    }
+    let slider = Rect::from_min_max(pos2(bar.max.x - 50.0 - 70.0, cy - 3.0), pos2(bar.max.x - 50.0, cy + 3.0));
+    let silent = *muted || *vol == 0;
+    let vol_icon = if silent {
+        icons::VOLUME_X
+    } else if *vol < 50 {
+        icons::VOLUME_1
+    } else {
+        icons::SOUND
+    };
+    let mute_tip = if silent { tr("Remettre le son (M)") } else { tr("Couper le son (M)") };
+    if round_btn(ui, &p, pos2(slider.min.x - 20.0, cy), "video_mute", vol_icon, mute_tip).clicked() {
+        *muted = !*muted;
+        if !*muted && *vol == 0 {
+            *vol = 50;
+        }
+        out.volume = true;
+        out.commit = true;
+    }
+    let rs = ui.interact(slider.expand2(vec2(6.0, 12.0)), egui::Id::new("video_volume"), Sense::click_and_drag());
+    if rs.hovered() || rs.dragged() {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if let Some(px) = rs.interact_pointer_pos().filter(|_| rs.dragged() || rs.clicked()) {
+        let nv = (((px.x - slider.min.x) / slider.width()).clamp(0.0, 1.0) * 100.0).round() as u32;
+        if nv != *vol || *muted {
+            *vol = nv;
+            *muted = false;
+            out.volume = true;
+        }
+    }
+    if rs.drag_stopped() || rs.clicked() {
+        out.commit = true;
+    }
+    let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), anim::HOVER);
+    let track_v = slider.expand2(vec2(0.0, 1.0 * sk));
+    p.rect_filled(track_v, track_v.height() / 2.0, v.widgets.inactive.weak_bg_fill);
+    let fv = if *muted { 0.0 } else { *vol as f32 / 100.0 };
+    let done_v = Rect::from_min_max(track_v.min, pos2(track_v.min.x + track_v.width() * fv, track_v.max.y));
+    p.rect_filled(done_v, track_v.height() / 2.0, if *muted { v.weak_text_color() } else { acc });
+    p.circle_filled(pos2(done_v.max.x, cy), 4.5 + 1.5 * sk, if *muted { v.weak_text_color() } else { acc });
+    rs.on_hover_text(format!("{} %", if *muted { 0 } else { *vol }));
 
     // temps écoulé, barre de progression, durée (et l'étiquette « Clip »)
     let pos = pl.pos();
     let dur = pl.duration.max(0.001);
     let font = FontId::proportional(12.5);
-    let mut x = btn.max.x + 12.0;
+    let mut x = btn.max.x + 80.0;
     let cur = p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, time_label(pos), font.clone(), v.text_color());
     x = cur.max.x + 12.0;
-    let mut right = bar.max.x - 18.0;
+    let mut right = slider.min.x - 46.0;
     if clip {
         let g = p.layout_no_wrap("Clip".into(), FontId::new(11.5, egui::FontFamily::Name("bold".into())), on_accent(acc));
         let tag = Rect::from_min_size(pos2(right - g.size().x - 12.0, bar.center().y - g.size().y / 2.0 - 3.0), g.size() + vec2(12.0, 6.0));
@@ -99,7 +185,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
         p.rect_stroke(tip, 8.0, Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color));
         p.galley(tip.center() - g.size() / 2.0, g, v.text_color());
     }
-    over
+    out
 }
 
 /// Gros bouton de lecture au centre de l'image, quand la vidéo est en pause. Vrai si on clique dessus.

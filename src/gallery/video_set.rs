@@ -20,8 +20,12 @@ pub(super) struct VideoProto {
     /// confirmations ouvertes : capture de jeu, suppression du moteur
     ask_game: bool,
     ask_remove: bool,
+    ask_logs: bool,
+    ask_test: bool,
     /// écrans branchés (nom Windows, nom affiché), relus toutes les quelques secondes
     screens: Option<(std::time::Instant, Vec<(String, String)>)>,
+    /// micros branchés (identifiant, nom), relus de même
+    mics: Option<(std::time::Instant, Vec<(String, String)>)>,
 }
 
 /// Les écrans branchés : nom Windows (« \\.\DISPLAY2 ») et nom à afficher (modèle et définition).
@@ -114,8 +118,17 @@ fn preset_tile(ui: &mut egui::Ui, rect: Rect, on: bool, icon: &str, name: &str, 
 }
 
 impl App {
+    /// Volume du lecteur vidéo : 0 (muet) à 1 (tel quel).
+    pub(super) fn player_volume(&self) -> f32 {
+        if self.cfg.player_muted {
+            0.0
+        } else {
+            self.cfg.player_volume.min(100) as f32 / 100.0
+        }
+    }
+
     /// Change un réglage tout de suite (sans passer par « Enregistrer ») : sur le disque et ici.
-    fn save_now(&mut self, f: impl Fn(&mut Config)) {
+    pub(super) fn save_now(&mut self, f: impl Fn(&mut Config)) {
         let mut disk = Config::load();
         f(&mut disk);
         disk.save();
@@ -203,6 +216,7 @@ impl App {
             self.video_replay(ui);
             self.video_quality(ui);
             self.video_capture(ui);
+            self.video_sound(ui);
             self.video_after(ui);
         });
         self.video_dialogs(&ctx);
@@ -277,6 +291,14 @@ impl App {
 
     /// Moteur installé : activation, état en cours, test, dossier, suppression.
     fn video_engine_group(&mut self, ui: &mut egui::Ui) {
+        // moteur installé par une version précédente : les fichiers ajoutés depuis (filtre anti-bruit,
+        // licence d'OBS), une fois par session, en arrière-plan
+        static COMPLETE: std::sync::Once = std::sync::Once::new();
+        if obsrt::installed() {
+            COMPLETE.call_once(|| {
+                std::thread::spawn(obsrt::complete);
+            });
+        }
         if self.video.size.is_none() {
             self.video.size = Some(obsrt::installed_size());
         }
@@ -298,7 +320,11 @@ impl App {
         };
         let mut remove = false;
         let mut test = false;
+        let (mut ask_logs, mut ask_test) = (false, false);
         let busy = self.video.test.is_some() || self.video.removing.is_some();
+        // ce qu'OBS laisse derrière lui : son journal (et le compte rendu du test), la vidéo du test
+        let logs: u64 = [log_dir().join("obs.log"), log_dir().join("video-test.txt")].iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
+        let test_size = std::fs::metadata(obsrt::test_file()).map(|m| m.len()).ok();
         let v = &mut self.video;
         let c = &mut self.cfg;
         group(ui, tr("Moteur"), |ui, rows| {
@@ -324,7 +350,23 @@ impl App {
             if let Some((ok, m)) = &v.msg {
                 row_info(ui, rows, if *ok { icons::CHECK } else { icons::ALERT }, m);
             }
+            let desc = match test_size {
+                Some(t) => trf("Journal d'OBS : {0} · vidéo du test : {1}.", &[&human(logs), &human(t)]),
+                None => trf("Journal d'OBS : {0} · pas de vidéo de test.", &[&human(logs)]),
+            };
+            row(ui, rows, tr("Nettoyage"), &desc, |ui| {
+                ui.add_enabled_ui(!busy, |ui| {
+                    if ui.add_enabled_ui(test_size.is_some(), |ui| pill(ui, icons::TRASH, tr("Vidéo du test"))).inner.on_hover_text(tr("Supprimer la vidéo du test d'enregistrement")).clicked() {
+                        ask_test = true;
+                    }
+                    if ui.add_enabled_ui(logs > 0, |ui| pill(ui, icons::TRASH, tr("Journal d'OBS"))).inner.on_hover_text(tr("Vider le journal d'OBS")).clicked() {
+                        ask_logs = true;
+                    }
+                });
+            });
         });
+        self.video.ask_logs |= ask_logs;
+        self.video.ask_test |= ask_test;
         if test {
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
@@ -508,6 +550,68 @@ impl App {
         }
     }
 
+    fn video_sound(&mut self, ui: &mut egui::Ui) {
+        // micros branchés : relus toutes les 3 secondes, seulement quand le micro est activé
+        if self.cfg.video_mic && !self.video.mics.as_ref().is_some_and(|(at, _)| at.elapsed().as_secs() < 3) {
+            self.video.mics = Some((std::time::Instant::now(), crate::audiodev::mics()));
+        }
+        let mics = self.video.mics.as_ref().map(|(_, m)| m.clone()).unwrap_or_default();
+        let c = &mut self.cfg;
+        let slider = |ui: &mut egui::Ui, v: &mut u32| {
+            ui.spacing_mut().slider_width = 160.0;
+            ui.add(egui::Slider::new(v, 0..=200).suffix(" %"));
+        };
+        group(ui, tr("Son"), |ui, rows| {
+            toggle_row(ui, rows, tr("Son du PC"), tr("Ce qu'on entend sur le PC : le jeu, la musique, les appels…"), &mut c.video_audio);
+            ui.add_enabled_ui(c.video_audio, |ui| {
+                toggle_row(
+                    ui,
+                    rows,
+                    tr("Seulement le son du jeu"),
+                    tr("Quand un jeu est en plein écran sur l'écran filmé, seul son son est gardé (pas les appels, la musique ni les notifications). Sans jeu, c'est le son de tout le PC."),
+                    &mut c.video_audio_game,
+                );
+                row(ui, rows, tr("Volume du PC"), tr("100 % : tel quel."), |ui| slider(ui, &mut c.video_audio_vol));
+            });
+            toggle_row(ui, rows, tr("Micro"), tr("Ta voix dans les clips et les vidéos. Aussi dans le menu du tray."), &mut c.video_mic);
+            ui.add_enabled_ui(c.video_mic, |ui| {
+                row(ui, rows, tr("Micro utilisé"), tr("Celui de Windows, ou un micro précis."), |ui| {
+                    let label = |v: &str| -> String {
+                        if v == "default" || v.is_empty() {
+                            tr("Par défaut de Windows").to_string()
+                        } else {
+                            mics.iter().find(|(id, _)| id == v).map(|(_, n)| n.clone()).unwrap_or_else(|| tr("Micro débranché").to_string())
+                        }
+                    };
+                    egui::ComboBox::new("video_mic", "").width(240.0).selected_text(label(&c.video_mic_device)).show_ui(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        let mut opts = vec!["default".to_string()];
+                        opts.extend(mics.iter().map(|(id, _)| id.clone()));
+                        for v in opts {
+                            if menu_item(ui, icons::MIC, &label(&v), c.video_mic_device == v, "").clicked() {
+                                c.video_mic_device = v;
+                            }
+                        }
+                    });
+                });
+                row(ui, rows, tr("Volume du micro"), tr("100 % : tel quel."), |ui| slider(ui, &mut c.video_mic_vol));
+                let desc = if crate::obsrt::has_noise_filter() {
+                    tr("Enlève le souffle et les bruits de fond du micro (clavier, ventilateur).")
+                } else {
+                    tr("Enlève le souffle et les bruits de fond du micro (clavier, ventilateur). Le filtre se télécharge avec le moteur : il sera prêt au prochain démarrage du replay.")
+                };
+                toggle_row(ui, rows, tr("Réduction de bruit"), desc, &mut c.video_mic_noise);
+            });
+            toggle_row(
+                ui,
+                rows,
+                tr("Pistes séparées"),
+                tr("En plus du mélange (piste 1, lue partout) : le son du PC sur la piste 2 et le micro sur la piste 3, pour les régler à part au montage. Relance le replay."),
+                &mut c.video_tracks,
+            );
+        });
+    }
+
     fn video_after(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.cfg;
         group(ui, tr("Après un clip ou un enregistrement"), |ui, rows| {
@@ -542,6 +646,39 @@ impl App {
                     self.cfg.video_game = true;
                 }
                 Some(false) => self.video.ask_game = false,
+                None => {}
+            }
+        }
+        if self.video.ask_logs {
+            let lines = [tr("Il sert seulement à comprendre un problème d'enregistrement : vide-le après l'avoir envoyé si on te l'a demandé."), tr("OBS en recommence un au prochain démarrage du replay.")];
+            match confirm_dialog(ctx, "video_logs", icons::TRASH, tr("Vider le journal d'OBS ?"), &lines, tr("Vider"), true) {
+                Some(true) => {
+                    self.video.ask_logs = false;
+                    for f in ["obs.log", "video-test.txt"] {
+                        let p = log_dir().join(f);
+                        // encore ouvert par l'enregistreur : on le vide au lieu de le supprimer
+                        if std::fs::remove_file(&p).is_err() {
+                            let _ = std::fs::OpenOptions::new().write(true).open(&p).and_then(|f| f.set_len(0));
+                        }
+                    }
+                    self.video.msg = Some((true, tr("Journal d'OBS vidé.").to_string()));
+                }
+                Some(false) => self.video.ask_logs = false,
+                None => {}
+            }
+        }
+        if self.video.ask_test {
+            let lines = [tr("Elle ne sert qu'à vérifier que l'enregistrement marche. Tu pourras refaire un test quand tu veux.")];
+            match confirm_dialog(ctx, "video_test_del", icons::TRASH, tr("Supprimer la vidéo du test ?"), &lines, tr("Supprimer"), true) {
+                Some(true) => {
+                    self.video.ask_test = false;
+                    let p = obsrt::test_file();
+                    let _ = std::fs::remove_file(&p);
+                    let _ = std::fs::remove_file(thumb_path(&p));
+                    let _ = std::fs::remove_file(crate::vdec::meta_path(&p));
+                    self.video.msg = Some((true, tr("Vidéo du test supprimée.").to_string()));
+                }
+                Some(false) => self.video.ask_test = false,
                 None => {}
             }
         }

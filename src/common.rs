@@ -94,6 +94,16 @@ pub struct Config {
     pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
     pub video_notify: bool,       // petite notification après un clip ou un enregistrement
     pub video_preview: bool,      // aperçu flottant après un clip ou un enregistrement (à part de celui des captures)
+    pub video_audio: bool,        // son du PC dans les vidéos
+    pub video_audio_game: bool,   // seulement le son du jeu en plein écran (sinon tout le PC)
+    pub video_audio_vol: u32,     // volume du son du PC, en %
+    pub video_mic: bool,          // micro dans les vidéos
+    pub video_mic_device: String, // "default" (celui de Windows) ou l'identifiant d'un micro
+    pub video_mic_vol: u32,       // volume du micro, en %
+    pub video_mic_noise: bool,    // réduction de bruit du micro
+    pub video_tracks: bool,       // en plus du mélange : le son du PC et le micro chacun sur sa piste
+    pub player_volume: u32,       // volume du lecteur de la galerie, en %
+    pub player_muted: bool,       // lecteur de la galerie muet
 }
 
 /// Mode « efficacité » complet, celui du gestionnaire des tâches (la feuille verte) : économie d'énergie
@@ -242,6 +252,16 @@ impl Default for Config {
             video_game: false,
             video_notify: true,
             video_preview: false,
+            video_audio: true,
+            video_audio_game: false,
+            video_audio_vol: 100,
+            video_mic: false,
+            video_mic_device: "default".into(),
+            video_mic_vol: 100,
+            video_mic_noise: true,
+            video_tracks: false,
+            player_volume: 100,
+            player_muted: false,
         }
     }
 }

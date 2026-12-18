@@ -29,6 +29,7 @@ pub struct Zoom {
     anchor: Option<(Pos2, Vec2)>, // point écran à garder immobile pendant l'animation + point de l'image dessous
     started: bool,
     last_move: f64, // dernier mouvement de la souris au-dessus de l'image (pour afficher les contrôles)
+    extra_w: f32,   // place prise dans la barre par les boutons en plus de l'appelant
 }
 
 impl Default for Zoom {
@@ -42,6 +43,7 @@ impl Default for Zoom {
             anchor: None,
             started: false,
             last_move: -10.0,
+            extra_w: 0.0,
         }
     }
 }
@@ -213,8 +215,8 @@ impl Zoom {
         self.last_move = ui.input(|i| i.time);
     }
 
-    fn bar_rect(area: Rect) -> Rect {
-        let size = vec2(300.0, 42.0);
+    fn bar_rect(&self, area: Rect) -> Rect {
+        let size = vec2(300.0 + self.extra_w, 42.0);
         Rect::from_center_size(pos2(area.center().x, area.max.y - 18.0 - size.y / 2.0), size)
     }
 
@@ -222,13 +224,19 @@ impl Zoom {
     /// de dessiner ou de cacher la souris dessous.
     pub fn over_controls(&self, ui: &egui::Ui, area: Rect) -> bool {
         let now = ui.input(|i| i.time);
-        now - self.last_move < 2.2 && ui.rect_contains_pointer(Self::bar_rect(area).expand(6.0))
+        now - self.last_move < 2.2 && ui.rect_contains_pointer(self.bar_rect(area).expand(6.0))
     }
 
     pub fn controls(&mut self, ui: &mut egui::Ui, area: Rect, hint: &str) {
+        self.controls_with(ui, area, hint, 0.0, |_| {});
+    }
+
+    /// Comme `controls`, avec des boutons en plus au bout de la barre (`extra_w` : leur largeur).
+    pub fn controls_with(&mut self, ui: &mut egui::Ui, area: Rect, hint: &str, extra_w: f32, extra: impl FnOnce(&mut egui::Ui)) {
+        self.extra_w = extra_w;
         let ctx = ui.ctx().clone();
         let now = ui.input(|i| i.time);
-        let bar = Self::bar_rect(area);
+        let bar = self.bar_rect(area);
         let over = ui.rect_contains_pointer(bar.expand(12.0));
         if over {
             self.last_move = now;
@@ -274,6 +282,10 @@ impl Zoom {
         cu.separator();
         if cu.add_enabled(!self.fit, egui::Button::new(format!("{}  {}", crate::icons::FIT, tr("Ajuster"))).min_size(vec2(0.0, 30.0))).on_hover_text(tr("Adapter à la fenêtre (0)")).clicked() {
             self.fit();
+        }
+        if extra_w > 0.0 {
+            cu.separator();
+            extra(&mut cu);
         }
     }
 }
