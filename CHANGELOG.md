@@ -12,6 +12,7 @@
   - **Recording**: **Ctrl+F10** starts and stops it. The file stays readable even if the PC stops while recording.
   - **Presets** Light (720p, 30 fps), Standard (1080p, 60 fps) and Quality (1080p, 60 fps, sharper), **Custom**: encoder (GPU or CPU, and which graphics card when the PC has several), format (H.264, HEVC, AV1), sharpness, frame rate, resolution.
   - The graphics card encodes (NVIDIA, AMD or Intel), otherwise the processor.
+  - No sound yet: videos and clips have a silent audio track for now. Sound (PC audio, and the microphone if you want) comes in 1.5.1.
   - Optional **game capture** (injection), with a warning: some anti-cheats may block or flag it.
   - Tray icon: a small dot while the replay runs, a red dot while recording. "Video" menu in the tray (both styles): save a clip, start / stop recording, replay buffer. "Video capture" in the tray's Settings turns video on or off. In the modern menu, the big tiles are Screen, Region, **Record** (red **Stop** with the time while recording) and **Clip** with video on, Screen, Region, **OCR** and **GIF** without.
   - **Discreet notification** at the top of the screen after a clip or a recording (can be turned off), and an optional **floating preview** for clips and videos, separate from the one for captures and GIFs (Copy, Play, Folder, Delete). With "Sound" on, clips and the start and end of a recording have their own sounds, distinct from the screenshot beep.
@@ -275,6 +276,7 @@ First stable release.
   - **Enregistrement** : **Ctrl+F10** le démarre et l'arrête. Le fichier reste lisible même si le PC s'arrête pendant l'enregistrement.
   - **Préréglages** Léger (720p, 30 i/s), Standard (1080p, 60 i/s) et Qualité (1080p, 60 i/s, plus net) ; **Personnalisé** : encodeur (GPU ou CPU, et quelle carte graphique quand le PC en a plusieurs), format (H.264, HEVC, AV1), netteté, images par seconde, définition.
   - La carte graphique encode (NVIDIA, AMD ou Intel), sinon le processeur.
+  - Pas encore de son : pour l'instant, vidéos et clips ont une piste audio muette. Le son (celui du PC, et le micro si on veut) arrive en 1.5.1.
   - **Capture de jeu** (injection) au choix, avec un avertissement : certains anti-triche peuvent la bloquer ou la signaler.
   - Icône du tray : une petite pastille pendant le replay, une pastille rouge pendant un enregistrement. Menu « Vidéo » dans le tray (les deux styles) : garder un clip, démarrer / arrêter l'enregistrement, replay buffer. « Capture vidéo » dans les Réglages du tray active ou coupe la vidéo. Dans le menu moderne, les grandes tuiles sont Écran, Zone, **Enregistrer** (**Arrêter** en rouge avec la durée pendant un enregistrement) et **Clip** avec la vidéo, Écran, Zone, **OCR** et **GIF** sans.
   - **Notification discrète** en haut de l'écran après un clip ou un enregistrement (désactivable), et un **aperçu flottant** au choix pour les clips et les vidéos, à part de celui des captures et des GIF (Copier, Lire, Dossier, Supprimer). Avec « Bip sonore », un clip et le début et la fin d'un enregistrement ont leurs propres sons, différents du bip des captures.
