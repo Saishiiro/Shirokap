@@ -123,3 +123,5 @@ pub const VOLUME_X: &str = "\u{f776}"; // volume-x
 pub const VOLUME_1: &str = "\u{f777}"; // volume-1
 pub const BACK_5: &str = "\u{f778}"; // rotate-ccw
 pub const FWD_5: &str = "\u{f779}"; // rotate-cw
+pub const HEADPHONES: &str = "\u{f77a}"; // headphones
+pub const AUDIO_LINES: &str = "\u{f77b}"; // audio-lines

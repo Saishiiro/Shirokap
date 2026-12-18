@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 718] = [
+pub static TABLE: [[&str; 5]; 722] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -721,4 +721,8 @@ pub static TABLE: [[&str; 5]; 718] = [
     ["Couper le son (M)", "Mute (M)", "Silenciar (M)", "Stumm (M)", "静音 (M)"],
     ["Police Inter © Rasmus Andersson (SIL Open Font License 1.1) · icônes Lucide © Lucide Icons and Contributors (licence ISC) · moteur vidéo OBS Studio © OBS Project (GPL-2.0 ou ultérieure).", "Inter font © Rasmus Andersson (SIL Open Font License 1.1) · Lucide icons © Lucide Icons and Contributors (ISC license) · OBS Studio video engine © OBS Project (GPL-2.0 or later).", "Fuente Inter © Rasmus Andersson (SIL Open Font License 1.1) · iconos Lucide © Lucide Icons and Contributors (licencia ISC) · motor de vídeo OBS Studio © OBS Project (GPL-2.0 o posterior).", "Schrift Inter © Rasmus Andersson (SIL Open Font License 1.1) · Lucide-Icons © Lucide Icons and Contributors (ISC-Lizenz) · Video-Engine OBS Studio © OBS Project (GPL-2.0 oder neuer).", "Inter 字体 © Rasmus Andersson（SIL Open Font License 1.1）· Lucide 图标 © Lucide Icons and Contributors（ISC 许可）· 视频引擎 OBS Studio © OBS Project（GPL-2.0 或更高版本）。"],
     ["Moteur vidéo OBS Studio © OBS Project, téléchargé depuis ses versions officielles. Texte officiel, en anglais.", "OBS Studio video engine © OBS Project, downloaded from its official releases. Official text, in English.", "Motor de vídeo OBS Studio © OBS Project, descargado de sus versiones oficiales. Texto oficial, en inglés.", "Video-Engine OBS Studio © OBS Project, aus den offiziellen Versionen geladen. Offizieller Text, auf Englisch.", "视频引擎 OBS Studio © OBS Project，从其官方发布下载。官方文本，英文。"],
+    ["Pistes audio", "Audio tracks", "Pistas de audio", "Audiospuren", "音轨"],
+    ["Mélange", "Mix", "Mezcla", "Mix", "混音"],
+    ["Piste {0}", "Track {0}", "Pista {0}", "Spur {0}", "音轨 {0}"],
+    ["Jouer ou couper cette piste", "Play or mute this track", "Reproducir o silenciar esta pista", "Diese Spur abspielen oder stummschalten", "播放或静音此音轨"],
 ];

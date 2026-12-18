@@ -137,6 +137,8 @@ struct App {
     vplay_failed: bool,
     /// position de lecture qu'on glisse : la vidéo jouait-elle avant ?
     vscrub: Option<bool>,
+    /// volume de chaque piste audio dans le lecteur (0 à 1), pour toute la séance
+    vtrack_vol: [f32; 8],
     /// durée des vidéos de la grille (notée avec leur vignette)
     durs: HashMap<PathBuf, Option<f64>>,
     zoom: crate::zoom::Zoom,
@@ -289,6 +291,7 @@ impl App {
             vplay: None,
             vplay_failed: false,
             vscrub: None,
+            vtrack_vol: [1.0; 8],
             durs: HashMap::new(),
             zoom: Default::default(),
             autostart: autostart_enabled(),

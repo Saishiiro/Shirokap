@@ -242,7 +242,12 @@ impl App {
         }
         if video {
             if self.vplay.as_ref().map(|v| v.0 != path).unwrap_or(true) {
+                let tvol = self.vtrack_vol;
                 self.vplay = crate::vdec::Player::open(&path, self.player_volume()).map(|mut p| {
+                    // le volume de chaque piste, gardé d'une vidéo à l'autre (le mélange joue seul au départ)
+                    for (k, v) in tvol.iter().enumerate().take(p.audio_tracks()) {
+                        p.set_track_volume(k, *v);
+                    }
                     p.play(); // un clip se lit tout de suite
                     (path.clone(), p)
                 });
@@ -486,8 +491,9 @@ impl App {
         if km && video {
             let muted = !self.cfg.player_muted;
             self.save_now(|c| c.player_muted = muted);
-            if let Some((_, pl)) = self.vplay.as_ref() {
-                pl.set_volume(self.player_volume());
+            let v = self.player_volume();
+            if let Some((_, pl)) = self.vplay.as_mut() {
+                pl.set_volume(v);
             }
             self.zoom.wake(ui);
         }
@@ -660,7 +666,7 @@ impl App {
             if let (true, Some((_, pl))) = (video, self.vplay.as_mut()) {
                 let awake = self.zoom.awake(ui);
                 let (mut vol, mut muted) = (self.cfg.player_volume.min(100), self.cfg.player_muted);
-                let out = vplayer::video_controls(ui, area, pl, &mut self.vscrub, awake, is_clip(&path), self.fullscreen, &mut vol, &mut muted);
+                let out = vplayer::video_controls(ui, area, pl, &mut self.vscrub, awake, is_clip(&path), self.fullscreen, &mut vol, &mut muted, &mut self.vtrack_vol);
                 if out.over {
                     self.zoom.wake(ui);
                 }

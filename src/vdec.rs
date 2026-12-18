@@ -262,7 +262,18 @@ pub struct Player {
     ended: bool,
     /// une image a déjà été montrée
     pub shown: bool,
-    /// son de la vidéo (pas de piste audio : rien)
+    /// pistes audio du fichier : la 1 (le mélange) jouée seule au départ ; avec les pistes séparées, on
+    /// peut écouter à la place le son du PC, le micro, ou les deux
+    tracks: Vec<Track>,
+    /// volume général (0 à 1), appliqué à chaque piste par-dessus le sien
+    volume: f32,
+    path: std::path::PathBuf,
+}
+
+/// Une piste audio du lecteur : jouée ou non, son volume, et le fil qui la joue quand elle l'est.
+struct Track {
+    on: bool,
+    volume: f32,
     sound: Option<Sound>,
 }
 
@@ -271,16 +282,17 @@ impl Player {
     pub fn open(path: &Path, volume: f32) -> Option<Player> {
         let (cmd, cmd_rx) = mpsc::channel::<Cmd>();
         let (tx, rx) = mpsc::sync_channel::<Msg>(3);
-        let (info_tx, info_rx) = mpsc::channel::<Option<f64>>();
-        let path_sound = path.to_path_buf();
+        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, usize)>>();
         let path = path.to_path_buf();
+        let path_decode = path.clone();
         std::thread::spawn(move || {
             crate::common::thread_role("video decode");
+            let path = path_decode;
             let Some(mut r) = Reader::open(&path, MAX) else {
                 let _ = info_tx.send(None);
                 return;
             };
-            let _ = info_tx.send(Some(r.duration));
+            let _ = info_tx.send(Some((r.duration, unsafe { audio_streams(&r.r) }.len())));
             let mut gen = 0u64;
             let mut skip_to = 0.0f64;
             let mut ended = false;
@@ -337,9 +349,13 @@ impl Player {
                 }
             }
         });
-        let duration = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
-        let sound = Some(Sound::open(&path_sound, volume));
-        Some(Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, sound })
+        let (duration, n) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
+        let tracks = (0..n).map(|_| Track { on: false, volume: 1.0, sound: None }).collect();
+        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, path: path.clone() };
+        if n > 0 {
+            p.set_track(0, true);
+        }
+        Some(p)
     }
 
     pub fn playing(&self) -> bool {
@@ -364,23 +380,71 @@ impl Player {
             self.seek(0.0); // fini : on recommence
         }
         self.since = Some(Instant::now());
-        if let Some(s) = &self.sound {
-            s.send(ACmd::Play(self.base, Instant::now()));
+        self.to_sound(|| ACmd::Play(self.base, Instant::now()));
+    }
+
+    /// Envoie la même demande à chaque piste jouée.
+    fn to_sound(&self, c: impl Fn() -> ACmd) {
+        for t in &self.tracks {
+            if let Some(s) = &t.sound {
+                s.send(c());
+            }
+        }
+    }
+
+    /// Nombre de pistes audio du fichier.
+    pub fn audio_tracks(&self) -> usize {
+        self.tracks.len()
+    }
+
+    /// Piste `k` : jouée ou non, et son volume (0 à 1).
+    pub fn track(&self, k: usize) -> (bool, f32) {
+        self.tracks.get(k).map(|t| (t.on, t.volume)).unwrap_or((false, 0.0))
+    }
+
+    /// Joue ou coupe la piste `k` (son fil part ou s'arrête ; elle reprend à la position de lecture).
+    pub fn set_track(&mut self, k: usize, on: bool) {
+        let (volume, playing, pos) = (self.volume, self.playing(), self.pos());
+        let Some(t) = self.tracks.get_mut(k) else { return };
+        if on == t.on {
+            return;
+        }
+        t.on = on;
+        if on {
+            let s = Sound::open(&self.path, k, volume * t.volume);
+            if playing {
+                s.send(ACmd::Play(pos, Instant::now()));
+            }
+            t.sound = Some(s);
+        } else {
+            t.sound = None; // le fil s'arrête
+        }
+    }
+
+    /// Volume de la piste `k` (0 à 1).
+    pub fn set_track_volume(&mut self, k: usize, v: f32) {
+        let volume = self.volume;
+        if let Some(t) = self.tracks.get_mut(k) {
+            t.volume = v.clamp(0.0, 1.0);
+            if let Some(s) = &t.sound {
+                s.send(ACmd::Volume(volume * t.volume));
+            }
         }
     }
 
     pub fn pause(&mut self) {
         self.base = self.pos();
         self.since = None;
-        if let Some(s) = &self.sound {
-            s.send(ACmd::Pause);
-        }
+        self.to_sound(|| ACmd::Pause);
     }
 
     /// Volume du son : 0 (muet) à 1 (tel quel).
-    pub fn set_volume(&self, v: f32) {
-        if let Some(s) = &self.sound {
-            s.send(ACmd::Volume(v.clamp(0.0, 1.0)));
+    pub fn set_volume(&mut self, v: f32) {
+        self.volume = v.clamp(0.0, 1.0);
+        for t in &self.tracks {
+            if let Some(s) = &t.sound {
+                s.send(ACmd::Volume(self.volume * t.volume));
+            }
         }
     }
 
@@ -399,9 +463,7 @@ impl Player {
         self.base = t;
         if self.since.is_some() {
             self.since = Some(Instant::now());
-            if let Some(s) = &self.sound {
-                s.send(ACmd::Play(t, Instant::now()));
-            }
+            self.to_sound(|| ACmd::Play(t, Instant::now()));
         }
         self.pending = None;
         self.waiting = true;
@@ -448,9 +510,7 @@ impl Player {
             if self.ended && self.pending.is_none() && now >= self.duration - 0.02 {
                 self.base = self.duration;
                 self.since = None; // fin de la vidéo : pause sur la dernière image
-                if let Some(s) = &self.sound {
-                    s.send(ACmd::Pause);
-                }
+                self.to_sound(|| ACmd::Pause);
             }
             ctx.request_repaint_after(Duration::from_millis(8));
         } else if self.waiting {
@@ -482,21 +542,21 @@ enum ACmd {
     Volume(f32),
 }
 
-/// Son d'une vidéo : un fil décode sa première piste audio (le mélange) et la joue par le système
-/// (WASAPI, sortie par défaut). L'image garde la main : à chaque lecture ou déplacement, le son repart
-/// du même instant. Pas de piste audio : pas de fil.
+/// Son d'une piste audio de la vidéo : un fil la décode et la joue par le système (WASAPI, sortie par
+/// défaut). L'image garde la main : à chaque lecture ou déplacement, le son repart du même instant.
+/// Plusieurs pistes jouées en même temps : un fil chacune, Windows les mélange.
 struct Sound {
     cmd: mpsc::Sender<ACmd>,
 }
 
 impl Sound {
     /// Ne bloque pas : le fil ouvre la piste et la sortie, les demandes faites entre-temps attendent.
-    fn open(path: &Path, volume: f32) -> Sound {
+    fn open(path: &Path, track: usize, volume: f32) -> Sound {
         let (cmd, rx) = mpsc::channel::<ACmd>();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
             crate::common::thread_role("video sound");
-            if let Some(mut out) = AudioOut::open(&path, volume) {
+            if let Some(mut out) = AudioOut::open(&path, track, volume) {
                 out.run(rx);
             }
         });
@@ -508,22 +568,23 @@ impl Sound {
     }
 }
 
-/// La première piste audio du fichier (le mélange, avec les pistes séparées), par son numéro : Media
-/// Foundation, pour « la première piste audio », peut en prendre une autre quand toutes sont activées
-/// (avec les pistes séparées, il jouait le micro seul).
-unsafe fn first_audio(r: &IMFSourceReader) -> Option<u32> {
+/// Les pistes audio du fichier, par leur numéro de flux, dans l'ordre (la 1 : le mélange, avec les pistes
+/// séparées). Par numéro : Media Foundation, pour « la première piste audio », peut en prendre une autre
+/// quand toutes sont activées (avec les pistes séparées, il jouait le micro seul).
+unsafe fn audio_streams(r: &IMFSourceReader) -> Vec<u32> {
+    let mut out = Vec::new();
     for i in 0..64u32 {
         match r.GetNativeMediaType(i, 0) {
             Ok(mt) => {
                 if mt.GetGUID(&MF_MT_MAJOR_TYPE).ok() == Some(MFMediaType_Audio) {
-                    return Some(i);
+                    out.push(i);
                 }
             }
-            Err(e) if e.code() == MF_E_INVALIDSTREAMNUMBER => return None,
+            Err(e) if e.code() == MF_E_INVALIDSTREAMNUMBER => break,
             Err(_) => {}
         }
     }
-    None
+    out
 }
 
 /// Lecteur de la piste audio et sortie vers les haut-parleurs (dans le fil du son).
@@ -543,7 +604,7 @@ struct AudioOut {
 }
 
 impl AudioOut {
-    fn open(path: &Path, volume: f32) -> Option<AudioOut> {
+    fn open(path: &Path, track: usize, volume: f32) -> Option<AudioOut> {
         use windows::Win32::{
             Media::Audio::{eConsole, eRender, IAudioClient, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX},
             System::Com::{CoCreateInstance, CLSCTX_ALL},
@@ -552,7 +613,7 @@ impl AudioOut {
         unsafe {
             // la piste audio, décodée en nombres flottants
             let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None).ok()?;
-            let stream = first_audio(&r)?;
+            let stream = *audio_streams(&r).get(track)?;
             let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
             r.SetStreamSelection(stream, true).ok()?;
             let mt = MFCreateMediaType().ok()?;

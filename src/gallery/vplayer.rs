@@ -38,18 +38,23 @@ fn round_btn(ui: &mut egui::Ui, p: &egui::Painter, c: Pos2, id: &str, icon: &str
 
 /// Barre de lecture en bas de l'image. `awake` : la souris a bougé il y a peu (en plein écran, pendant
 /// la lecture, la barre se cache sinon). `scrub` : position de lecture qu'on glisse (et si la vidéo jouait avant).
-/// `full` : la visionneuse est en plein écran ; `vol` (0 à 100) et `muted` : le son du lecteur.
+/// `full` : la visionneuse est en plein écran ; `vol` (0 à 100) et `muted` : le son du lecteur ; `tvol` : le
+/// volume de chaque piste audio (0 à 1), gardé d'une vidéo à l'autre.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scrub: &mut Option<bool>, awake: bool, clip: bool, full: bool, vol: &mut u32, muted: &mut bool) -> BarOut {
+pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scrub: &mut Option<bool>, awake: bool, clip: bool, full: bool, vol: &mut u32, muted: &mut bool, tvol: &mut [f32; 8]) -> BarOut {
     let mut out = BarOut::default();
     let ctx = ui.ctx().clone();
+    // la fenêtre des pistes audio (avec les pistes séparées) : ouverte, elle garde la barre affichée
+    let n = pl.audio_tracks();
+    let open_id = egui::Id::new("video_tracks_open");
+    let mut tracks_open = n > 1 && ctx.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     let w = (area.width() - 48.0).clamp(260.0, 900.0);
     let bar = Rect::from_center_size(pos2(area.center().x, area.max.y - 18.0 - 23.0), vec2(w, 46.0));
     let over = ui.rect_contains_pointer(bar.expand(10.0));
     out.over = over;
     // fenêtre normale : la barre reste ; plein écran : elle se cache quand la souris ne bouge plus
     // pendant la lecture (le pointeur aussi), et revient dès qu'elle bouge
-    let shown = !full || awake || over || !pl.playing() || scrub.is_some();
+    let shown = !full || awake || over || !pl.playing() || scrub.is_some() || tracks_open;
     if !shown && ui.rect_contains_pointer(area) {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
@@ -135,6 +140,16 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     p.rect_filled(done_v, track_v.height() / 2.0, if *muted { v.weak_text_color() } else { acc });
     p.circle_filled(pos2(done_v.max.x, cy), 4.5 + 1.5 * sk, if *muted { v.weak_text_color() } else { acc });
     rs.on_hover_text(format!("{} %", if *muted { 0 } else { *vol }));
+    // pistes audio : le bouton (la fenêtre est dessinée à la fin, par-dessus le reste)
+    let tb = pos2(slider.min.x - 52.0, cy);
+    if n > 1 {
+        if tracks_open {
+            p.circle_filled(tb, 15.0, v.widgets.hovered.weak_bg_fill);
+        }
+        if round_btn(ui, &p, tb, "video_tracks", icons::HEADPHONES, tr("Pistes audio")).clicked() {
+            tracks_open = !tracks_open;
+        }
+    }
 
     // temps écoulé, barre de progression, durée (et l'étiquette « Clip »)
     let pos = pl.pos();
@@ -143,7 +158,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     let mut x = btn.max.x + 80.0;
     let cur = p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, time_label(pos), font.clone(), v.text_color());
     x = cur.max.x + 12.0;
-    let mut right = slider.min.x - 46.0;
+    let mut right = slider.min.x - 46.0 - if n > 1 { 32.0 } else { 0.0 };
     if clip {
         let g = p.layout_no_wrap("Clip".into(), FontId::new(11.5, egui::FontFamily::Name("bold".into())), on_accent(acc));
         let tag = Rect::from_min_size(pos2(right - g.size().x - 12.0, bar.center().y - g.size().y / 2.0 - 3.0), g.size() + vec2(12.0, 6.0));
@@ -190,7 +205,115 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
         p.rect_stroke(tip, 8.0, Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color));
         p.galley(tip.center() - g.size() / 2.0, g, v.text_color());
     }
+    if n > 1 {
+        if tracks_open && track_menu(ui, &p, &v, acc, area, tb, pl, tvol, &mut tracks_open) {
+            out.over = true;
+        }
+        ctx.data_mut(|d| d.insert_temp(open_id, tracks_open));
+    }
     out
+}
+
+/// Nom et icône de la piste `k` sur `n`. Trois pistes : celles de Shirokap avec les pistes séparées (le
+/// mélange, le son du PC, le micro) ; sinon, des pistes numérotées.
+fn track_label(n: usize, k: usize) -> (String, &'static str) {
+    if n == 3 {
+        match k {
+            0 => (tr("Mélange").to_string(), icons::AUDIO_LINES),
+            1 => (tr("Son du PC").to_string(), icons::HEADPHONES),
+            _ => (tr("Micro").to_string(), icons::MIC),
+        }
+    } else {
+        (trf("Piste {0}", &[&(k + 1)]), icons::AUDIO_LINES)
+    }
+}
+
+/// La piste `k` cliquée. Le mélange (piste 1) se joue seul ; une autre piste choisie le remplace (on peut
+/// en écouter plusieurs ensemble), et il revient quand plus aucune ne l'est.
+fn toggle_track(pl: &mut Player, k: usize, n: usize) {
+    if k == 0 {
+        pl.set_track(0, true);
+        for j in 1..n {
+            pl.set_track(j, false);
+        }
+    } else {
+        let on = pl.track(k).0;
+        pl.set_track(k, !on);
+        let others = (1..n).any(|j| pl.track(j).0);
+        pl.set_track(0, !others);
+    }
+}
+
+/// Fenêtre des pistes audio, au-dessus de son bouton (`anchor`) : chaque piste, jouée ou non, et son
+/// volume. Un clic à côté la ferme. Vrai si la souris est dessus.
+#[allow(clippy::too_many_arguments)]
+fn track_menu(ui: &mut egui::Ui, p: &egui::Painter, v: &egui::Visuals, acc: Color32, area: Rect, anchor: Pos2, pl: &mut Player, tvol: &mut [f32; 8], open: &mut bool) -> bool {
+    let ctx = ui.ctx().clone();
+    let n = pl.audio_tracks().min(tvol.len());
+    let (row_h, pad, sep, w) = (34.0, 8.0, 9.0, 290.0);
+    let h = pad * 2.0 + row_h * n as f32 + sep;
+    // au-dessus de la barre (son haut est 23 px au-dessus de son centre), calée à droite du bouton
+    let right = (anchor.x + 60.0).min(area.max.x - 12.0);
+    let bottom = anchor.y - 23.0 - 10.0;
+    let menu = Rect::from_min_max(pos2((right - w).max(area.min.x + 12.0), bottom - h), pos2(right, bottom));
+    let ptr = ctx.input(|i| i.pointer.interact_pos());
+    if ctx.input(|i| i.pointer.any_pressed()) && ptr.is_some_and(|q| !menu.contains(q) && q.distance(anchor) > 16.0) {
+        *open = false;
+        return false;
+    }
+    // la fenêtre prend les clics à sa place (pas de lecture / pause sur l'image dessous)
+    let blocker = ui.interact(menu, egui::Id::new("video_tracks_menu"), Sense::click_and_drag());
+    let over = blocker.hovered() || ui.rect_contains_pointer(menu);
+    let shadow = egui::epaint::Shadow { offset: vec2(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(90) };
+    p.add(shadow.as_shape(menu, 14.0));
+    p.rect_filled(menu, 14.0, v.window_fill.gamma_multiply(0.97));
+    p.rect_stroke(menu, 14.0, Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color));
+    for k in 0..n {
+        let y0 = menu.min.y + pad + row_h * k as f32 + if k > 0 { sep } else { 0.0 };
+        let row = Rect::from_min_size(pos2(menu.min.x + 6.0, y0), vec2(w - 12.0, row_h));
+        if k == 1 {
+            // le mélange, puis les pistes séparées
+            let y = y0 - sep / 2.0;
+            p.line_segment([pos2(menu.min.x + 14.0, y), pos2(menu.max.x - 14.0, y)], Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color));
+        }
+        let slider = Rect::from_min_max(pos2(row.max.x - 62.0 - 92.0, row.center().y - 3.0), pos2(row.max.x - 62.0, row.center().y + 3.0));
+        // nom et icône : un clic joue ou coupe la piste
+        let lab = Rect::from_min_max(row.min, pos2(slider.min.x - 12.0, row.max.y));
+        let rl = ui.interact(lab, egui::Id::new(("video_track", k)), Sense::click());
+        if rl.hovered() {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+            p.rect_filled(lab, 9.0, v.widgets.hovered.weak_bg_fill);
+        }
+        if rl.on_hover_text(tr("Jouer ou couper cette piste")).clicked() {
+            toggle_track(pl, k, n);
+        }
+        // volume de la piste
+        let rs = ui.interact(slider.expand2(vec2(6.0, 10.0)), egui::Id::new(("video_track_vol", k)), Sense::click_and_drag());
+        if rs.hovered() || rs.dragged() {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if let Some(px) = rs.interact_pointer_pos().filter(|_| rs.dragged() || rs.clicked()) {
+            let nv = (((px.x - slider.min.x) / slider.width()).clamp(0.0, 1.0) * 100.0).round() / 100.0;
+            pl.set_track_volume(k, nv);
+            if let Some(t) = tvol.get_mut(k) {
+                *t = nv;
+            }
+        }
+        let (on, vol) = pl.track(k);
+        let (name, icon) = track_label(n, k);
+        let col = if on { v.text_color() } else { v.weak_text_color() };
+        p.text(pos2(lab.min.x + 15.0, row.center().y), Align2::CENTER_CENTER, if on { icon } else { icons::VOLUME_X }, FontId::proportional(15.0), if on { acc } else { col });
+        p.text(pos2(lab.min.x + 34.0, row.center().y), Align2::LEFT_CENTER, name, FontId::proportional(13.5), col);
+        let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), anim::HOVER);
+        let tr_v = slider.expand2(vec2(0.0, 1.0 * sk));
+        p.rect_filled(tr_v, tr_v.height() / 2.0, v.widgets.inactive.weak_bg_fill);
+        let done = Rect::from_min_max(tr_v.min, pos2(tr_v.min.x + tr_v.width() * vol, tr_v.max.y));
+        let fill = if on { acc } else { v.weak_text_color() };
+        p.rect_filled(done, tr_v.height() / 2.0, fill);
+        p.circle_filled(pos2(done.max.x, row.center().y), 4.5 + 1.5 * sk, fill);
+        p.text(pos2(row.max.x - 8.0, row.center().y), Align2::RIGHT_CENTER, format!("{} %", (vol * 100.0).round() as u32), FontId::proportional(12.5), col);
+    }
+    over
 }
 
 /// Gros bouton de lecture au centre de l'image, quand la vidéo est en pause. Vrai si on clique dessus.
