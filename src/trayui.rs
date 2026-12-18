@@ -235,12 +235,22 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
     }
     let mut menu = vec![
         It::Header { sub: today, paused },
-        It::Tiles(vec![
-            tile("snap", icons::CAMERA, tr("Écran")),
-            tile("zone", icons::ZONE, tr("Zone")),
-            tile("gallery", icons::GALLERY, tr("Galerie")),
-            tile("pick", icons::PIPETTE, tr("Pipette")),
-        ]),
+        It::Tiles(if cfg.video && crate::obsrt::installed() {
+            // vidéo activée : l'enregistrement et le clip à la place de la galerie et de la pipette
+            vec![
+                tile("snap", icons::CAMERA, tr("Écran")),
+                tile("zone", icons::ZONE, tr("Zone")),
+                tile("record", icons::RECORD, tr("Enregistrer|vidéo")),
+                tile("clip", icons::CLIP, tr("Clip")),
+            ]
+        } else {
+            vec![
+                tile("snap", icons::CAMERA, tr("Écran")),
+                tile("zone", icons::ZONE, tr("Zone")),
+                tile("gallery", icons::GALLERY, tr("Galerie")),
+                tile("pick", icons::PIPETTE, tr("Pipette")),
+            ]
+        }),
         It::Sep,
         It::Sub {
             icon: icons::CAMERA,
@@ -297,7 +307,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
     ];
     // vidéo, une fois activée : clip, enregistrement, replay (sous « Capturer »)
     if cfg.video && crate::obsrt::installed() {
-        let mut video = It::Sub {
+        let video = It::Sub {
             icon: icons::VIDEO,
             label: String::new(),
             kids: vec![
@@ -308,10 +318,10 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
                 act("settings_video", icons::SETTINGS, tr("Paramètres vidéo…"), ""),
             ],
         };
-        video_texts(std::slice::from_mut(&mut video), cfg);
         if let Some(i) = menu.iter().position(|it| matches!(it, It::Sub { label, .. } if label == tr("Capturer"))) {
             menu.insert(i + 1, video);
         }
+        video_texts(&mut menu, cfg); // libellés selon ce que fait l'enregistreur (tuile, sous-menu)
     }
     menu
 }
@@ -321,7 +331,19 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
 /// Vrai si un enregistrement est en cours.
 fn video_texts(items: &mut [It], cfg: &Config) -> bool {
     let st = crate::vidcfg::state();
+    let rec_time = st.rec_since.map(|t| crate::vidcfg::clock(std::time::SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0)));
     for it in items.iter_mut() {
+        // tuile « Enregistrer » : devient « Arrêter » avec la durée pendant un enregistrement
+        if let It::Tiles(tiles) = it {
+            for (_, icon, label) in tiles.iter_mut().filter(|t| t.0 == "record") {
+                *icon = if rec_time.is_some() { icons::STOP } else { icons::RECORD };
+                *label = match &rec_time {
+                    Some(c) => format!("{} {c}", tr("Arrêter")),
+                    None => tr("Enregistrer|vidéo").to_string(),
+                };
+            }
+            continue;
+        }
         let It::Sub { icon, label, kids } = it else { continue };
         if *icon != icons::VIDEO {
             continue;
@@ -452,7 +474,14 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
                     p.rect_filled(r, 12.0, pal.card.lerp_to_gamma(pal.hover, hk));
-                    p.text(pos2(r.center().x, r.min.y + 22.0), Align2::CENTER_CENTER, *icon, FontId::proportional(19.0), readable(acc, pal.card, t));
+                    // enregistrement en cours : tuile teintée de rouge, carré d'arrêt rouge
+                    let rec = id == "record" && *icon == icons::STOP;
+                    let red = Color32::from_rgb(239, 68, 68);
+                    if rec {
+                        p.rect_filled(r, 12.0, red.gamma_multiply(0.14));
+                    }
+                    let ic_col = if rec { readable(red, pal.card, t) } else { readable(acc, pal.card, t) };
+                    p.text(pos2(r.center().x, r.min.y + 22.0), Align2::CENTER_CENTER, *icon, FontId::proportional(19.0), ic_col);
                     let g = fit(p, label, FontId::proportional(12.5), t, tw - 8.0);
                     p.galley(pos2(r.center().x - g.size().x / 2.0, r.max.y - 12.0 - g.size().y / 2.0), g, t);
                     if resp.clicked() {

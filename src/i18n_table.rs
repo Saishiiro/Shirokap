@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 673] = [
+pub static TABLE: [[&str; 5]; 675] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -676,4 +676,6 @@ pub static TABLE: [[&str; 5]; 673] = [
     ["Page « Galerie »", "“Gallery” page", "Página «Galería»", "Seite „Galerie“", "“图库”页面"],
     ["Ton ciel est encore vide : chaque capture y ajoutera une étoile.", "Your sky is still empty: each capture will add a star.", "Tu cielo aún está vacío: cada captura añadirá una estrella.", "Dein Himmel ist noch leer: Jede Aufnahme fügt einen Stern hinzu.", "你的星空还是空的：每张截图都会添上一颗星。"],
     ["{0} étoiles · une par capture", "{0} stars · one per capture", "{0} estrellas · una por captura", "{0} Sterne · einer pro Aufnahme", "{0} 颗星 · 每张截图一颗"],
+    ["Enregistrer|vidéo", "Record", "Grabar", "Aufnehmen", "录制"],
+    ["Clip", "Clip", "Clip", "Clip", "片段"],
 ];
