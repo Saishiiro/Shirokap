@@ -744,8 +744,12 @@ impl App {
                     let _ = Command::new("explorer").arg(&self.cfg.save_dir).spawn();
                 }
                 // le tray s'en charge (fenêtre de sélection, enregistreur)
-                (2, _) => post_cmd("zone_gif"),
-                (3, true) => post_cmd("record"),
+                (2, _) => {
+                    send_to_daemon("zone_gif");
+                }
+                (3, true) => {
+                    send_to_daemon("record");
+                }
                 _ => {
                     self.tab = Tab::Settings;
                     self.set_cat = SetCat::Video;

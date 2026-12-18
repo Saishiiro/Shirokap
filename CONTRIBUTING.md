@@ -60,7 +60,7 @@ src/
     notes.rs     "Annotate" mode of the GIF editor: drawing tools, editable annotations, their bars under the timeline
   montage.rs     edit of an animation, independent of its format: kept pieces, speed, crop, size, annotations, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
-  preview.rs     floating preview after a capture
+  preview.rs     floating preview after a capture (or a clip, a video)
   toast.rs       small discreet notification (clip saved, recording started or saved, problem)
   obsrt.rs       video engine: download of the official OBS release, fingerprint check, install, removal
   video.rs       video recorder (copy of the exe next to OBS, started by the tray): replay buffer in memory, recording
@@ -89,7 +89,7 @@ src/
     keywin.rs    "Shortcut" window opened from the tray (modern style)
     video_set.rs Settings > Video page (engine, replay, quality, capture, notification)
     vplayer.rs   video playback controls in the viewer
-    home.rs      "Gallery" page: constellation, breathing logo or still logo
+    home.rs      "Gallery" page: breathing or still logo, a button per tab
 tools/
   build-icons.py rebuilds the icon font (assets/fonts/Lucide-subset.ttf)
 ```
@@ -177,7 +177,7 @@ src/
     notes.rs     mode « Annoter » de l'éditeur de GIF : outils de dessin, annotations modifiables, leurs barres sous la frise
   montage.rs     montage d'une animation, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
-  preview.rs     aperçu flottant après une capture
+  preview.rs     aperçu flottant après une capture (ou un clip, une vidéo)
   toast.rs       petite notification discrète (clip gardé, enregistrement démarré ou terminé, problème)
   obsrt.rs       moteur vidéo : téléchargement de la version officielle d'OBS, vérification de l'empreinte, installation, suppression
   video.rs       enregistreur vidéo (copie de l'exe à côté d'OBS, lancée par le tray) : replay en mémoire, enregistrement
@@ -206,7 +206,7 @@ src/
     keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
     video_set.rs page Paramètres > Vidéo (moteur, replay, qualité, capture, notification)
     vplayer.rs   commandes de lecture des vidéos dans la visionneuse
-    home.rs      page « Galerie » : constellation, logo qui respire ou logo fixe
+    home.rs      page « Galerie » : logo qui respire ou fixe, un bouton par onglet
 tools/
   build-icons.py reconstruit la police d'icônes (assets/fonts/Lucide-subset.ttf)
 ```

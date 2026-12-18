@@ -11,8 +11,8 @@ pub(super) struct VideoProto {
     install: Option<(Arc<obsrt::Progress>, Job<()>)>,
     /// suppression en cours (elle attend que l'enregistreur s'arrête)
     removing: Option<Job<()>>,
-    /// test d'enregistrement en cours : sa fin (encodeur utilisé et poids, ou l'erreur)
-    test: Option<(std::time::Instant, Job<(String, u64)>)>,
+    /// test d'enregistrement en cours : sa fin (encodeur utilisé, ou l'erreur)
+    test: Option<(std::time::Instant, Job<String>)>,
     /// dernier message : réussi ?, texte
     msg: Option<(bool, String)>,
     /// place prise par le moteur installé (calculée une fois)
@@ -23,7 +23,7 @@ pub(super) struct VideoProto {
 }
 
 /// Lance la copie posée à côté d'OBS et attend la fin de ses 10 secondes.
-fn run_test() -> Result<(String, u64), String> {
+fn run_test() -> Result<String, String> {
     let exe = obsrt::ensure_recorder()?;
     let out = obsrt::test_file();
     let _ = std::fs::remove_file(&out);
@@ -44,24 +44,7 @@ fn run_test() -> Result<(String, u64), String> {
         return Err(format!("exit code {:?}", status.code()));
     }
     let encoder = std::fs::read_to_string(log_dir().join("video-test.txt")).unwrap_or_default();
-    Ok((encoder.trim().to_string(), std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0)))
-}
-
-/// Taille de l'écran principal (pixels réels), pour estimer le poids des vidéos.
-fn screen_size() -> (u32, u32) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
-    let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    if w > 0 && h > 0 {
-        (w as u32, h as u32)
-    } else {
-        (1920, 1080)
-    }
-}
-
-/// « ≈ 110 Mo/min » : poids d'une minute de vidéo.
-fn per_min(p: &vidcfg::Params, base: (u32, u32)) -> String {
-    let mb = vidcfg::est_mbps(p, base) * 60.0 / 8.0;
-    trf("≈ {0}/min", &[&human((mb * 1e6) as u64)])
+    Ok(encoder.trim().to_string())
 }
 
 /// « 720p » ; « Écran » quand la vidéo garde la taille de l'écran.
@@ -83,8 +66,8 @@ fn well(v: &egui::Visuals) -> Color32 {
     }
 }
 
-/// Tuile d'un preset : icône, nom, définition et cadence, poids d'une minute.
-fn preset_tile(ui: &mut egui::Ui, rect: Rect, on: bool, icon: &str, name: &str, spec: &str, est: &str) -> egui::Response {
+/// Tuile d'un preset : icône, nom, définition et cadence.
+fn preset_tile(ui: &mut egui::Ui, rect: Rect, on: bool, icon: &str, name: &str, spec: &str) -> egui::Response {
     let resp = ui.interact(rect, ui.id().with(("preset", name)), Sense::click());
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -113,7 +96,6 @@ fn preset_tile(ui: &mut egui::Ui, rect: Rect, on: bool, icon: &str, name: &str, 
     let y = tile.max.y + 10.0;
     p.text(pos2(inner.min.x, y), Align2::LEFT_TOP, name, bold, v.text_color());
     p.text(pos2(inner.min.x, y + 21.0), Align2::LEFT_TOP, spec, FontId::proportional(12.5), v.weak_text_color());
-    p.text(pos2(inner.min.x, y + 38.0), Align2::LEFT_TOP, est, FontId::proportional(12.5), v.weak_text_color());
     resp
 }
 
@@ -179,11 +161,11 @@ impl App {
             let v = &mut self.video;
             v.test = None;
             v.msg = Some(match r {
-                Ok((enc, size)) => {
+                Ok(enc) => {
                     let _ = Command::new("explorer").arg(obsrt::test_file()).spawn(); // la vidéo s'ouvre dans le lecteur par défaut
                     let fam = vidcfg::family(&enc);
                     let name = if fam == "x264" { tr("processeur (x264)").to_string() } else { vidcfg::family_name(fam).to_string() };
-                    (true, trf("Réussi : {0} enregistrées avec {1}.", &[&human(size), &name]))
+                    (true, trf("Réussi : 10 secondes enregistrées avec {0}.", &[&name]))
                 }
                 Err(e) => {
                     log(&format!("video test: {e}"));
@@ -203,10 +185,9 @@ impl App {
             return;
         }
         self.video_engine_group(ui);
-        let base = screen_size();
         ui.add_enabled_ui(self.cfg.video, |ui| {
-            self.video_replay(ui, base);
-            self.video_quality(ui, base);
+            self.video_replay(ui);
+            self.video_quality(ui);
             self.video_capture(ui);
             self.video_after(ui);
         });
@@ -343,62 +324,52 @@ impl App {
         }
     }
 
-    fn video_replay(&mut self, ui: &mut egui::Ui, base: (u32, u32)) {
-        let p = vidcfg::params(&self.cfg);
+    fn video_replay(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.cfg;
         let key = if c.hotkey_clip.is_empty() { tr("le menu du tray").to_string() } else { c.hotkey_clip.clone() };
-        group(ui, tr("Replay"), |ui, rows| {
+        group(ui, tr("Replay buffer"), |ui, rows| {
             toggle_row(
                 ui,
                 rows,
-                tr("Replay en continu"),
+                tr("Replay buffer"),
                 &trf("Les dernières secondes de l'écran restent en mémoire, jamais sur le disque : {0} les garde dans un clip.", &[&key]),
                 &mut c.video_buffer,
             );
             row(ui, rows, tr("Durée gardée"), tr("La longueur d'un clip."), |ui| {
                 segmented(ui, &mut c.video_buffer_secs, &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min")]);
             });
-            let need = vidcfg::est_buffer_mb(&p, base, c.video_buffer_secs);
-            let desc = if need > c.video_buffer_mb {
-                trf("Avec ces réglages, environ {0} seraient utiles : les clips seront plus courts que prévu.", &[&human(need as u64 * 1_000_000)])
-            } else {
-                trf("Environ {0} suffisent pour cette durée avec ces réglages (selon ce qui bouge à l'écran).", &[&human(need as u64 * 1_000_000)])
-            };
-            row(ui, rows, tr("Mémoire maximale"), &desc, |ui| {
+            row(ui, rows, tr("Mémoire maximale"), tr("La mémoire que le replay buffer peut prendre au plus : s'il la remplit, il oublie les secondes les plus anciennes et le clip est plus court."), |ui| {
                 stepper(ui, "vbuf_mb", &mut c.video_buffer_mb, 100..=8000, 50, tr("Mo"));
             });
             toggle_row(ui, rows, tr("Repartir de zéro après un clip"), tr("Un nouveau clip ne reprend pas les secondes déjà gardées dans le précédent."), &mut c.video_buffer_reset);
         });
     }
 
-    fn video_quality(&mut self, ui: &mut egui::Ui, base: (u32, u32)) {
+    fn video_quality(&mut self, ui: &mut egui::Ui) {
         let caps = vidcfg::caps();
         let c = &mut self.cfg;
         group(ui, tr("Qualité"), |ui, rows| {
-            row_below(ui, rows, tr("Préréglage"), tr("Le débit suit ce qui bouge à l'écran : les poids sont des ordres d'idée."), |ui| {
+            row_below(ui, rows, tr("Préréglage"), tr("Léger ménage un PC modeste, Qualité donne des vidéos plus nettes (et des fichiers plus gros)."), |ui| {
                 ui.add_space(6.0);
-                let mut tiles: Vec<(&str, &str, String, String, String)> = vidcfg::PRESETS
+                let mut tiles: Vec<(&str, &str, String, String)> = vidcfg::PRESETS
                     .iter()
                     .zip([icons::FEATHER, icons::SPEED, icons::SPARKLES])
-                    .map(|(&(id, name, h, fps, cq), icon)| {
-                        let p = vidcfg::Params { height: h, fps, codec: "h264".into(), encoder: "auto".into(), cq };
-                        (id, icon, tr(name).to_string(), format!("{} · {} {}", res_label(h), fps, tr("i/s")), per_min(&p, base))
-                    })
+                    .map(|(&(id, name, h, fps, _), icon)| (id, icon, tr(name).to_string(), format!("{} · {} {}", res_label(h), fps, tr("i/s"))))
                     .collect();
                 let mut cc = c.clone();
                 cc.video_preset = "custom".into();
                 let p = vidcfg::params(&cc);
-                tiles.push(("custom", icons::SLIDERS, tr("Personnalisé").to_string(), format!("{} · {} {}", res_label(p.height), p.fps, tr("i/s")), per_min(&p, base)));
+                tiles.push(("custom", icons::SLIDERS, tr("Personnalisé").to_string(), format!("{} · {} {}", res_label(p.height), p.fps, tr("i/s"))));
                 let w = ui.available_width();
                 let cols = if w >= 560.0 { 4 } else { 2 };
                 let gap = 10.0;
                 let tw = (w - gap * (cols as f32 - 1.0)) / cols as f32;
-                let th = 118.0;
+                let th = 100.0;
                 let rows_n = tiles.len().div_ceil(cols);
                 let (area, _) = ui.allocate_exact_size(vec2(w, rows_n as f32 * th + (rows_n - 1) as f32 * gap), Sense::hover());
-                for (i, (id, icon, name, spec, est)) in tiles.iter().enumerate() {
+                for (i, (id, icon, name, spec)) in tiles.iter().enumerate() {
                     let r = Rect::from_min_size(area.min + vec2((i % cols) as f32 * (tw + gap), (i / cols) as f32 * (th + gap)), vec2(tw, th));
-                    if preset_tile(ui, r, c.video_preset == *id, icon, name, spec, est).clicked() {
+                    if preset_tile(ui, r, c.video_preset == *id, icon, name, spec).clicked() {
                         c.video_preset = id.to_string();
                     }
                 }
@@ -482,7 +453,14 @@ impl App {
 
     fn video_after(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.cfg;
-        group(ui, tr("Notification"), |ui, rows| {
+        group(ui, tr("Après un clip ou un enregistrement"), |ui, rows| {
+            toggle_row(
+                ui,
+                rows,
+                tr("Aperçu flottant"),
+                tr("Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. À part de celui des captures et des GIF (Paramètres > Capture)."),
+                &mut c.video_preview,
+            );
             toggle_row(
                 ui,
                 rows,

@@ -119,6 +119,7 @@ impl App {
                 c.video_buffer_secs = d.video_buffer_secs;
                 c.video_buffer_mb = d.video_buffer_mb;
                 c.video_buffer_reset = d.video_buffer_reset;
+                c.video_preview = d.video_preview;
                 c.video_preset = d.video_preset;
                 c.video_encoder = d.video_encoder;
                 c.video_codec = d.video_codec;
@@ -550,9 +551,9 @@ impl App {
                 ui,
                 rows,
                 tr("Page « Galerie »"),
-                tr("Ce qu'on voit en cliquant sur « Galerie » dans le menu : tes captures en constellation (une étoile chacune), le logo qui respire doucement, ou le logo fixe. L'animation s'arrête quand la fenêtre n'est pas au premier plan."),
+                tr("En cliquant sur « Galerie » dans le menu : le logo de Shirokap, qui respire doucement ou reste fixe, et un bouton pour chaque onglet. L'animation s'arrête quand la fenêtre n'est pas au premier plan."),
                 |ui| {
-                    segmented(ui, &mut c.gallery_home, &[("stars".to_string(), tr("Constellation")), ("breathe".to_string(), tr("Logo animé")), ("still".to_string(), tr("Logo fixe"))]);
+                    segmented(ui, &mut c.gallery_home, &[("breathe".to_string(), tr("Logo animé")), ("still".to_string(), tr("Logo fixe"))]);
                 },
             );
         });

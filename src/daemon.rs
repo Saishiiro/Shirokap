@@ -72,7 +72,8 @@ enum Cmd {
     ZoneGif, // zone → GIF ; pendant un enregistrement : l'arrête
     Clip,          // vidéo : garder le replay dans un clip
     Record,        // vidéo : démarrer / arrêter l'enregistrement
-    TogBuffer,     // vidéo : replay en continu, oui / non
+    TogBuffer,     // vidéo : replay buffer, oui / non
+    TogVideo,      // vidéo activée, oui / non (Réglages du tray)
     SettingsVideo, // Paramètres > Vidéo
     Pick,
     PinLast,
@@ -310,6 +311,7 @@ struct Items {
     v_clip: MenuItem,
     v_rec: MenuItem,
     v_buffer: CheckMenuItem,
+    v_on: CheckMenuItem,
     s_video: Submenu,
     auto: CheckMenuItem,
     pause: CheckMenuItem,
@@ -407,7 +409,9 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     let rec_label = if vs.rec_since.is_some() { tr("Arrêter l'enregistrement") } else { tr("Démarrer l'enregistrement") };
     it.v_rec.set_text(keyed(rec_label, &cfg.hotkey_record));
     it.v_rec.set_enabled(video);
-    it.v_buffer.set_text(tr("Replay en continu"));
+    it.v_buffer.set_text(tr("Replay buffer"));
+    it.v_on.set_text(tr("Capture vidéo"));
+    it.v_on.set_checked(video);
     it.v_buffer.set_checked(cfg.video_buffer);
     it.v_buffer.set_enabled(video);
     it.s_video.set_text(if vs.rec_since.is_some() { format!("{} · ● {}", tr("Vidéo"), tr("REC")) } else { tr("Vidéo").to_string() });
@@ -827,6 +831,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "clip" => Cmd::Clip,
         "record" => Cmd::Record,
         "tog_buffer" => Cmd::TogBuffer,
+        "tog_video" => Cmd::TogVideo,
         "settings_video" => Cmd::SettingsVideo,
         "pick" => Cmd::Pick,
         "pin_last" => Cmd::PinLast,
@@ -881,7 +886,7 @@ fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     if video.buffer_starting() {
         toast("info", tr("Le replay démarre"), tr("Réessaie dans un instant."));
     } else if !video.clip(&active_title(), &active_app()) {
-        toast("info", tr("Le replay n'est pas actif"), tr("Active « Replay en continu » dans Paramètres > Vidéo."));
+        toast("info", tr("Le replay n'est pas actif"), tr("Active le « Replay buffer » dans Paramètres > Vidéo."));
     }
 }
 
@@ -896,8 +901,9 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
     };
     match ev {
         Event::Ready => false,
-        Event::Clip(secs, size) => {
+        Event::Clip(path, secs, size) => {
             beep_now(VideoSound::Clip);
+            show_preview(cfg, &path); // si l'aperçu des vidéos est activé
             if cfg.video_notify {
                 toast("ok", tr("Clip enregistré"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
             }
@@ -911,8 +917,9 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
             }
             false
         }
-        Event::Saved(secs, size) => {
+        Event::Saved(path, secs, size) => {
             beep_now(VideoSound::RecStop);
+            show_preview(cfg, &path);
             if cfg.video_notify {
                 toast("ok", tr("Vidéo enregistrée"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
             }
@@ -1003,7 +1010,8 @@ pub fn run() {
         gallery: mi(&mut cmds, tr("Ouvrir la galerie"), Cmd::Gallery),
         v_clip: mi(&mut cmds, tr("Garder un clip"), Cmd::Clip),
         v_rec: mi(&mut cmds, tr("Démarrer l'enregistrement"), Cmd::Record),
-        v_buffer: ck(&mut cmds, tr("Replay en continu"), false, Cmd::TogBuffer),
+        v_buffer: ck(&mut cmds, tr("Replay buffer"), false, Cmd::TogBuffer),
+        v_on: ck(&mut cmds, tr("Capture vidéo"), false, Cmd::TogVideo),
         s_video: Submenu::new(tr("Vidéo"), true),
         auto: ck(&mut cmds, tr("Capture automatique (timelapse)"), false, Cmd::Auto),
         pause: ck(&mut cmds, tr("Suspendre les raccourcis"), false, Cmd::Pause),
@@ -1113,6 +1121,8 @@ pub fn run() {
             &it.sound,
             &it.flash,
             &it.preview,
+            &PredefinedMenuItem::separator(),
+            &it.v_on,
             &PredefinedMenuItem::separator(),
             &it.setdir,
             &it.autostart,
@@ -1365,6 +1375,21 @@ pub fn run() {
                     cfg.video_buffer = !cfg.video_buffer;
                     persist(&cfg, &mut mtime);
                     sync(&it, &cfg, today);
+                }
+                Cmd::TogVideo => {
+                    if crate::obsrt::installed() {
+                        // les raccourcis vidéo sont pris ou libérés, l'enregistreur démarre ou s'arrête
+                        cfg.video = !cfg.video;
+                        persist(&cfg, &mut mtime);
+                        rebind(&mgr, &mut keys, &cfg);
+                    } else if running(&mut gallery) {
+                        // moteur pas encore installé : la page qui l'installe
+                        let _ = std::fs::write(gallery_cmd_path(), "settings:video");
+                        focus_gallery();
+                    } else {
+                        gallery = spawn_self(&["--gui", "--settings", "--video"]);
+                    }
+                    sync(&it, &cfg, today); // la case du menu classique suit (décochée tant que rien n'est installé)
                 }
                 Cmd::SettingsVideo => {
                     if running(&mut gallery) {

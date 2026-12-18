@@ -194,6 +194,9 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         chk("tog_flash", icons::FLASH, tr("Clignotement de l'icône"), cfg.flash),
         chk("tog_preview", icons::PREVIEW, tr("Aperçu flottant"), cfg.preview),
         It::Sep,
+        It::Label(tr("Vidéo").to_string()),
+        chk("tog_video", icons::VIDEO, tr("Capture vidéo"), cfg.video && crate::obsrt::installed()),
+        It::Sep,
         It::Label("Shirokap".to_string()),
         act("set_dir", icons::FOLDER, &trf("Dossier : {0}", &[&dir_tail]), ""),
         chk("tog_autostart", icons::POWER, tr("Lancer avec Windows"), autostart_enabled()),
@@ -244,11 +247,12 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
                 tile("clip", icons::CLIP, tr("Clip")),
             ]
         } else {
+            // sans vidéo : le texte d'une zone (OCR) et le GIF
             vec![
                 tile("snap", icons::CAMERA, tr("Écran")),
                 tile("zone", icons::ZONE, tr("Zone")),
-                tile("gallery", icons::GALLERY, tr("Galerie")),
-                tile("pick", icons::PIPETTE, tr("Pipette")),
+                tile("zone_text", icons::OCR, "OCR"),
+                if crate::gif::recording() { tile("zone_gif", icons::STOP, tr("Arrêter")) } else { tile("zone_gif", icons::GIF, "GIF") },
             ]
         }),
         It::Sep,
@@ -314,7 +318,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
                 act("clip", icons::CLIP, tr("Garder un clip"), ""),
                 act("record", icons::RECORD, "", &cfg.hotkey_record),
                 It::Sep,
-                chk("tog_buffer", icons::MEMORY, tr("Replay en continu"), cfg.video_buffer),
+                chk("tog_buffer", icons::MEMORY, tr("Replay buffer"), cfg.video_buffer),
                 act("settings_video", icons::SETTINGS, tr("Paramètres vidéo…"), ""),
             ],
         };
@@ -652,6 +656,8 @@ struct Popup {
 fn keeps_open(id: &str) -> bool {
     ["fmt:", "res:", "mon:", "delay:", "every:", "folders:"].iter().any(|p| id.starts_with(p))
         || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_loupe" | "tog_autostart" | "tog_buffer" | "pause" | "auto")
+        // la vidéo : un interrupteur une fois le moteur installé ; avant, il ouvre la page qui l'installe
+        || (id == "tog_video" && crate::obsrt::installed())
 }
 
 /// Montre tout de suite le nouveau choix, sans attendre le démon.

@@ -47,25 +47,6 @@ pub fn out_size(p: &Params, base: (u32, u32)) -> (u32, u32) {
     (ow & !1, oh & !1)
 }
 
-/// Débit moyen estimé (Mbit/s) : il dépend surtout de ce qui bouge à l'écran, c'est un ordre d'idée
-/// (environ 15 Mbit/s en 1080p, 60 i/s, qualité 23, H.264).
-pub fn est_mbps(p: &Params, base: (u32, u32)) -> f64 {
-    let (w, h) = out_size(p, base);
-    let px = (w as f64 * h as f64) / (1920.0 * 1080.0);
-    let q = 2f64.powf((23.0 - p.cq as f64) / 6.0);
-    let codec = match p.codec.as_str() {
-        "hevc" => 0.7,
-        "av1" => 0.6,
-        _ => 1.0,
-    };
-    15.0 * px.powf(0.8) * (p.fps as f64 / 60.0).powf(0.7) * q * codec
-}
-
-/// Mémoire prise par le replay pour `secs` secondes (Mo).
-pub fn est_buffer_mb(p: &Params, base: (u32, u32), secs: u32) -> u32 {
-    (est_mbps(p, base) * secs as f64 / 8.0).ceil() as u32
-}
-
 /// Tout ce qui demande de relancer l'enregistreur quand ça change (le reste est relu à chaque fichier).
 pub fn signature(c: &Config) -> String {
     let p = params(c);
@@ -186,7 +167,6 @@ mod tests {
         assert_eq!(out_size(&p, (3440, 1440)), (2580, 1080));
         let n = Params { height: 0, ..p.clone() };
         assert_eq!(out_size(&n, (1366, 768)), (1366, 768));
-        assert!((est_mbps(&p, (1920, 1080)) - 15.0).abs() < 0.01);
         assert_eq!(clock(65), "1:05");
         assert_eq!(clock(3723), "1:02:03");
     }

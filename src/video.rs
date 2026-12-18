@@ -1,6 +1,6 @@
 //! Enregistrement vidéo avec OBS (moteur téléchargé à part, voir `obsrt`). Ce code ne tourne que dans
 //! la copie `shirokap-video.exe` posée à côté d'OBS, lancée par le tray seulement quand la vidéo sert
-//! (replay en continu ou enregistrement en cours) : le tray et la galerie ne chargent jamais OBS
+//! (replay buffer ou enregistrement en cours) : le tray et la galerie ne chargent jamais OBS
 //! (obs.dll n'est chargé qu'au premier appel, voir build.rs).
 //!
 //! Le tray parle à l'enregistreur par son entrée standard, une commande par ligne :

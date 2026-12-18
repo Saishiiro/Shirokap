@@ -75,10 +75,10 @@ pub struct Config {
     pub language: String,       // "auto" (langue de Windows) | "fr" | "en" | "es" | "de" | "zh"
     pub slide_secs: u32,        // durée d'affichage de chaque image du diaporama (secondes)
     pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
-    pub gallery_home: String,   // page « Galerie » : "stars" (constellation), "breathe" (logo qui respire), "still" (logo fixe)
+    pub gallery_home: String,   // page « Galerie » : "breathe" (logo qui respire) ou "still" (logo fixe)
     // ----- vidéo (moteur OBS téléchargé à part, voir obsrt.rs ; réglages traduits dans vidcfg.rs) -----
     pub video: bool,              // vidéo activée : raccourcis, replay
-    pub video_buffer: bool,       // replay en continu : les dernières secondes restent en mémoire
+    pub video_buffer: bool,       // replay buffer : les dernières secondes restent en mémoire
     pub video_buffer_secs: u32,   // durée gardée par le replay
     pub video_buffer_mb: u32,     // mémoire maximale du replay (Mo)
     pub video_buffer_reset: bool, // après un clip, le replay repart de zéro
@@ -92,6 +92,7 @@ pub struct Config {
     pub video_cursor: bool,       // la souris apparaît dans les vidéos
     pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
     pub video_notify: bool,       // petite notification après un clip ou un enregistrement
+    pub video_preview: bool,      // aperçu flottant après un clip ou un enregistrement (à part de celui des captures)
 }
 
 /// Mode « efficacité » complet, celui du gestionnaire des tâches (la feuille verte) : économie d'énergie
@@ -222,7 +223,7 @@ impl Default for Config {
             language: "auto".into(),
             slide_secs: 3,
             slide_gif_full: true,
-            gallery_home: "stars".into(),
+            gallery_home: "breathe".into(),
             video: false,
             video_buffer: true,
             video_buffer_secs: 30,
@@ -238,6 +239,7 @@ impl Default for Config {
             video_cursor: true,
             video_game: false,
             video_notify: true,
+            video_preview: false,
         }
     }
 }
@@ -255,14 +257,6 @@ pub fn config_path() -> PathBuf {
 /// Fichier où le menu moderne dépose la commande choisie (lue ensuite par le démon).
 pub fn popup_cmd_path() -> PathBuf {
     proj().data_local_dir().join("popup_cmd.txt")
-}
-/// Demande une action au tray (même chemin que son menu moderne : « zone_gif », « record »…).
-pub fn post_cmd(cmd: &str) {
-    let path = popup_cmd_path();
-    let tmp = path.with_extension("tmp");
-    if std::fs::write(&tmp, cmd).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
-    }
 }
 /// Raccourcis que le démon n'a pas pu enregistrer (déjà pris par un autre programme), un par ligne.
 pub fn hotkeys_taken_path() -> PathBuf {
@@ -403,8 +397,14 @@ pub fn config_mtime() -> Option<SystemTime> {
 impl Config {
     pub fn load() -> Self {
         match fs::read_to_string(config_path()) {
-            Ok(s) => match toml::from_str(&s) {
-                Ok(c) => c,
+            Ok(s) => match toml::from_str::<Config>(&s) {
+                Ok(mut c) => {
+                    // la constellation des versions de test n'existe plus : le logo qui respire la remplace
+                    if c.gallery_home != "still" {
+                        c.gallery_home = "breathe".into();
+                    }
+                    c
+                }
                 Err(e) => {
                     log(&format!("config.toml unreadable, default settings used: {e}"));
                     let _ = fs::copy(config_path(), config_path().with_extension("toml.bad")); // copie de secours
@@ -439,9 +439,10 @@ pub fn allow_foreground() {
     }
 }
 
-/// Montre l'aperçu flottant de la capture `path` (s'il est activé dans les réglages).
+/// Montre l'aperçu flottant de la capture `path` (s'il est activé dans les réglages : un réglage pour
+/// les captures et les GIF, un autre pour les vidéos et les clips).
 pub fn show_preview(cfg: &Config, path: &Path) {
-    if cfg.preview {
+    if if is_video(path) { cfg.video_preview } else { cfg.preview } {
         let s = path.display().to_string();
         let _ = spawn_self(&["--preview", s.as_str()]);
     }

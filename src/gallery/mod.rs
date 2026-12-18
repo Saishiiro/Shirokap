@@ -227,7 +227,7 @@ pub fn run(settings: bool, edit: Option<String>, page: &str) {
             }
             app.check_admin_notice();
             if let Some(p) = edit {
-                app.editor = editor::Bench::open(&cc.egui_ctx, std::path::Path::new(&p));
+                app.open_path(&cc.egui_ctx, std::path::Path::new(&p));
             }
             Ok(Box::new(app))
         }),
@@ -443,7 +443,29 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
-    /// Ouvre la page « Galerie » (constellation ou logo, au choix dans Paramètres > Apparence).
+    /// Ouvre une capture demandée de l'extérieur (aperçu flottant) : l'éditeur pour une image ou un
+    /// GIF, la visionneuse pour une vidéo (dans son onglet, sans autre filtre).
+    fn open_path(&mut self, ctx: &egui::Context, p: &Path) {
+        self.tab = Tab::Gallery;
+        if !is_video(p) {
+            self.editor = editor::Bench::open(ctx, p);
+            return;
+        }
+        self.items = list_items(&self.cfg.save_dir); // le clip vient peut-être d'arriver
+        if let Some(i) = self.items.iter().position(|it| it.path == p) {
+            self.kind = kind_of(p);
+            self.home = false;
+            self.favs_only = false;
+            self.folder.clear();
+            self.search.clear();
+            self.sel.clear();
+            self.editor = None;
+            self.view = Some(i);
+            self.view_dir = 0.0;
+        }
+    }
+
+    /// Ouvre la page « Galerie » (logo, au choix dans Paramètres > Apparence).
     fn open_home(&mut self) {
         self.tab = Tab::Gallery;
         if !self.home {
@@ -827,8 +849,7 @@ impl eframe::App for App {
                     if self.fullscreen && self.view.is_some() {
                         self.toggle_fullscreen(ctx);
                     }
-                    self.tab = Tab::Gallery;
-                    self.editor = editor::Bench::open(ctx, std::path::Path::new(&s[5..]));
+                    self.open_path(ctx, std::path::Path::new(&s[5..]));
                 }
                 _ => {}
             }

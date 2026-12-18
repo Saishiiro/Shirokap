@@ -1,5 +1,7 @@
 //! Aperçu flottant après une capture : une vignette dans le coin bas-droit de l'écran, quelques
-//! secondes, avec Copier, Annoter, Épingler et Supprimer. Activé dans Paramètres > Capture.
+//! secondes, avec Copier, Annoter, Épingler et Supprimer. Activé dans Paramètres > Capture (et dans
+//! Paramètres > Vidéo pour les clips et les vidéos : leur vignette, avec Copier, Lire, Dossier,
+//! Supprimer).
 //! Elle ne prend pas le focus en apparaissant, n'apparaît pas dans les captures suivantes, se met en
 //! pause quand la souris passe dessus, et un nouvel aperçu remplace l'ancien.
 use crate::common::*;
@@ -33,10 +35,22 @@ struct Preview {
     pal: Pal,
     acc: Color32,
     anim: Option<crate::gifplay::GifPlayer>, // GIF : la vignette est animée
+    dur: Option<f64>,                         // vidéo : sa durée (notée avec la vignette)
 }
 
 pub fn run(path: String) {
-    let Ok(img) = image::open(&path) else { return };
+    // une vidéo : sa vignette (faite par l'enregistreur juste après le clip)
+    let video = is_video(std::path::Path::new(&path));
+    let src = if video {
+        let tp = thumb_path(std::path::Path::new(&path));
+        if !tp.exists() {
+            crate::vdec::make_thumb(std::path::Path::new(&path));
+        }
+        tp
+    } else {
+        PathBuf::from(&path)
+    };
+    let Ok(img) = image::open(&src) else { return };
     let img = img.to_rgba8();
     let pid = std::process::id().to_string();
     let _ = std::fs::write(preview_pid_path(), &pid); // un aperçu plus ancien se fermera en le voyant
@@ -73,9 +87,10 @@ pub fn run(path: String) {
             apply_style(&cc.egui_ctx, &cfg);
             let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
             let tex = cc.egui_ctx.load_texture("preview", ci, egui::TextureOptions::LINEAR);
-            let anim = crate::gifplay::GifPlayer::open(std::path::Path::new(&path));
+            let anim = if video { None } else { crate::gifplay::GifPlayer::open(std::path::Path::new(&path)) };
             Ok(Box::new(Preview {
                 anim,
+                dur: if video { crate::vdec::duration(std::path::Path::new(&path)) } else { None },
                 path: PathBuf::from(path),
                 img,
                 tex,
@@ -203,8 +218,30 @@ impl eframe::App for Preview {
                 ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 p.rect_stroke(area, 8.0, Stroke::new(1.5_f32, self.acc));
             }
+            let video = is_video(&self.path);
+            if video {
+                // vidéo : bouton lecture au centre, durée en bas à droite, « Clip » en haut à gauche
+                let c = area.center();
+                p.circle_filled(c, 22.0, Color32::from_black_alpha(if open.hovered() { 190 } else { 150 }));
+                p.text(c + vec2(1.5, 0.0), Align2::CENTER_CENTER, icons::PLAY, FontId::proportional(18.0), Color32::WHITE);
+                let bold = FontId::new(11.5, egui::FontFamily::Name("bold".into()));
+                if let Some(d) = self.dur {
+                    let g = p.layout_no_wrap(crate::vidcfg::clock(d.round() as u64), bold.clone(), Color32::WHITE);
+                    let tag = Rect::from_min_size(area.max - g.size() - vec2(20.0, 14.0), g.size() + vec2(12.0, 6.0));
+                    p.rect_filled(tag, 6.0, Color32::from_black_alpha(170));
+                    p.galley(tag.min + vec2(6.0, 3.0), g, Color32::WHITE);
+                }
+                if is_clip(&self.path) {
+                    let fg = crate::picker::on_accent(self.acc);
+                    let g = p.layout_no_wrap("Clip".into(), bold, fg);
+                    let tag = Rect::from_min_size(area.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0));
+                    p.rect_filled(tag, 6.0, self.acc);
+                    p.galley(tag.min + vec2(6.0, 3.0), g, fg);
+                }
+            }
             if open.clicked() {
-                cmd = Some("gallery".into());
+                // une vidéo s'ouvre dans la visionneuse de la galerie
+                cmd = Some(if video { format!("edit:{}", self.path.display()) } else { "gallery".into() });
             }
             // bouton fermer, en haut à droite de la vignette
             let xr = Rect::from_center_size(area.right_top() + vec2(-16.0, 16.0), vec2(24.0, 24.0));
@@ -223,7 +260,7 @@ impl eframe::App for Preview {
             let (ci, cl) = if copied { (icons::CHECK, tr("Copiée")) } else { (icons::COPY, tr("Copier")) };
             let gif = is_gif(&self.path);
             if action(ui, cell(0), ci, cl, false, &pal).clicked() {
-                if gif {
+                if gif || video {
                     copy_files(std::slice::from_ref(&self.path)); // en fichier : il reste animé une fois collé
                 } else {
                     copy_to_clipboard(&self.img);
@@ -231,7 +268,16 @@ impl eframe::App for Preview {
                 self.copied = Some(Instant::now());
                 self.left = self.left.max(2.0);
             }
-            if gif {
+            if video {
+                // une vidéo : la lire dans la galerie, ou montrer son dossier
+                if action(ui, cell(1), icons::PLAY, tr("Lire"), false, &pal).clicked() {
+                    cmd = Some(format!("edit:{}", self.path.display()));
+                }
+                if action(ui, cell(2), icons::FOLDER_OPEN, tr("Dossier"), false, &pal).clicked() {
+                    let _ = std::process::Command::new("explorer").arg("/select,").arg(&self.path).spawn();
+                    close = true;
+                }
+            } else if gif {
                 // un GIF : on peut le modifier (couper, vitesse, recadrer…) ou montrer son dossier
                 if action(ui, cell(1), icons::GIF, tr("Modifier"), false, &pal).clicked() {
                     cmd = Some(format!("edit:{}", self.path.display()));

@@ -1,39 +1,11 @@
-// Page « Galerie » (clic sur « Galerie » dans le menu latéral), au choix dans Paramètres > Apparence :
-// une constellation où chaque capture est une étoile, le logo de Shirokap qui respire, ou le logo
-// fixe. Aux couleurs du thème ; l'animation ne tourne que quand la fenêtre est au premier plan, à
+// Page « Galerie » (clic sur « Galerie » dans le menu latéral) : le logo de Shirokap aux couleurs du
+// thème, qui respire doucement ou reste fixe (Paramètres > Apparence), et dessous un bouton pour
+// chaque onglet de la galerie. La respiration ne tourne que quand la fenêtre est au premier plan, à
 // 30 images par seconde au plus.
 use super::*;
-use std::hash::{Hash, Hasher};
 
-/// Étoiles dessinées au plus (les captures les plus récentes) : le ciel reste léger.
-const MAX_STARS: usize = 1500;
-/// Une image toutes les 33 ms (30 i/s) : largement assez pour un ciel qui dérive lentement.
+/// Une image toutes les 33 ms (30 i/s) : largement assez pour une respiration de 5 secondes.
 const FRAME: std::time::Duration = std::time::Duration::from_millis(33);
-
-/// Nombre tiré du chemin, toujours le même : le ciel est identique d'une ouverture à l'autre.
-fn seed(p: &Path) -> u64 {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    p.hash(&mut h);
-    h.finish()
-}
-
-/// Valeur entre 0 et 1 tirée de `h` (une par `k`).
-fn unit(h: u64, k: u64) -> f32 {
-    let x = (h ^ k.wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    ((x ^ (x >> 31)) >> 40) as f32 / (1u64 << 24) as f32
-}
-
-/// Couleur d'une étoile selon le type de capture (fixe : la couleur d'accent pourrait ressembler à
-/// l'une d'elles).
-fn star_color(kind: u8, v: &egui::Visuals, _acc: Color32) -> Color32 {
-    let dark = v.dark_mode;
-    match kind {
-        2 => if dark { col(167, 139, 250) } else { col(124, 58, 237) },  // GIF : violet
-        3 => if dark { col(96, 165, 250) } else { col(37, 99, 235) },    // vidéo : bleu
-        4 => if dark { col(251, 191, 36) } else { col(217, 119, 6) },    // clip : or
-        _ => v.text_color(),                                              // photo : blanc (ou encre)
-    }
-}
 
 /// Le logo de Shirokap dessiné aux couleurs du thème : carré arrondi en dégradé de la couleur
 /// d'accent, losange évidé dans la couleur qui se lit dessus.
@@ -90,156 +62,77 @@ fn gradient_fill(p: &egui::Painter, c: Pos2, pts: &[Pos2], shade: &dyn Fn(f32) -
     }
 }
 
-/// Dessine le ciel : une étoile par capture (`seed` tiré de son chemin, son type, toute récente ?).
-/// Renvoie l'étoile la plus proche de la souris (son rang et sa position).
-fn draw_sky(p: &egui::Painter, sky: Rect, t: f32, v: &egui::Visuals, acc: Color32, stars: impl Iterator<Item = (u64, u8, bool)>, pointer: Option<Pos2>) -> Option<(usize, Pos2)> {
-    let mut near: Option<(usize, f32, Pos2)> = None;
-    for (i, (h, kind, fresh)) in stars.enumerate() {
-        let depth = 0.35 + 0.65 * unit(h, 3); // proches : plus grosses, plus rapides
-        let phase = unit(h, 4) * std::f32::consts::TAU;
-        let x = (unit(h, 1) + t * 0.002 * depth).fract();
-        let y = (unit(h, 2) + (t * 0.06 + phase).sin() * 0.004).rem_euclid(1.0);
-        let pos = sky.min + vec2(x * sky.width(), y * sky.height());
-        // scintillement, et fondu sur les bords (une étoile qui sort à droite revient à gauche)
-        let twinkle = 0.55 + 0.45 * (0.5 + 0.5 * (t * (0.5 + depth) + phase).sin());
-        let edge = (x / 0.04).min((1.0 - x) / 0.04).clamp(0.0, 1.0);
-        let a = twinkle * (0.4 + 0.6 * depth) * edge;
-        let r = 0.7 + 1.5 * depth + if kind >= 3 { 0.5 } else { 0.0 };
-        let c = star_color(kind, v, acc);
-        if depth > 0.8 {
-            p.circle_filled(pos, r * 2.8, c.gamma_multiply(0.07 * a));
+/// Bouton d'un onglet sous le logo : icône dans une pastille, nom, nombre de captures.
+fn kind_button(ui: &mut egui::Ui, rect: Rect, icon: &str, name: &str, count: usize) -> egui::Response {
+    let resp = ui.interact(rect, ui.id().with(("home_kind", name)), Sense::click());
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let v = ui.visuals().clone();
+    let acc = accent_of(&v);
+    let hk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), anim::HOVER, egui::emath::easing::cubic_out);
+    let r = rect.translate(vec2(0.0, -2.0 * hk)); // se soulève un peu au survol
+    let p = ui.painter();
+    p.rect_filled(r, 14.0, v.widgets.inactive.bg_fill.lerp_to_gamma(v.widgets.hovered.bg_fill, hk));
+    p.rect_stroke(r, 14.0, Stroke::new(1.0_f32, v.widgets.inactive.bg_stroke.color.lerp_to_gamma(acc, hk)));
+    // pastille : teinte légère de l'accent, pleine au survol (l'icône prend alors la couleur qui se lit dessus)
+    let tile = Rect::from_center_size(pos2(r.center().x, r.min.y + 28.0), vec2(34.0, 34.0));
+    p.rect_filled(tile, 10.0, acc.gamma_multiply(0.16 + 0.84 * hk));
+    p.text(tile.center(), Align2::CENTER_CENTER, icon, FontId::proportional(17.0), v.text_color().lerp_to_gamma(on_accent(acc), hk));
+    p.text(pos2(r.center().x, r.min.y + 60.0), Align2::CENTER_CENTER, name, FontId::new(14.0, egui::FontFamily::Name("bold".into())), v.text_color());
+    p.text(pos2(r.center().x, r.min.y + 79.0), Align2::CENTER_CENTER, count.to_string(), FontId::proportional(12.5), v.weak_text_color());
+    resp
+}
+
+/// Dessine la page : le logo (qui respire, sauf `still`), et dessous un bouton par onglet avec son
+/// nombre de captures (`totals`). Renvoie l'onglet cliqué.
+fn home_page(ui: &mut egui::Ui, area: Rect, still: bool, totals: &[usize; 5]) -> Option<u8> {
+    let acc = accent_of(ui.visuals());
+    // les boutons : une rangée (plus étroits si la fenêtre l'est)
+    let kinds = kinds();
+    let n = kinds.len() as f32;
+    let gap = 12.0;
+    let bw = ((area.width() - 48.0 - gap * (n - 1.0)) / n).clamp(76.0, 120.0);
+    let bh = 96.0;
+    // le logo, puis les boutons dessous : l'ensemble centré, le logo donc un peu au-dessus du milieu
+    let s = (area.width().min(area.height()) * 0.2).clamp(84.0, 150.0);
+    let space = 0.65 * s + 46.0; // du centre du logo au haut des boutons (place pour le halo)
+    let c = pos2(area.center().x, area.center().y - (0.65 * s + space + bh) / 2.0 + 0.65 * s);
+    let p = ui.painter();
+    if still {
+        draw_logo(p, c, s, acc);
+    } else {
+        // une respiration toutes les 5 secondes : le logo gonfle à peine, un halo l'entoure
+        let t = ui.ctx().input(|i| i.time) as f32;
+        let b = 0.5 - 0.5 * (t * std::f32::consts::TAU / 5.0).cos();
+        for i in 0..12 {
+            let k = i as f32 / 11.0;
+            p.circle_filled(c, s * (0.6 + 0.4 * k) * (0.97 + 0.06 * b), acc.gamma_multiply(0.028 * (1.0 - k) * (0.45 + 0.55 * b)));
         }
-        p.circle_filled(pos, r, c.gamma_multiply(a));
-        // capture de moins de deux minutes : un anneau qui s'élargit
-        if fresh {
-            let k = (t * 0.8 + phase).fract();
-            p.circle_stroke(pos, r + 3.0 + 14.0 * k, Stroke::new(1.2_f32, c.gamma_multiply((1.0 - k) * 0.7 * edge)));
-        }
-        if let Some(q) = pointer {
-            let d = q.distance(pos);
-            if d < 14.0 && near.is_none_or(|n| d < n.1) {
-                near = Some((i, d, pos));
-            }
+        draw_logo(p, c, s * (1.0 + 0.035 * b), acc);
+        // pas d'animation quand la fenêtre est derrière les autres ou réduite
+        if ui.ctx().input(|i| i.focused) {
+            ui.ctx().request_repaint_after(FRAME);
         }
     }
-    near.map(|(i, _, pos)| (i, pos))
+    let x0 = area.center().x - (bw * n + gap * (n - 1.0)) / 2.0;
+    let mut pick = None;
+    for (i, (k, icon, name)) in kinds.into_iter().enumerate() {
+        let r = Rect::from_min_size(pos2(x0 + i as f32 * (bw + gap), c.y + space), vec2(bw, bh));
+        if kind_button(ui, r, icon, name, totals[k as usize]).clicked() {
+            pick = Some(k);
+        }
+    }
+    pick
 }
 
 impl App {
     pub(super) fn home_ui(&mut self, ui: &mut egui::Ui) {
         let area = ui.available_rect_before_wrap();
         ui.allocate_rect(area, Sense::hover());
-        // pas d'animation quand la fenêtre est derrière les autres ou réduite
-        let live = ui.ctx().input(|i| i.focused);
-        let acc = accent_of(ui.visuals());
-        match self.cfg.gallery_home.as_str() {
-            "still" => draw_logo(ui.painter(), area.center(), logo_size(area), acc),
-            "breathe" => {
-                let t = ui.ctx().input(|i| i.time) as f32;
-                // une respiration toutes les 5 secondes : le logo gonfle à peine, un halo l'entoure
-                let b = 0.5 - 0.5 * (t * std::f32::consts::TAU / 5.0).cos();
-                let s = logo_size(area) * (1.0 + 0.035 * b);
-                let p = ui.painter();
-                // halo en dégradé : des cercles de plus en plus grands et légers
-                for i in 0..12 {
-                    let k = i as f32 / 11.0;
-                    p.circle_filled(area.center(), s * (0.6 + 0.4 * k) * (0.97 + 0.06 * b), acc.gamma_multiply(0.028 * (1.0 - k) * (0.45 + 0.55 * b)));
-                }
-                draw_logo(p, area.center(), s, acc);
-                if live {
-                    ui.ctx().request_repaint_after(FRAME);
-                }
-            }
-            _ => self.constellation(ui, area, live),
+        let totals = self.vis_groups().totals;
+        if let Some(k) = home_page(ui, area, self.cfg.gallery_home == "still", &totals) {
+            self.pick_kind(k);
         }
     }
-
-    /// Chaque capture est une étoile (couleur selon son type) dans un ciel qui dérive lentement ; au
-    /// survol, son nom et sa date, un clic l'ouvre. Une capture toute récente scintille.
-    fn constellation(&mut self, ui: &mut egui::Ui, area: Rect, live: bool) {
-        let ctx = ui.ctx().clone();
-        let t = ctx.input(|i| i.time) as f32;
-        let v = ui.visuals().clone();
-        let acc = accent_of(&v);
-        let p = ui.painter_at(area);
-        let sky = area.shrink2(vec2(8.0, 8.0)).with_max_y(area.max.y - 34.0);
-        let pointer = ctx.pointer_hover_pos().filter(|q| sky.contains(*q));
-        let now = std::time::SystemTime::now();
-        let stars = self.items.iter().take(MAX_STARS).map(|it| {
-            let fresh = now.duration_since(it.modified).is_ok_and(|d| d.as_secs() < 120);
-            (seed(&it.path), kind_of(&it.path), fresh)
-        });
-        let near = draw_sky(&p, sky, t, &v, acc, stars, pointer);
-        // l'étoile sous la souris : un anneau, et une petite carte avec son type, sa date et son nom
-        let resp = ui.interact(sky, egui::Id::new("home_sky"), Sense::click());
-        if let Some((i, pos)) = near {
-            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-            let it = &self.items[i];
-            let kind = kind_of(&it.path);
-            let c = star_color(kind, &v, acc);
-            p.circle_stroke(pos, 7.0, Stroke::new(1.5_f32, c));
-            let (_, icon, name) = kinds()[kind as usize];
-            let title = format!("{icon}  {name} · {}", ago(it.modified));
-            let g1 = p.layout_no_wrap(title, FontId::new(13.0, egui::FontFamily::Name("bold".into())), v.text_color());
-            let g2 = p.layout(file_name(&it.path), FontId::proportional(12.0), v.weak_text_color(), 260.0);
-            let size = vec2(g1.size().x.max(g2.size().x), g1.size().y + 4.0 + g2.size().y) + vec2(24.0, 18.0);
-            let mut at = pos + vec2(14.0, 10.0);
-            if at.x + size.x > area.max.x {
-                at.x = pos.x - 14.0 - size.x;
-            }
-            if at.y + size.y > area.max.y {
-                at.y = pos.y - 10.0 - size.y;
-            }
-            let card = Rect::from_min_size(at, size);
-            let shadow = egui::epaint::Shadow { offset: vec2(0.0, 4.0), blur: 14.0, spread: 0.0, color: Color32::from_black_alpha(if v.dark_mode { 100 } else { 40 }) };
-            p.add(shadow.as_shape(card, 10.0));
-            p.rect_filled(card, 10.0, v.window_fill);
-            p.rect_stroke(card, 10.0, Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color));
-            let h1 = g1.size().y;
-            p.galley(card.min + vec2(12.0, 9.0), g1, v.text_color());
-            p.galley(card.min + vec2(12.0, 13.0 + h1), g2, v.weak_text_color());
-            if resp.clicked() {
-                self.open_from_home(i);
-            }
-        }
-        // en bas : le nombre d'étoiles et la légende des couleurs
-        let n = self.items.len();
-        let mut job = egui::text::LayoutJob::default();
-        let weak = v.weak_text_color();
-        let f = FontId::proportional(12.5);
-        let fmt = |color: Color32| egui::TextFormat { font_id: f.clone(), color, ..Default::default() };
-        if n == 0 {
-            job.append(tr("Ton ciel est encore vide : chaque capture y ajoutera une étoile."), 0.0, fmt(weak));
-        } else {
-            job.append(&trf("{0} étoiles · une par capture", &[&n]), 0.0, fmt(weak));
-            for k in 1..=4u8 {
-                job.append("●", 18.0, fmt(star_color(k, &v, acc)));
-                job.append(kinds()[k as usize].2, 5.0, fmt(weak));
-            }
-        }
-        let g = p.layout_job(job);
-        p.galley(pos2(area.center().x - g.size().x / 2.0, area.max.y - 8.0 - g.size().y), g, weak);
-        if live {
-            ctx.request_repaint_after(FRAME);
-        }
-    }
-
-    /// Ouvre une capture depuis la page « Galerie » : dans son onglet, sans autre filtre.
-    fn open_from_home(&mut self, i: usize) {
-        let Some(it) = self.items.get(i) else { return };
-        self.kind = kind_of(&it.path);
-        self.home = false;
-        self.favs_only = false;
-        self.folder.clear();
-        self.search.clear();
-        self.sel.clear();
-        self.view = Some(i);
-        self.view_dir = 0.0;
-        self.save_state();
-    }
-}
-
-/// Taille du logo au centre de la page.
-fn logo_size(area: Rect) -> f32 {
-    (area.width().min(area.height()) * 0.24).clamp(90.0, 170.0)
 }

@@ -6,6 +6,7 @@ use crate::common::*;
 use crate::{obsrt, vidcfg};
 use std::{
     io::{BufRead, BufReader, Write},
+    path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc,
     time::{Duration, Instant, SystemTime},
@@ -15,12 +16,12 @@ use std::{
 pub enum Event {
     /// prêt (encodeur choisi)
     Ready,
-    /// clip gardé : durée (s), poids
-    Clip(u64, u64),
+    /// clip gardé : fichier, durée (s), poids
+    Clip(PathBuf, u64, u64),
     /// l'enregistrement a commencé
     Recording,
-    /// enregistrement terminé : durée (s), poids
-    Saved(u64, u64),
+    /// enregistrement terminé : fichier, durée (s), poids
+    Saved(PathBuf, u64, u64),
     /// échec : « start », « clip », « rec » ou « crash » (le détail est dans le journal)
     Error(String),
 }
@@ -273,9 +274,8 @@ fn parse(line: &str) -> Option<Event> {
     Some(match f[0] {
         "ready" => Event::Ready,
         "recording" => Event::Recording,
-        // le fichier (champ 1) est déjà noté dans le journal par l'enregistreur
-        "clip" => Event::Clip(num(2), num(3)),
-        "rec" => Event::Saved(num(2), num(3)),
+        "clip" => Event::Clip(PathBuf::from(f.get(1)?), num(2), num(3)),
+        "rec" => Event::Saved(PathBuf::from(f.get(1)?), num(2), num(3)),
         "error" => Event::Error(f.get(1).unwrap_or(&"").to_string()),
         _ => return None,
     })
