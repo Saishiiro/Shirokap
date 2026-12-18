@@ -615,41 +615,187 @@ pub fn log(msg: &str) {
 }
 
 /// Un plantage (panic) est écrit dans le journal avant la fermeture de l'appli ; un plantage du système
-/// (accès mémoire interdit dans un pilote, un décodeur…) aussi, avec le module en cause.
+/// (accès mémoire interdit dans un pilote, un décodeur…) aussi, avec le module en cause et la pile.
 pub fn install_panic_hook(mode: &'static str) {
     std::panic::set_hook(Box::new(move |info| {
         log(&format!("CRASH ({mode}, v{}): {info}", env!("CARGO_PKG_VERSION")));
     }));
     let _ = CRASH_MODE.set(mode);
-    unsafe {
-        windows_sys::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(native_crash));
+    // tout ce dont l'écriture du plantage a besoin est prêt d'avance : au moment du plantage, rien n'est
+    // réservé en mémoire (le tas peut être abîmé ou verrouillé par le fil qui plante)
+    let _ = fs::create_dir_all(log_dir());
+    let _ = CRASH_PATH.set(std::os::windows::ffi::OsStrExt::encode_wide(log_path().as_os_str()).chain([0]).collect());
+    MAIN_THREAD.store(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, std::sync::atomic::Ordering::Relaxed);
+    let prev = unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(native_crash)) };
+    if let Some(f) = prev {
+        PREV_FILTER.store(f as usize, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
-static CRASH_MODE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
-
-/// Plantage hors de Rust : code de l'exception et module où il a eu lieu, dans le journal. Windows
-/// termine ensuite l'appli comme d'habitude.
-unsafe extern "system" fn native_crash(info: *const windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
-    use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT};
-    let rec = if info.is_null() { std::ptr::null_mut() } else { (*info).ExceptionRecord };
-    if !rec.is_null() {
-        let code = (*rec).ExceptionCode as u32;
-        let addr = (*rec).ExceptionAddress as usize;
-        let mut module = std::ptr::null_mut();
-        let mut name = String::from("?");
-        if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, addr as *const u16, &mut module) != 0 {
-            let mut buf = [0u16; 260];
-            let n = GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) as usize;
-            let path = String::from_utf16_lossy(&buf[..n]);
-            name = path.rsplit('\\').next().unwrap_or(&path).to_string();
+/// Remet notre filtre de plantage s'il a été remplacé (un pilote graphique peut poser le sien après
+/// nous) ; l'autre est gardé et appelé après le nôtre. À appeler de temps en temps (la galerie le fait à
+/// chaque image).
+pub fn keep_crash_filter() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let prev = unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(native_crash)) };
+    if let Some(f) = prev {
+        if f as usize != native_crash as *const () as usize && PREV_FILTER.swap(f as usize, Relaxed) != f as usize {
+            log("crash filter was replaced by another module, put back");
         }
-        log(&format!(
-            "CRASH ({}, v{}): exception 0x{code:08X} in {name} (+0x{:X})",
+    }
+}
+
+/// Le fil courant porte ce rôle dans les rapports de plantage (« video decode »…).
+pub fn thread_role(role: &'static str) {
+    ROLE.with(|r| r.set(role));
+}
+
+thread_local! {
+    static ROLE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+static CRASH_MODE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+static CRASH_PATH: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
+static MAIN_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static PREV_FILTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Texte écrit sur la pile (pas de mémoire réservée), coupé s'il déborde.
+struct StackText {
+    b: [u8; 2048],
+    n: usize,
+}
+
+impl std::fmt::Write for StackText {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        let k = s.len().min(self.b.len() - self.n);
+        self.b[self.n..self.n + k].copy_from_slice(&s.as_bytes()[..k]);
+        self.n += k;
+        Ok(())
+    }
+}
+
+/// Nom du module (dll, exe) qui contient cette adresse, et l'adresse relative à son début.
+unsafe fn module_at(addr: usize, out: &mut StackText) {
+    use std::fmt::Write;
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT};
+    let mut module = std::ptr::null_mut();
+    if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, addr as *const u16, &mut module) == 0 {
+        let _ = write!(out, "?+0x{addr:X}");
+        return;
+    }
+    let mut buf = [0u16; 260];
+    let n = GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) as usize;
+    let name = &buf[..n];
+    let start = name.iter().rposition(|&c| c == b'\\' as u16).map(|i| i + 1).unwrap_or(0);
+    for c in char::decode_utf16(name[start..].iter().copied()) {
+        let _ = out.write_char(c.unwrap_or('?'));
+    }
+    let _ = write!(out, "+0x{:X}", addr.wrapping_sub(module as usize));
+}
+
+/// Plantage hors de Rust : code de l'exception, module où il a eu lieu, fil et pile (modules et
+/// adresses), dans le journal. Windows termine ensuite l'appli comme d'habitude.
+unsafe extern "system" fn native_crash(info: *const windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    use std::fmt::Write;
+    use std::sync::atomic::Ordering::Relaxed;
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, INVALID_HANDLE_VALUE, SYSTEMTIME},
+        Storage::FileSystem::{CreateFileW, WriteFile, FILE_APPEND_DATA, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_ALWAYS},
+        System::{
+            Diagnostics::Debug::{RtlLookupFunctionEntry, RtlVirtualUnwind, CONTEXT, UNW_FLAG_NHANDLER},
+            SystemInformation::GetLocalTime,
+            Threading::{GetCurrentProcessId, GetCurrentThreadId, GetCurrentThreadStackLimits},
+        },
+    };
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let rec = if info.is_null() { std::ptr::null_mut() } else { (*info).ExceptionRecord };
+    if !rec.is_null() && !ONCE.swap(true, Relaxed) {
+        let mut t = StackText { b: [0; 2048], n: 0 };
+        let mut st: SYSTEMTIME = std::mem::zeroed();
+        GetLocalTime(&mut st);
+        let code = (*rec).ExceptionCode as u32;
+        let _ = write!(
+            t,
+            "[{:04}-{:02}-{:02} {:02}:{:02}:{:02}] [pid {}] CRASH ({}, v{}, ",
+            st.wYear,
+            st.wMonth,
+            st.wDay,
+            st.wHour,
+            st.wMinute,
+            st.wSecond,
+            GetCurrentProcessId(),
             CRASH_MODE.get().copied().unwrap_or("?"),
-            env!("CARGO_PKG_VERSION"),
-            addr.wrapping_sub(module as usize)
-        ));
+            env!("CARGO_PKG_VERSION")
+        );
+        let role = ROLE.try_with(|r| r.get()).unwrap_or("");
+        if GetCurrentThreadId() == MAIN_THREAD.load(Relaxed) {
+            let _ = write!(t, "main thread");
+        } else if !role.is_empty() {
+            let _ = write!(t, "{role} thread");
+        } else {
+            let _ = write!(t, "thread {}", GetCurrentThreadId());
+        }
+        let _ = write!(t, "): exception 0x{code:08X}");
+        if code == 0xC000_0005 && (*rec).NumberParameters >= 2 {
+            let what = match (*rec).ExceptionInformation[0] {
+                0 => "reading",
+                1 => "writing",
+                _ => "executing",
+            };
+            let _ = write!(t, " {what} 0x{:X}", (*rec).ExceptionInformation[1]);
+        }
+        let _ = write!(t, " in ");
+        module_at((*rec).ExceptionAddress as usize, &mut t);
+        // la pile du fil qui plante, depuis l'endroit du plantage
+        let ctx_ptr = (*info).ContextRecord;
+        if !ctx_ptr.is_null() {
+            let mut ctx: CONTEXT = *ctx_ptr;
+            let (mut low, mut high) = (0usize, 0usize);
+            GetCurrentThreadStackLimits(&mut low, &mut high);
+            let _ = write!(t, "; stack:");
+            for _ in 0..24 {
+                let pc = ctx.Rip;
+                if pc == 0 {
+                    break;
+                }
+                let _ = write!(t, " ");
+                module_at(pc as usize, &mut t);
+                let mut base = 0u64;
+                let f = RtlLookupFunctionEntry(pc, &mut base, std::ptr::null_mut());
+                if f.is_null() {
+                    // fonction « feuille » : l'adresse de retour est au sommet de la pile
+                    let sp = ctx.Rsp as usize;
+                    if sp < low || sp + 8 > high {
+                        break;
+                    }
+                    ctx.Rip = *(sp as *const u64);
+                    ctx.Rsp += 8;
+                } else {
+                    let (mut data, mut frame) = (std::ptr::null_mut(), 0u64);
+                    RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, pc, f, &mut ctx, &mut data, &mut frame, std::ptr::null_mut());
+                }
+                let sp = ctx.Rsp as usize;
+                if sp < low || sp >= high {
+                    break;
+                }
+            }
+        }
+        let _ = t.write_char('\n');
+        if let Some(path) = CRASH_PATH.get() {
+            let h = CreateFileW(path.as_ptr(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, std::ptr::null(), OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, std::ptr::null_mut());
+            if h != INVALID_HANDLE_VALUE {
+                let mut written = 0u32;
+                WriteFile(h, t.b.as_ptr(), t.n as u32, &mut written, std::ptr::null_mut());
+                CloseHandle(h);
+            }
+        }
+    }
+    // un autre filtre posé avant le nôtre (un pilote…) garde sa chance
+    let prev = PREV_FILTER.load(Relaxed);
+    if prev != 0 {
+        let f: windows_sys::Win32::System::Diagnostics::Debug::LPTOP_LEVEL_EXCEPTION_FILTER = std::mem::transmute::<usize, _>(prev);
+        if let Some(f) = f {
+            return f(info);
+        }
     }
     0 // EXCEPTION_CONTINUE_SEARCH
 }

@@ -54,6 +54,7 @@ impl GifPlayer {
         let (seek, seek_rx) = mpsc::channel::<(Duration, u64)>();
         let p = path.to_path_buf();
         std::thread::spawn(move || {
+            crate::common::thread_role("gif decode");
             // un premier passage rapide (sans recomposer les images) donne la durée d'un tour
             let info = (|| -> Option<(Duration, usize)> {
                 let mut opts = gif::DecodeOptions::new();

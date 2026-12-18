@@ -115,6 +115,12 @@ impl Reader {
     }
 
     fn read(&mut self) -> Option<Read> {
+        self.read_from(0.0)
+    }
+
+    /// Image suivante, en passant sans les recopier celles d'avant `from` (secondes) : après un grand
+    /// déplacement, le décodage repart de l'image clé d'avant, parfois des centaines d'images plus tôt.
+    fn read_from(&mut self, from: f64) -> Option<Read> {
         loop {
             let (mut flags, mut ts, mut sample) = (0u32, 0i64, None);
             unsafe { self.r.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).ok()? };
@@ -125,7 +131,11 @@ impl Reader {
                 self.read_format()?;
             }
             let Some(sample) = sample else { continue }; // trou dans le flux
-            return self.convert(&sample, ts as f64 / 1e7).map(Read::Frame);
+            let pts = ts as f64 / 1e7;
+            if pts + 0.02 < from {
+                continue;
+            }
+            return self.convert(&sample, pts).map(Read::Frame);
         }
     }
 
@@ -209,6 +219,7 @@ pub fn meta_path(video: &Path) -> PathBuf {
 pub fn make_thumb(video: &Path) -> bool {
     let video = video.to_path_buf();
     std::thread::spawn(move || {
+        crate::common::thread_role("video thumbnail");
         let Some((img, dur)) = frame_at(&video, 1.0, (960, 540)) else { return false };
         crate::common::make_thumb(&img, &crate::common::thumb_path(&video));
         let _ = std::fs::write(meta_path(&video), format!("{dur:.3}"));
@@ -264,6 +275,7 @@ impl Player {
         let path_sound = path.to_path_buf();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
+            crate::common::thread_role("video decode");
             let Some(mut r) = Reader::open(&path, MAX) else {
                 let _ = info_tx.send(None);
                 return;
@@ -291,12 +303,9 @@ impl Player {
                     ended = false;
                     r.seek(t);
                 }
-                match r.read() {
+                // depuis l'image clé d'avant : on saute jusqu'à l'instant demandé
+                match r.read_from(skip_to) {
                     Some(Read::Frame(f)) => {
-                        // depuis l'image clé d'avant : on saute jusqu'à l'instant demandé
-                        if f.pts + 0.02 < skip_to {
-                            continue;
-                        }
                         let mut msg = Msg::Frame(gen, f);
                         loop {
                             match tx.try_send(msg) {
@@ -486,6 +495,7 @@ impl Sound {
         let (cmd, rx) = mpsc::channel::<ACmd>();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
+            crate::common::thread_role("video sound");
             if let Some(mut out) = AudioOut::open(&path, volume) {
                 out.run(rx);
             }

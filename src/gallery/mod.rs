@@ -810,6 +810,7 @@ impl eframe::App for App {
 
 
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        crate::common::keep_crash_filter(); // un pilote graphique peut avoir posé le sien
         if self.view.is_none() {
             self.gif_play = None; // visionneuse fermée : l'animation s'arrête
             self.vplay = None; // et la vidéo (son fil de décodage avec)

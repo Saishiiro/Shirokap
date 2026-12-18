@@ -10,12 +10,15 @@
   - **PC sound**, on by default, with its volume. Option **"Game sound only"**: while a game is fullscreen on the filmed screen, only its sound is kept (no calls, music or notifications); without a game, the sound of the whole PC.
   - **Microphone**, off by default: Windows' default one or a specific microphone, its volume, and **noise reduction** (OBS's filter, on by default, can be turned off). "Microphone" is also in the tray's Settings, in the Video section (both menu styles). Opening the microphone no longer makes Windows lower or mute the other sounds (it took it for a call), neither in the recording nor in videos played meanwhile.
   - **Separate tracks** (option): on top of the mix (track 1, played everywhere), PC sound on track 2 and the microphone on track 3, to adjust them separately when editing.
+  - A fullscreen game that plays on another output than Windows' default one (its own audio setting, or Windows' "App volume and device preferences") is heard anyway: that output is listened to as well while the game is there.
+  - The log notes what each source picks up (15 s and 1 min after starting or after a change) and the output where the game plays, to see at once a source that only brings silence.
   - A video engine installed by 1.5.0 fetches by itself the few files added since (the noise filter, OBS's license): a few hundred KB read from the same official OBS file, each checked against its fingerprint.
 - **Sound in the gallery player**: volume slider and mute button in the playback bar (M), remembered.
 - **Viewer**: a **fullscreen** button for every capture (at the end of the zoom bar or the playback bar), and **5 s back / forward** buttons for videos, clips and animated GIFs (J / L). The bottom bar stays visible in the window; in fullscreen it hides with the pointer when the mouse stops moving, and comes back as soon as it moves.
 - **Lighter playback**: videos and animated GIFs copy each frame into the same image on the graphics card instead of creating a new one every frame (up to 60 times a second for an 8 MB image), which strained the graphics driver.
 - **Game detection** (game capture, game sound): Windows' own fullscreen screens (Alt+Tab, Start menu…) and Shirokap are no longer taken for a game.
-- **Crash log**: a crash outside Rust (in a driver, a decoder…) is now written to the log with its module, to find the cause.
+- **Crash log**: a crash outside Rust (in a driver, a decoder…) is now written to the log with its module, the thread and the call stack, to find the cause; prepared in advance, the report is written even when memory is damaged, and stays in place if a graphics driver installs its own crash handler.
+- **Faster big jumps in videos**: after a jump far back or forward, the frames decoded only to reach the new position are no longer copied (several hundred 8 MB images for a far jump).
 - **Settings > Video > Cleanup**: clear OBS's log and delete the recording test video, each with a confirmation.
 - **Licenses**: an "OBS · GPL-2.0" tab (OBS's license now comes with the video engine).
 
@@ -290,12 +293,15 @@ First stable release.
   - **Son du PC**, activé par défaut, avec son volume. Option **« Seulement le son du jeu »** : quand un jeu est en plein écran sur l'écran filmé, seul son son est gardé (pas les appels, la musique ni les notifications) ; sans jeu, le son de tout le PC.
   - **Micro**, coupé par défaut : celui de Windows ou un micro précis, son volume, et la **réduction de bruit** (le filtre d'OBS, activé par défaut, désactivable). « Micro » est aussi dans les Réglages du tray, section Vidéo (les deux styles de menu). Ouvrir le micro ne fait plus baisser ou couper les autres sons par Windows (il le prenait pour un appel), ni dans l'enregistrement ni dans les vidéos lues pendant ce temps.
   - **Pistes séparées** (option) : en plus du mélange (piste 1, lue partout), le son du PC sur la piste 2 et le micro sur la piste 3, pour les régler à part au montage.
+  - Un jeu en plein écran qui joue sur une autre sortie que celle par défaut de Windows (son propre réglage du son, ou « Volume des applications et préférences des appareils » de Windows) est quand même entendu : cette sortie est écoutée en plus tant que le jeu est là.
+  - Le journal note ce que capte chaque source (15 s et 1 min après la mise en route ou un changement) et la sortie où joue le jeu, pour voir tout de suite une source qui n'apporte que du silence.
   - Un moteur vidéo installé par la 1.5.0 récupère seul les quelques fichiers ajoutés depuis (le filtre anti-bruit, la licence d'OBS) : quelques centaines de Ko lus dans le même fichier officiel d'OBS, chacun vérifié par son empreinte.
 - **Le son dans le lecteur de la galerie** : curseur de volume et bouton muet dans la barre de lecture (M), retenus.
 - **Visionneuse** : un bouton **plein écran** pour toutes les captures (au bout de la barre de zoom ou de la barre de lecture), et des boutons **5 s en arrière / en avant** pour les vidéos, les clips et les GIF animés (J / L). La barre du bas reste affichée dans la fenêtre ; en plein écran, elle se cache avec le pointeur quand la souris ne bouge plus, et revient dès qu'elle bouge.
 - **Lecture plus légère** : les vidéos et les GIF animés recopient chaque image dans la même image de la carte graphique au lieu d'en créer une nouvelle à chaque fois (jusqu'à 60 fois par seconde pour une image de 8 Mo), ce qui malmenait le pilote graphique.
 - **Détection des jeux** (capture de jeu, son du jeu) : les écrans de Windows en plein écran (Alt+Tab, menu Démarrer…) et Shirokap ne sont plus pris pour un jeu.
-- **Journal des plantages** : un plantage hors de Rust (dans un pilote, un décodeur…) est maintenant écrit dans le journal avec le module en cause, pour en trouver la raison.
+- **Journal des plantages** : un plantage hors de Rust (dans un pilote, un décodeur…) est maintenant écrit dans le journal avec le module en cause, le fil et la pile d'appels, pour en trouver la raison ; préparé d'avance, le rapport s'écrit même quand la mémoire est abîmée, et reste en place si un pilote graphique pose son propre gestionnaire de plantage.
+- **Grands sauts plus rapides dans les vidéos** : après un saut loin en arrière ou en avant, les images décodées seulement pour atteindre la nouvelle position ne sont plus recopiées (plusieurs centaines d'images de 8 Mo pour un saut lointain).
 - **Paramètres > Vidéo > Nettoyage** : vider le journal d'OBS et supprimer la vidéo du test d'enregistrement, chacun avec une confirmation.
 - **Licences** : un onglet « OBS · GPL-2.0 » (la licence d'OBS est maintenant posée avec le moteur vidéo).
 

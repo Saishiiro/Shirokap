@@ -14,8 +14,11 @@ use libobs_wrapper::{
         ObsData, ObsDataSetters,
     },
     scenes::{ObsSceneItemRef, ObsSceneRef},
-    sources::{ObsFilterRef, ObsSourceAudioExt, ObsSourceRef, ObsSourceTrait},
+    signals::SignalReceiver,
+    sources::{ObsFaderScale, ObsFilterRef, ObsPeakMeterType, ObsSourceAudioExt, ObsSourceRef, ObsSourceTrait, ObsVolumeMeter, VolumeMeterFrame},
 };
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 /// Réglages du son, tels qu'ils comptent pour l'enregistreur.
 #[derive(Clone, PartialEq)]
@@ -68,6 +71,20 @@ pub struct Audio {
     mic: Option<Mic>,
     /// écran filmé (« \\.\DISPLAY1 ») : le jeu suivi est celui en plein écran dessus
     screen: String,
+    meters: Meters,
+    gout: GameOut,
+}
+
+/// En « son du PC » : la sortie où joue le jeu en plein écran, écoutée en plus quand ce n'est pas celle
+/// par défaut (sinon son son manquerait).
+#[derive(Default)]
+struct GameOut {
+    item: Option<Item>,
+    /// sortie écoutée en plus (vide : aucune)
+    dev: String,
+    /// jeu regardé (0 : aucun)
+    pid: u32,
+    checked: Option<Instant>,
 }
 
 fn err<E: std::fmt::Debug>(what: &'static str) -> impl Fn(E) -> String {
@@ -76,7 +93,7 @@ fn err<E: std::fmt::Debug>(what: &'static str) -> impl Fn(E) -> String {
 
 impl Audio {
     pub fn new(scene: ObsSceneRef, tracks: bool, screen: String) -> Audio {
-        Audio { scene, tracks, cfg: None, pc: None, app: None, mic: None, screen }
+        Audio { scene, tracks, cfg: None, pc: None, app: None, mic: None, screen, meters: Meters::new(), gout: GameOut::default() }
     }
 
     /// Crée une source de son et la pose dans la scène (mélangée dans la piste 1, et dans `track` si les
@@ -130,7 +147,9 @@ impl Audio {
             match self.add("wasapi_output_capture", "pc sound", s, 1) {
                 Ok(item) => {
                     self.pc = Some(item);
-                    log("video: PC sound on");
+                    // la sortie par défaut de Windows : c'est elle qu'on écoute
+                    let out = crate::audiodev::default_output().map(|d| d.1).unwrap_or_else(|| "?".into());
+                    log(&format!("video: PC sound on ({out})"));
                 }
                 Err(e) => log(&format!("video: PC sound unavailable ({e})")),
             }
@@ -192,15 +211,97 @@ impl Audio {
         if let Some(m) = &self.mic {
             let _ = m.item.inner_source().set_volume(vol(new.mic_vol));
         }
+        if let Some(i) = &self.gout.item {
+            let _ = i.inner_source().set_volume(vol(new.pc_vol));
+        }
         self.cfg = Some(new.clone());
         self.follow_game(true);
+        self.follow_output(true);
+        self.rewatch();
         Ok(())
+    }
+
+    /// Les niveaux repartent de zéro avec les sources actuelles.
+    fn rewatch(&mut self) {
+        let list = [
+            ("PC sound", self.pc.as_ref()),
+            ("game output", self.gout.item.as_ref()),
+            ("game sound", self.app.as_ref().map(|a| &a.item)),
+            ("microphone", self.mic.as_ref().map(|m| &m.item)),
+        ];
+        self.meters.watch(&list, self.scene.runtime());
+    }
+
+    /// En « son du PC » (toutes les 2 s) : si le jeu en plein écran joue sur une autre sortie que celle
+    /// par défaut, elle est écoutée en plus ; plus de jeu, plus d'écoute en plus.
+    fn follow_output(&mut self, force: bool) {
+        let Some(cfg) = self.cfg.as_ref() else { return };
+        if !force && self.gout.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            return;
+        }
+        self.gout.checked = Some(Instant::now());
+        // « seulement le jeu » écoute déjà le programme lui-même, où qu'il joue
+        let watch = cfg.pc && self.app.is_none();
+        let pc_vol = cfg.pc_vol;
+        let mut want = String::new();
+        // un nouveau jeu : les niveaux repartent pour être écrits pendant qu'il joue
+        let mut fresh_game = false;
+        let game = if watch { crate::video::fullscreen_window(&self.screen).and_then(window_spec) } else { None };
+        match game {
+            Some((pid, exe, _)) => {
+                let outs = crate::audiodev::outputs_of(pid);
+                if !outs.is_empty() {
+                    let (def_id, def_name) = crate::audiodev::default_output().unwrap_or_default();
+                    let fresh = self.gout.pid != pid;
+                    fresh_game = fresh;
+                    if outs.iter().any(|o| o.0 == def_id) {
+                        if fresh {
+                            log(&format!("video: {exe} plays on the default output ({def_name})"));
+                        }
+                    } else {
+                        let o = outs.iter().find(|o| o.2).unwrap_or(&outs[0]);
+                        want = o.0.clone();
+                        if fresh || self.gout.dev != want {
+                            log(&format!("video: {exe} plays on {} (default output: {def_name}), listened to as well", o.1));
+                        }
+                    }
+                    self.gout.pid = pid;
+                }
+            }
+            None => self.gout.pid = 0,
+        }
+        if want == self.gout.dev {
+            if fresh_game && !force {
+                self.rewatch();
+            }
+            return;
+        }
+        if let Some(i) = self.gout.item.take() {
+            self.remove(&i);
+        }
+        if !want.is_empty() {
+            let added = self.data().and_then(|mut s| {
+                s.set_string("device_id", want.as_str()).map_err(err("settings"))?;
+                self.add("wasapi_output_capture", "game output", s, 1)
+            });
+            match added {
+                Ok(item) => {
+                    let _ = item.inner_source().set_volume(LinearVolume::new(pc_vol as f32 / 100.0).unwrap_or(LinearVolume::silence()));
+                    self.gout.item = Some(item);
+                }
+                Err(e) => log(&format!("video: game output unavailable ({e})")),
+            }
+        }
+        self.gout.dev = want;
+        self.rewatch();
     }
 
     /// À chaque tour : en « seulement le jeu », suit le programme en plein écran sur l'écran filmé. Tant
     /// qu'aucun jeu n'est suivi (ou après sa fermeture), le son de tout le PC prend le relais.
     pub fn tick(&mut self) {
         self.follow_game(false);
+        self.follow_output(false);
+        self.meters.tick();
     }
 
     fn follow_game(&mut self, force: bool) {
@@ -217,7 +318,7 @@ impl Audio {
         // un programme en plein écran au premier plan : c'est lui qu'on écoute
         if let Some(hwnd) = crate::video::fullscreen_window(&self.screen) {
             if app.target.as_ref().map(|t| t.1) != Some(hwnd) {
-                if let Some((exe, spec)) = window_spec(hwnd) {
+                if let Some((_, exe, spec)) = window_spec(hwnd) {
                     if app.target.as_ref().map(|t| t.0.as_str()) != Some(exe.as_str()) {
                         let mut s = match ObsData::new(self.scene.runtime().clone()) {
                             Ok(s) => s,
@@ -244,13 +345,119 @@ impl Audio {
     }
 }
 
+/// Niveaux du son, pour le journal : ce que chaque source capte et ce que contient la piste 1 (celle que
+/// les lecteurs jouent). Écrits 15 s puis 1 min après la mise en route ou un changement de réglages :
+/// une source qui ne capte que du silence, ou un mélange où elle manque, se voit tout de suite.
+struct Meters {
+    list: Vec<(&'static str, ObsVolumeMeter, SignalReceiver<VolumeMeterFrame>, f32)>,
+    since: Instant,
+    /// rapports déjà écrits depuis `since`
+    done: usize,
+}
+
+/// Secondes après lesquelles les niveaux sont écrits.
+const REPORTS: [u64; 2] = [15, 60];
+
+/// Crête de la piste 1 depuis le dernier rapport (bits d'un f32 positif : l'ordre des entiers est le
+/// même que celui des nombres), remplie par OBS dans son fil du son.
+static MIX_PEAK: AtomicU32 = AtomicU32::new(0);
+static MIX_HOOKED: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "C" fn mix_peak(_param: *mut std::ffi::c_void, _mix: usize, data: *mut libobs_wrapper::sys::audio_data) {
+    let Some(d) = data.as_ref() else { return };
+    let mut m = 0f32;
+    // le mélange est en flottants, un plan par canal (stéréo)
+    for &plane in d.data.iter().take(2) {
+        if plane.is_null() {
+            continue;
+        }
+        for s in std::slice::from_raw_parts(plane as *const f32, d.frames as usize) {
+            m = m.max(s.abs());
+        }
+    }
+    if m.is_finite() {
+        MIX_PEAK.fetch_max(m.to_bits(), Ordering::Relaxed);
+    }
+}
+
+fn db_label(db: f32) -> String {
+    if db.is_finite() && db > -90.0 {
+        format!("{db:.0} dB")
+    } else {
+        "silence".into()
+    }
+}
+
+impl Meters {
+    fn new() -> Meters {
+        Meters { list: Vec::new(), since: Instant::now(), done: REPORTS.len() }
+    }
+
+    /// Repart de zéro avec les sources actuelles.
+    fn watch(&mut self, sources: &[(&'static str, Option<&Item>)], rt: &libobs_wrapper::runtime::ObsRuntime) {
+        self.list.clear();
+        for &(name, item) in sources {
+            let Some(item) = item else { continue };
+            match item.inner_source().create_volume_meter(ObsFaderScale::Cubic, ObsPeakMeterType::SamplePeak) {
+                Ok(m) => {
+                    let rx = m.on_update();
+                    self.list.push((name, m, rx, f32::NEG_INFINITY));
+                }
+                Err(e) => log(&format!("video: {name} meter: {e:?}")),
+            }
+        }
+        if !MIX_HOOKED.swap(true, Ordering::Relaxed) {
+            let hooked = rt.run_with_obs_result(|| unsafe {
+                libobs_wrapper::sys::obs_add_raw_audio_callback(0, std::ptr::null(), Some(mix_peak), std::ptr::null_mut());
+            });
+            if hooked.is_err() {
+                MIX_HOOKED.store(false, Ordering::Relaxed);
+            }
+        }
+        MIX_PEAK.store(0, Ordering::Relaxed);
+        self.since = Instant::now();
+        self.done = 0;
+    }
+
+    fn tick(&mut self) {
+        if self.done >= REPORTS.len() {
+            return;
+        }
+        // crête de chaque source, avant son volume (ce qu'elle capte vraiment)
+        for (_, _, rx, peak) in self.list.iter_mut() {
+            while let Ok(f) = rx.try_recv() {
+                for v in f.input_peak.iter().take(2) {
+                    if *v > *peak {
+                        *peak = *v;
+                    }
+                }
+            }
+        }
+        let secs = self.since.elapsed().as_secs();
+        if secs < REPORTS[self.done] {
+            return;
+        }
+        let from = if self.done == 0 { 0 } else { REPORTS[self.done - 1] };
+        let mut parts: Vec<String> = self.list.iter().map(|(n, _, _, p)| format!("{n} {}", db_label(*p))).collect();
+        if MIX_HOOKED.load(Ordering::Relaxed) {
+            let mix = f32::from_bits(MIX_PEAK.swap(0, Ordering::Relaxed));
+            parts.push(format!("track 1 {}", db_label(20.0 * mix.max(1e-9).log10())));
+        }
+        log(&format!("video: sound levels {from}-{secs} s: {}", parts.join(", ")));
+        for (_, _, _, p) in self.list.iter_mut() {
+            *p = f32::NEG_INFINITY;
+        }
+        self.done += 1;
+    }
+}
+
 fn window_alive(hwnd: isize) -> bool {
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(hwnd as _) != 0 }
 }
 
-/// Nom du programme d'une fenêtre, et la façon dont OBS la désigne (« titre:classe:programme », avec
-/// « # » et « : » codés).
-fn window_spec(hwnd: isize) -> Option<(String, String)> {
+/// Programme d'une fenêtre (identifiant, nom), et la façon dont OBS la désigne (« titre:classe:programme »,
+/// avec « # » et « : » codés).
+fn window_spec(hwnd: isize) -> Option<(u32, String, String)> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},
@@ -290,6 +497,6 @@ fn window_spec(hwnd: isize) -> Option<(String, String)> {
         let n = GetClassNameW(w, c.as_mut_ptr(), c.len() as i32).max(0) as usize;
         let class = String::from_utf16_lossy(&c[..n]);
         let enc = |s: &str| s.replace('#', "#22").replace(':', "#3A");
-        Some((exe.clone(), format!("{}:{}:{}", enc(&title), enc(&class), enc(&exe))))
+        Some((pid, exe.clone(), format!("{}:{}:{}", enc(&title), enc(&class), enc(&exe))))
     }
 }
