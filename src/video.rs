@@ -240,6 +240,8 @@ struct Game {
     stretch: bool,
     stretched: bool,
     shown: bool,
+    /// programme visé (la capture de jeu ne s'accroche qu'à lui)
+    target: Option<String>,
 }
 
 /// La fenêtre au premier plan occupe-t-elle tout l'écran filmé (`device`, « \\.\DISPLAY1 »), comme
@@ -292,14 +294,39 @@ pub(crate) fn fullscreen_window(device: &str) -> Option<isize> {
 }
 
 impl Game {
-    /// À chaque tour de l'enregistreur : la capture de jeu montrée ou non, le 4:3 étiré ou non.
+    /// À chaque tour de l'enregistreur : le jeu au premier plan en plein écran sur l'écran filmé (jamais
+    /// Shirokap ni les écrans de Windows), la capture de jeu visée sur lui, montrée ou non, le 4:3 étiré
+    /// ou non.
     fn tick(&mut self) {
-        let show = fullscreen_window(&self.screen).is_some();
+        let found = fullscreen_window(&self.screen).and_then(crate::vaudio::window_spec);
+        if let Some((_, exe, spec)) = &found {
+            if self.target.as_deref() != Some(exe.as_str()) {
+                self.aim(exe, spec);
+            }
+        }
+        let show = found.is_some();
         if show != self.shown && self.item.set_visible(show).is_ok() {
             self.shown = show;
         }
         if show {
             self.fit();
+        }
+    }
+
+    /// Vise ce programme. La capture de jeu ne s'accroche ainsi qu'au jeu choisi ici : en « tout plein
+    /// écran », OBS s'accrochait aussi à la galerie de Shirokap en plein écran (son code injecté dans
+    /// l'OpenGL de la galerie la faisait planter).
+    fn aim(&mut self, exe: &str, spec: &str) {
+        let src = self.item.inner_source();
+        let ok = ObsData::new(src.runtime().clone()).ok().is_some_and(|mut s| {
+            s.set_string("capture_mode", "window").is_ok()
+                && s.set_string("window", spec).is_ok()
+                && s.set_int("priority", 2).is_ok() // le programme compte, pas le titre de la fenêtre
+                && src.update_settings(s).is_ok()
+        });
+        if ok {
+            log(&format!("video: game capture aimed at {exe}"));
+            self.target = Some(exe.to_string());
         }
     }
 
@@ -356,12 +383,13 @@ impl Recorder {
             let item = ctx
                 .source_builder::<GameCaptureSourceBuilder, _>("game")
                 .map_err(err("game"))?
-                .set_capture_mode(ObsGameCaptureMode::Any)
+                // une fenêtre précise, choisie à chaque tour (`Game::aim`) ; aucune tant qu'aucun jeu n'est là
+                .set_capture_mode(ObsGameCaptureMode::CaptureSpecificWindow)
                 .set_capture_cursor(cfg.video_cursor)
                 .add_to_scene(&mut scene)
                 .map_err(err("game"))?;
             let _ = item.set_transform_info(&ObsTransformInfoBuilder::new().build(base.0, base.1));
-            game = Some(Game { item, base, screen: mon.name.clone(), stretch: cfg.video_stretch, stretched: false, shown: true });
+            game = Some(Game { item, base, screen: mon.name.clone(), stretch: cfg.video_stretch, stretched: false, shown: true, target: None });
         }
         // son : une piste AAC par mélange (1 seule, ou 3 avec les pistes séparées), puis les sources
         let caps = ctx.capabilities().map_err(err("capabilities"))?;
@@ -555,9 +583,19 @@ fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
     Err(format!("{} -> {}: {last}", src.display(), dst.display()))
 }
 
+/// Avec plusieurs pistes audio, seule la première (le mélange) reste celle que les lecteurs jouent.
+fn mix_first(p: &Path) {
+    match crate::mp4tracks::first_audio_only(p) {
+        Ok(0) => {}
+        Ok(n) => log(&format!("video: {n} extra audio tracks set as not played by default")),
+        Err(e) => log(&format!("video: audio tracks not adjusted ({e})")),
+    }
+}
+
 fn report_rec(r: Result<(PathBuf, u64), String>) {
     match r {
         Ok((p, secs)) => {
+            mix_first(&p);
             log(&format!("video: recording saved: {} ({secs} s)", p.display()));
             say(&format!("rec\t{}\t{secs}\t{}", p.display(), file_size(&p)));
         }
@@ -582,6 +620,7 @@ fn recover(cfg: &Config) {
             let ext = if name.starts_with(".shirokap-clip") { "clip.mp4" } else { "mp4" };
             if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", ext, (0, 0)) {
                 if fs::rename(e.path(), &dst).is_ok() {
+                    mix_first(&dst);
                     log(&format!("video: recovered {}", dst.display()));
                 }
             }
@@ -650,6 +689,7 @@ pub fn run_recorder(args: Vec<String>) {
         match parts[0].trim() {
             "clip" => match r.clip(title, app) {
                 Ok((p, secs)) => {
+                    mix_first(&p);
                     log(&format!("video: clip saved: {} ({secs} s)", p.display()));
                     say(&format!("clip\t{}\t{secs}\t{}", p.display(), file_size(&p)));
                     if buffer && r.replay.is_none() && r.rec.is_none() {

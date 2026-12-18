@@ -69,6 +69,7 @@ src/
   vidctl.rs      tray side of the video: starts and stops the recorder, sends it the commands
   vidcfg.rs      video settings turned into OBS values (presets), size estimates, state shared with the menus
   vdec.rs        video decoding with the Windows decoders (Media Foundation): duration, thumbnail, viewer player (picture and sound)
+  mp4tracks.rs   audio tracks of a saved MP4: only the first one (the mix) stays the one players play
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
@@ -188,6 +189,7 @@ src/
   vidctl.rs      côté tray de la vidéo : lance et arrête l'enregistreur, lui passe les commandes
   vidcfg.rs      réglages vidéo traduits pour OBS (presets), estimations de poids, état partagé avec les menus
   vdec.rs        décodage des vidéos par les décodeurs de Windows (Media Foundation) : durée, vignette, lecteur de la visionneuse (image et son)
+  mp4tracks.rs   pistes audio d'un MP4 enregistré : seule la première (le mélange) reste celle que les lecteurs jouent
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations

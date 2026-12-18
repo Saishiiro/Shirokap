@@ -508,11 +508,29 @@ impl Sound {
     }
 }
 
-const AUDIO: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+/// La première piste audio du fichier (le mélange, avec les pistes séparées), par son numéro : Media
+/// Foundation, pour « la première piste audio », peut en prendre une autre quand toutes sont activées
+/// (avec les pistes séparées, il jouait le micro seul).
+unsafe fn first_audio(r: &IMFSourceReader) -> Option<u32> {
+    for i in 0..64u32 {
+        match r.GetNativeMediaType(i, 0) {
+            Ok(mt) => {
+                if mt.GetGUID(&MF_MT_MAJOR_TYPE).ok() == Some(MFMediaType_Audio) {
+                    return Some(i);
+                }
+            }
+            Err(e) if e.code() == MF_E_INVALIDSTREAMNUMBER => return None,
+            Err(_) => {}
+        }
+    }
+    None
+}
 
 /// Lecteur de la piste audio et sortie vers les haut-parleurs (dans le fil du son).
 struct AudioOut {
     r: IMFSourceReader,
+    /// numéro de la piste lue
+    stream: u32,
     rate: u32,
     ch: usize,
     client: windows::Win32::Media::Audio::IAudioClient,
@@ -534,13 +552,14 @@ impl AudioOut {
         unsafe {
             // la piste audio, décodée en nombres flottants
             let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None).ok()?;
+            let stream = first_audio(&r)?;
             let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
-            r.SetStreamSelection(AUDIO, true).ok()?;
+            r.SetStreamSelection(stream, true).ok()?;
             let mt = MFCreateMediaType().ok()?;
             mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio).ok()?;
             mt.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_Float).ok()?;
-            r.SetCurrentMediaType(AUDIO, None, &mt).ok()?;
-            let cur = r.GetCurrentMediaType(AUDIO).ok()?;
+            r.SetCurrentMediaType(stream, None, &mt).ok()?;
+            let cur = r.GetCurrentMediaType(stream).ok()?;
             let rate = cur.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).ok()?;
             let ch = cur.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).ok()?.clamp(1, 8);
             // sortie : le système convertit vers le format de la carte son
@@ -559,7 +578,7 @@ impl AudioOut {
             client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 2_000_000, 0, &wfx, None).ok()?;
             let frames = client.GetBufferSize().ok()?;
             let render: IAudioRenderClient = client.GetService().ok()?;
-            Some(AudioOut { r, rate, ch: ch as usize, client, render, frames, queue: Default::default(), volume, ended: false })
+            Some(AudioOut { r, stream, rate, ch: ch as usize, client, render, frames, queue: Default::default(), volume, ended: false })
         }
     }
 
@@ -587,7 +606,7 @@ impl AudioOut {
     fn decode(&mut self, from: Option<f64>) {
         unsafe {
             let (mut flags, mut ts, mut sample) = (0u32, 0i64, None);
-            if self.r.ReadSample(AUDIO, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).is_err() || flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+            if self.r.ReadSample(self.stream, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).is_err() || flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
                 self.ended = true;
                 return;
             }

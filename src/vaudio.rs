@@ -17,7 +17,7 @@ use libobs_wrapper::{
     signals::SignalReceiver,
     sources::{ObsFaderScale, ObsFilterRef, ObsPeakMeterType, ObsSourceAudioExt, ObsSourceRef, ObsSourceTrait, ObsVolumeMeter, VolumeMeterFrame},
 };
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 /// Réglages du son, tels qu'ils comptent pour l'enregistreur.
@@ -229,7 +229,8 @@ impl Audio {
             ("game sound", self.app.as_ref().map(|a| &a.item)),
             ("microphone", self.mic.as_ref().map(|m| &m.item)),
         ];
-        self.meters.watch(&list, self.scene.runtime());
+        let mixes = if self.tracks { 3 } else { 1 };
+        self.meters.watch(&list, mixes, self.scene.runtime());
     }
 
     /// En « son du PC » (toutes les 2 s) : si le jeu en plein écran joue sur une autre sortie que celle
@@ -350,6 +351,8 @@ impl Audio {
 /// une source qui ne capte que du silence, ou un mélange où elle manque, se voit tout de suite.
 struct Meters {
     list: Vec<(&'static str, ObsVolumeMeter, SignalReceiver<VolumeMeterFrame>, f32)>,
+    /// pistes du fichier (1, ou 3 avec les pistes séparées)
+    mixes: usize,
     since: Instant,
     /// rapports déjà écrits depuis `since`
     done: usize,
@@ -358,13 +361,15 @@ struct Meters {
 /// Secondes après lesquelles les niveaux sont écrits.
 const REPORTS: [u64; 2] = [15, 60];
 
-/// Crête de la piste 1 depuis le dernier rapport (bits d'un f32 positif : l'ordre des entiers est le
-/// même que celui des nombres), remplie par OBS dans son fil du son.
-static MIX_PEAK: AtomicU32 = AtomicU32::new(0);
-static MIX_HOOKED: AtomicBool = AtomicBool::new(false);
+/// Crête de chaque piste (1 à 3) depuis le dernier rapport (bits d'un f32 positif : l'ordre des entiers
+/// est le même que celui des nombres), remplie par OBS dans son fil du son.
+static MIX_PEAK: [AtomicU32; 3] = [AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)];
+/// pistes déjà écoutées (une par bit)
+static MIX_HOOKED: AtomicU32 = AtomicU32::new(0);
 
-unsafe extern "C" fn mix_peak(_param: *mut std::ffi::c_void, _mix: usize, data: *mut libobs_wrapper::sys::audio_data) {
+unsafe extern "C" fn mix_peak(_param: *mut std::ffi::c_void, mix: usize, data: *mut libobs_wrapper::sys::audio_data) {
     let Some(d) = data.as_ref() else { return };
+    let Some(slot) = MIX_PEAK.get(mix) else { return };
     let mut m = 0f32;
     // le mélange est en flottants, un plan par canal (stéréo)
     for &plane in d.data.iter().take(2) {
@@ -376,7 +381,7 @@ unsafe extern "C" fn mix_peak(_param: *mut std::ffi::c_void, _mix: usize, data: 
         }
     }
     if m.is_finite() {
-        MIX_PEAK.fetch_max(m.to_bits(), Ordering::Relaxed);
+        slot.fetch_max(m.to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -390,11 +395,11 @@ fn db_label(db: f32) -> String {
 
 impl Meters {
     fn new() -> Meters {
-        Meters { list: Vec::new(), since: Instant::now(), done: REPORTS.len() }
+        Meters { list: Vec::new(), mixes: 1, since: Instant::now(), done: REPORTS.len() }
     }
 
     /// Repart de zéro avec les sources actuelles.
-    fn watch(&mut self, sources: &[(&'static str, Option<&Item>)], rt: &libobs_wrapper::runtime::ObsRuntime) {
+    fn watch(&mut self, sources: &[(&'static str, Option<&Item>)], mixes: usize, rt: &libobs_wrapper::runtime::ObsRuntime) {
         self.list.clear();
         for &(name, item) in sources {
             let Some(item) = item else { continue };
@@ -406,15 +411,21 @@ impl Meters {
                 Err(e) => log(&format!("video: {name} meter: {e:?}")),
             }
         }
-        if !MIX_HOOKED.swap(true, Ordering::Relaxed) {
-            let hooked = rt.run_with_obs_result(|| unsafe {
-                libobs_wrapper::sys::obs_add_raw_audio_callback(0, std::ptr::null(), Some(mix_peak), std::ptr::null_mut());
-            });
-            if hooked.is_err() {
-                MIX_HOOKED.store(false, Ordering::Relaxed);
+        self.mixes = mixes.clamp(1, MIX_PEAK.len());
+        for mix in 0..self.mixes {
+            let bit = 1u32 << mix;
+            if MIX_HOOKED.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+                let hooked = rt.run_with_obs_result(move || unsafe {
+                    libobs_wrapper::sys::obs_add_raw_audio_callback(mix, std::ptr::null(), Some(mix_peak), std::ptr::null_mut());
+                });
+                if hooked.is_err() {
+                    MIX_HOOKED.fetch_and(!bit, Ordering::Relaxed);
+                }
             }
         }
-        MIX_PEAK.store(0, Ordering::Relaxed);
+        for p in &MIX_PEAK {
+            p.store(0, Ordering::Relaxed);
+        }
         self.since = Instant::now();
         self.done = 0;
     }
@@ -439,9 +450,12 @@ impl Meters {
         }
         let from = if self.done == 0 { 0 } else { REPORTS[self.done - 1] };
         let mut parts: Vec<String> = self.list.iter().map(|(n, _, _, p)| format!("{n} {}", db_label(*p))).collect();
-        if MIX_HOOKED.load(Ordering::Relaxed) {
-            let mix = f32::from_bits(MIX_PEAK.swap(0, Ordering::Relaxed));
-            parts.push(format!("track 1 {}", db_label(20.0 * mix.max(1e-9).log10())));
+        let hooked = MIX_HOOKED.load(Ordering::Relaxed);
+        for (mix, peak) in MIX_PEAK.iter().enumerate().take(self.mixes) {
+            if hooked & (1 << mix) != 0 {
+                let v = f32::from_bits(peak.swap(0, Ordering::Relaxed));
+                parts.push(format!("track {} {}", mix + 1, db_label(20.0 * v.max(1e-9).log10())));
+            }
         }
         log(&format!("video: sound levels {from}-{secs} s: {}", parts.join(", ")));
         for (_, _, _, p) in self.list.iter_mut() {
@@ -457,7 +471,7 @@ fn window_alive(hwnd: isize) -> bool {
 
 /// Programme d'une fenêtre (identifiant, nom), et la façon dont OBS la désigne (« titre:classe:programme »,
 /// avec « # » et « : » codés).
-fn window_spec(hwnd: isize) -> Option<(u32, String, String)> {
+pub(crate) fn window_spec(hwnd: isize) -> Option<(u32, String, String)> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION},

@@ -18,6 +18,7 @@ mod daemon;
 mod editor;
 mod gif;
 mod montage;
+mod mp4tracks;
 mod gifplay;
 mod gifedit;
 mod gallery;

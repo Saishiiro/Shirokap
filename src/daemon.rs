@@ -908,6 +908,17 @@ fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     }
 }
 
+/// Raccourci ou menu « Enregistrer » : démarre ou arrête l'enregistrement. Le bip de début passe avant :
+/// joué une fois l'enregistrement lancé, il finissait au début de la vidéo (le son du PC est enregistré).
+fn toggle_rec(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
+    let (title, app) = (active_title(), active_app());
+    if !video.recording() && cfg.sound && cfg.video && crate::obsrt::installed() {
+        video_sound(VideoSound::RecStart); // jusqu'au bout (un quart de seconde)
+        std::thread::sleep(Duration::from_millis(150)); // le temps qu'il sorte des haut-parleurs
+    }
+    video.toggle_rec(cfg, &title, &app);
+}
+
 /// Ce que l'enregistreur annonce : bip, notification, clignotement de l'icône.
 fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
     use crate::vidctl::Event;
@@ -928,7 +939,7 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
             true
         }
         Event::Recording => {
-            beep_now(VideoSound::RecStart);
+            // le bip de début a déjà sonné, avant le lancement (voir `toggle_rec`)
             if cfg.video_notify {
                 let sub = if cfg.hotkey_record.is_empty() { String::new() } else { trf("{0} pour arrêter", &[&cfg.hotkey_record]) };
                 toast("rec", tr("Enregistrement en cours"), &sub);
@@ -1305,7 +1316,7 @@ pub fn run() {
                 Some(7) => open_region(&cfg, &mut region, "--region-text"),
                 Some(8) => zone_gif(&cfg, &mut region),
                 Some(9) => video_clip(&mut video, &cfg),
-                Some(10) => video.toggle_rec(&cfg, &active_title(), &active_app()),
+                Some(10) => toggle_rec(&mut video, &cfg),
                 // pipette : la couleur est copiée par `do_pick`, l'icône clignote en vert si elle a marché
                 Some(6) if do_pick(&it) && cfg.flash => {
                     let _ = tray.set_icon(Some(icon(GREEN, vdot)));
@@ -1393,7 +1404,7 @@ pub fn run() {
                 Cmd::Clip => video_clip(&mut video, &cfg),
                 Cmd::Record => {
                     std::thread::sleep(Duration::from_millis(300)); // laisse le menu se fermer
-                    video.toggle_rec(&cfg, &active_title(), &active_app());
+                    toggle_rec(&mut video, &cfg);
                 }
                 Cmd::TogBuffer => {
                     cfg.video_buffer = !cfg.video_buffer;
