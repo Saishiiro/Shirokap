@@ -108,6 +108,7 @@ struct App {
     thumb_rects: HashMap<usize, Rect>, // position des miniatures affichées (pour l'image qui vole)
     fly_from: Option<Rect>, // miniature d'où part la capture qu'on ouvre
     fly: Option<Fly>,    // image qui vole entre sa miniature et la visionneuse
+    quiet_close: bool,   // visionneuse quittée pour une autre page (Galerie, autre onglet) : pas de retour en vol
     view_rect: Option<Rect>, // dernière position de l'image dans la visionneuse
     reveal_req: Option<(Pos2, Instant)>, // changement de thème : capture de l'ancien thème demandée (origine du cercle, moment)
     reveal: Option<(TextureHandle, Pos2, Instant)>, // ancien thème en image, qu'un cercle grandissant découvre
@@ -256,6 +257,7 @@ impl App {
             thumb_rects: HashMap::new(),
             fly_from: None,
             fly: None,
+            quiet_close: false,
             view_rect: None,
             hwnd,
             look_key: None,
@@ -470,6 +472,7 @@ impl App {
         self.tab = Tab::Gallery;
         if !self.home {
             self.home = true;
+            self.quiet_close = self.view.is_some(); // on change de page : l'image ne rejoint pas sa miniature
             self.view = None;
             self.sel.clear();
             self.save_state();
@@ -482,6 +485,7 @@ impl App {
         if self.kind != k || self.home {
             self.kind = k;
             self.home = false;
+            self.quiet_close = self.view.is_some(); // autre onglet : la miniature n'y est peut-être pas
             self.view = None;
             self.sel.clear();
             self.grid_at = Instant::now(); // la grille apparaît en cascade, comme à l'ouverture
@@ -1288,8 +1292,10 @@ impl eframe::App for App {
                 self.zoom = Default::default(); // chaque capture s'ouvre en entier
             } else {
                 self.tab_at = Instant::now();
-                // fermeture : l'image rejoint sa miniature (ou rétrécit en s'effaçant si elle n'est pas à l'écran)
-                if let (Some(i), Some(from), Some((p, tex))) = (self.shown_view, self.view_rect, self.full.as_ref()) {
+                // fermeture : l'image rejoint sa miniature (ou rétrécit en s'effaçant si elle n'est pas à l'écran) ;
+                // pas quand on part vers une autre page, comme pour les paramètres ou les statistiques
+                let quiet = std::mem::take(&mut self.quiet_close);
+                if let (false, Some(i), Some(from), Some((p, tex))) = (quiet, self.shown_view, self.view_rect, self.full.as_ref()) {
                     if self.items.get(i).map(|it| &it.path == p).unwrap_or(false) {
                         let to = self.thumb_rects.get(&i).copied();
                         self.fly = Some(Fly {

@@ -196,6 +196,12 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         It::Sep,
         It::Label(tr("Vidéo").to_string()),
         chk("tog_video", icons::VIDEO, tr("Capture vidéo"), cfg.video && crate::obsrt::installed()),
+    ];
+    // vidéo activée : son aperçu flottant (à part de celui des captures)
+    if cfg.video && crate::obsrt::installed() {
+        quick.push(chk("tog_vpreview", icons::PREVIEW, tr("Aperçu flottant des vidéos"), cfg.video_preview));
+    }
+    quick.extend([
         It::Sep,
         It::Label("Shirokap".to_string()),
         act("set_dir", icons::FOLDER, &trf("Dossier : {0}", &[&dir_tail]), ""),
@@ -220,7 +226,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
             tr("Menu"),
             vec![opt("menu:modern".into(), tr("Moderne"), cfg.tray_menu != "native"), opt("menu:native".into(), tr("Système"), cfg.tray_menu == "native")],
         ),
-    ];
+    ]);
     // exe déplacé : la tâche en administrateur lance encore l'ancien emplacement ; on la met à jour d'ici
     if admin_moved {
         if let Some(i) = quick.iter().position(|it| matches!(it, It::Act { id, .. } if id == "tog_admin")) {
@@ -655,7 +661,7 @@ struct Popup {
 /// La langue et le style du menu le ferment (tout le menu change), comme les actions.
 fn keeps_open(id: &str) -> bool {
     ["fmt:", "res:", "mon:", "delay:", "every:", "folders:"].iter().any(|p| id.starts_with(p))
-        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_loupe" | "tog_autostart" | "tog_buffer" | "pause" | "auto")
+        || matches!(id, "tog_clip" | "tog_sound" | "tog_flash" | "tog_preview" | "tog_vpreview" | "tog_loupe" | "tog_autostart" | "tog_buffer" | "pause" | "auto")
         // la vidéo : un interrupteur une fois le moteur installé ; avant, il ouvre la page qui l'installe
         || (id == "tog_video" && crate::obsrt::installed())
 }

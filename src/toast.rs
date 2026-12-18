@@ -99,7 +99,10 @@ fn place(hwnd: isize, w: f32, h: f32) {
     use windows_sys::Win32::{
         Foundation::POINT,
         Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
-        UI::WindowsAndMessaging::{SetWindowDisplayAffinity, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, WDA_EXCLUDEFROMCAPTURE},
+        UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+            WDA_EXCLUDEFROMCAPTURE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        },
     };
     if hwnd == 0 {
         return;
@@ -115,6 +118,14 @@ fn place(hwnd: isize, w: f32, h: f32) {
         let r = mi.rcMonitor;
         let (w, h) = (w.round() as i32, h.round() as i32);
         let hw = hwnd as _;
+        // les clics passent au travers (fenêtre « layered ») : Windows ne montre une telle fenêtre
+        // qu'une fois ses attributs donnés, sinon elle reste invisible. Sans couleur clé ni opacité
+        // imposée, la transparence de la pilule (ombre, bords arrondis) est gardée.
+        let ex = GetWindowLongPtrW(hw, GWL_EXSTYLE) as u32;
+        SetWindowLongPtrW(hw, GWL_EXSTYLE, (ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize);
+        if SetLayeredWindowAttributes(hw, 0, 0, 0) == 0 {
+            log("toast: SetLayeredWindowAttributes failed");
+        }
         SetWindowDisplayAffinity(hw, WDA_EXCLUDEFROMCAPTURE);
         SetWindowPos(hw, HWND_TOPMOST, r.left + (r.right - r.left - w) / 2, r.top + 6, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }

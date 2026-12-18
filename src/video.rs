@@ -14,7 +14,7 @@
 
 use crate::common::*;
 use crate::vidcfg::{self, Params};
-use libobs_simple::sources::windows::{GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsGameCaptureMode};
+use libobs_simple::sources::windows::{GameCaptureSourceBuilder, MonitorCaptureSourceBuilder, ObsDisplayCaptureMethod, ObsGameCaptureMode};
 use libobs_wrapper::{
     capabilities::{EncoderKind, EncoderTypeInfo},
     context::ObsContext,
@@ -220,6 +220,10 @@ impl Recorder {
             .map_err(err("screen"))?
             .set_monitor(&mon)
             .set_capture_cursor(cfg.video_cursor)
+            // « Auto » comme dans OBS : DXGI, sauf sur un portable à deux cartes graphiques. Sans ça, la
+            // bibliothèque garde Windows Graphics Capture, qui cache le curseur dans certains jeux en
+            // plein écran (pas seulement dans la vidéo : à l'écran aussi)
+            .set_capture_method(ObsDisplayCaptureMethod::MethodAuto)
             .add_to_scene(&mut scene)
             .map_err(err("screen"))?;
         if cfg.video_game {

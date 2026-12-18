@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 672] = [
+pub static TABLE: [[&str; 5]; 673] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -675,4 +675,5 @@ pub static TABLE: [[&str; 5]; 672] = [
     ["Auto", "Auto", "Auto", "Auto", "自动"],
     ["Carte graphique", "Graphics card", "Tarjeta gráfica", "Grafikkarte", "显卡"],
     ["Ce PC a plusieurs cartes graphiques. Auto prend la plus adaptée (NVIDIA, puis AMD, puis Intel). Si celle choisie ne démarre pas, Shirokap passe à une autre, puis au CPU.", "This PC has several graphics cards. Auto picks the best suited one (NVIDIA, then AMD, then Intel). If the chosen one doesn't start, Shirokap switches to another, then to the CPU.", "Este PC tiene varias tarjetas gráficas. Auto elige la más adecuada (NVIDIA, luego AMD, luego Intel). Si la elegida no arranca, Shirokap pasa a otra y después a la CPU.", "Dieser PC hat mehrere Grafikkarten. Auto nimmt die passendste (NVIDIA, dann AMD, dann Intel). Startet die gewählte nicht, wechselt Shirokap zu einer anderen, dann zur CPU.", "这台电脑有多块显卡。“自动”会选择最合适的一块（先 NVIDIA，再 AMD，再 Intel）。如果所选显卡无法启动，Shirokap 会换用另一块，最后改用 CPU。"],
+    ["Aperçu flottant des vidéos", "Floating preview for videos", "Vista previa flotante de vídeos", "Schwebende Vorschau für Videos", "视频浮动预览"],
 ];
