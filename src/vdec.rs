@@ -449,7 +449,13 @@ impl Player {
         }
         match show {
             Some(f) => {
-                tex.set(f.img, egui::TextureOptions::LINEAR);
+                // même taille : l'image est recopiée dans la texture existante (pas une nouvelle texture
+                // de 8 Mo réservée à chaque image, 60 fois par seconde, ce qui malmène le pilote graphique)
+                if tex.size() == f.img.size {
+                    tex.set_partial([0, 0], f.img, egui::TextureOptions::LINEAR);
+                } else {
+                    tex.set(f.img, egui::TextureOptions::LINEAR);
+                }
                 self.shown = true;
                 true
             }

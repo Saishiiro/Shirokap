@@ -13,6 +13,7 @@
   - A video engine installed by 1.5.0 fetches by itself the few files added since (the noise filter, OBS's license): a few hundred KB read from the same official OBS file, each checked against its fingerprint.
 - **Sound in the gallery player**: volume slider and mute button in the playback bar (M), remembered.
 - **Viewer**: a **fullscreen** button for every capture (at the end of the zoom bar or the playback bar), and **5 s back / forward** buttons for videos, clips and animated GIFs (J / L). The bottom bar stays visible in the window; in fullscreen it hides with the pointer when the mouse stops moving, and comes back as soon as it moves.
+- **Lighter playback**: videos and animated GIFs copy each frame into the same image on the graphics card instead of creating a new one every frame (up to 60 times a second for an 8 MB image), which strained the graphics driver.
 - **Game detection** (game capture, game sound): Windows' own fullscreen screens (Alt+Tab, Start menu…) and Shirokap are no longer taken for a game.
 - **Crash log**: a crash outside Rust (in a driver, a decoder…) is now written to the log with its module, to find the cause.
 - **Settings > Video > Cleanup**: clear OBS's log and delete the recording test video, each with a confirmation.
@@ -292,6 +293,7 @@ First stable release.
   - Un moteur vidéo installé par la 1.5.0 récupère seul les quelques fichiers ajoutés depuis (le filtre anti-bruit, la licence d'OBS) : quelques centaines de Ko lus dans le même fichier officiel d'OBS, chacun vérifié par son empreinte.
 - **Le son dans le lecteur de la galerie** : curseur de volume et bouton muet dans la barre de lecture (M), retenus.
 - **Visionneuse** : un bouton **plein écran** pour toutes les captures (au bout de la barre de zoom ou de la barre de lecture), et des boutons **5 s en arrière / en avant** pour les vidéos, les clips et les GIF animés (J / L). La barre du bas reste affichée dans la fenêtre ; en plein écran, elle se cache avec le pointeur quand la souris ne bouge plus, et revient dès qu'elle bouge.
+- **Lecture plus légère** : les vidéos et les GIF animés recopient chaque image dans la même image de la carte graphique au lieu d'en créer une nouvelle à chaque fois (jusqu'à 60 fois par seconde pour une image de 8 Mo), ce qui malmenait le pilote graphique.
 - **Détection des jeux** (capture de jeu, son du jeu) : les écrans de Windows en plein écran (Alt+Tab, menu Démarrer…) et Shirokap ne sont plus pris pour un jeu.
 - **Journal des plantages** : un plantage hors de Rust (dans un pilote, un décodeur…) est maintenant écrit dans le journal avec le module en cause, pour en trouver la raison.
 - **Paramètres > Vidéo > Nettoyage** : vider le journal d'OBS et supprimer la vidéo du test d'enregistrement, chacun avec une confirmation.

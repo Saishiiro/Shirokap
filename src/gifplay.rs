@@ -148,7 +148,12 @@ impl GifPlayer {
                         if self.last_shown {
                             self.loops += 1; // la dernière image du tour a fini d'être affichée
                         }
-                        tex.set(img, opts);
+                        // même taille : recopiée dans la texture existante plutôt qu'une nouvelle à chaque image
+                        if tex.size() == img.size {
+                            tex.set_partial([0, 0], img, opts);
+                        } else {
+                            tex.set(img, opts);
+                        }
                         self.until = now + d;
                         self.at = start;
                         self.shown_at = now;
