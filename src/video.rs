@@ -51,7 +51,8 @@ impl ObsLogger for Logger {
         if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log_dir().join("obs.log")) {
             let _ = writeln!(f, "[{level}] {msg}");
         }
-        if matches!(level, ObsLogLevel::Error) {
+        // sans gravité : OBS se passe alors de la file temps réel de Windows pour le son (déjà dans obs.log)
+        if matches!(level, ObsLogLevel::Error) && !msg.contains("RTWQ setup failed") {
             log(&format!("OBS: {msg}"));
         }
     }
@@ -259,7 +260,12 @@ pub(crate) fn fullscreen_window(device: &str) -> Option<isize> {
         let mut class = [0u16; 64];
         let n = GetClassNameW(w, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
         let class = String::from_utf16_lossy(&class[..n]);
-        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+        // le bureau, la barre des tâches, et les écrans de Windows qui couvrent tout (Alt+Tab, Win+Tab,
+        // menu Démarrer…) ne sont pas des jeux
+        if matches!(
+            class.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame" | "TaskSwitcherWnd" | "ForegroundStaging" | "Windows.UI.Core.CoreWindow"
+        ) {
             return None;
         }
         let style = GetWindowLongPtrW(w, GWL_STYLE) as u32;

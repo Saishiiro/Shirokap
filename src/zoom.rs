@@ -228,11 +228,13 @@ impl Zoom {
     }
 
     pub fn controls(&mut self, ui: &mut egui::Ui, area: Rect, hint: &str) {
-        self.controls_with(ui, area, hint, 0.0, |_| {});
+        self.controls_with(ui, area, hint, false, 0.0, |_| {});
     }
 
     /// Comme `controls`, avec des boutons en plus au bout de la barre (`extra_w` : leur largeur).
-    pub fn controls_with(&mut self, ui: &mut egui::Ui, area: Rect, hint: &str, extra_w: f32, extra: impl FnOnce(&mut egui::Ui)) {
+    /// `always` : la barre reste affichée (sinon elle se cache quand la souris ne bouge plus, et le
+    /// pointeur avec elle).
+    pub fn controls_with(&mut self, ui: &mut egui::Ui, area: Rect, hint: &str, always: bool, extra_w: f32, extra: impl FnOnce(&mut egui::Ui)) {
         self.extra_w = extra_w;
         let ctx = ui.ctx().clone();
         let now = ui.input(|i| i.time);
@@ -241,10 +243,15 @@ impl Zoom {
         if over {
             self.last_move = now;
         }
-        let awake = now - self.last_move < 2.2;
+        let moved = now - self.last_move < 2.2;
+        let awake = always || moved;
+        // visionneuse en plein écran (avec des boutons en plus) : le pointeur se cache avec la barre
+        if !awake && extra_w > 0.0 && ui.rect_contains_pointer(area) {
+            ctx.set_cursor_icon(egui::CursorIcon::None);
+        }
         let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("zoom_bar").with(area.min.x as i32), awake, 0.3, egui::emath::easing::cubic_out);
-        if awake {
-            ctx.request_repaint_after(std::time::Duration::from_millis(400));
+        if moved && !always {
+            ctx.request_repaint_after(std::time::Duration::from_millis(400)); // pour la cacher à temps
         }
         if k < 0.02 {
             return;

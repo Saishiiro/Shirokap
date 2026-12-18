@@ -15,6 +15,8 @@ pub(super) struct VideoProto {
     test: Option<(std::time::Instant, Job<String>)>,
     /// dernier message : réussi ?, texte
     msg: Option<(bool, String)>,
+    /// message du nettoyage (affiché sous sa ligne)
+    clean_msg: Option<String>,
     /// place prise par le moteur installé (calculée une fois)
     size: Option<u64>,
     /// confirmations ouvertes : capture de jeu, suppression du moteur
@@ -364,6 +366,9 @@ impl App {
                     }
                 });
             });
+            if let Some(m) = &v.clean_msg {
+                row_info(ui, rows, icons::CHECK, m);
+            }
         });
         self.video.ask_logs |= ask_logs;
         self.video.ask_test |= ask_test;
@@ -661,7 +666,7 @@ impl App {
                             let _ = std::fs::OpenOptions::new().write(true).open(&p).and_then(|f| f.set_len(0));
                         }
                     }
-                    self.video.msg = Some((true, tr("Journal d'OBS vidé.").to_string()));
+                    self.video.clean_msg = Some(tr("Journal d'OBS vidé.").to_string());
                 }
                 Some(false) => self.video.ask_logs = false,
                 None => {}
@@ -676,7 +681,7 @@ impl App {
                     let _ = std::fs::remove_file(&p);
                     let _ = std::fs::remove_file(thumb_path(&p));
                     let _ = std::fs::remove_file(crate::vdec::meta_path(&p));
-                    self.video.msg = Some((true, tr("Vidéo du test supprimée.").to_string()));
+                    self.video.clean_msg = Some(tr("Vidéo du test supprimée.").to_string());
                 }
                 Some(false) => self.video.ask_test = false,
                 None => {}

@@ -614,11 +614,44 @@ pub fn log(msg: &str) {
     }
 }
 
-/// Un plantage (panic) est écrit dans le journal avant la fermeture de l'appli.
+/// Un plantage (panic) est écrit dans le journal avant la fermeture de l'appli ; un plantage du système
+/// (accès mémoire interdit dans un pilote, un décodeur…) aussi, avec le module en cause.
 pub fn install_panic_hook(mode: &'static str) {
     std::panic::set_hook(Box::new(move |info| {
         log(&format!("CRASH ({mode}, v{}): {info}", env!("CARGO_PKG_VERSION")));
     }));
+    let _ = CRASH_MODE.set(mode);
+    unsafe {
+        windows_sys::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(native_crash));
+    }
+}
+
+static CRASH_MODE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Plantage hors de Rust : code de l'exception et module où il a eu lieu, dans le journal. Windows
+/// termine ensuite l'appli comme d'habitude.
+unsafe extern "system" fn native_crash(info: *const windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT};
+    let rec = if info.is_null() { std::ptr::null_mut() } else { (*info).ExceptionRecord };
+    if !rec.is_null() {
+        let code = (*rec).ExceptionCode as u32;
+        let addr = (*rec).ExceptionAddress as usize;
+        let mut module = std::ptr::null_mut();
+        let mut name = String::from("?");
+        if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, addr as *const u16, &mut module) != 0 {
+            let mut buf = [0u16; 260];
+            let n = GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) as usize;
+            let path = String::from_utf16_lossy(&buf[..n]);
+            name = path.rsplit('\\').next().unwrap_or(&path).to_string();
+        }
+        log(&format!(
+            "CRASH ({}, v{}): exception 0x{code:08X} in {name} (+0x{:X})",
+            CRASH_MODE.get().copied().unwrap_or("?"),
+            env!("CARGO_PKG_VERSION"),
+            addr.wrapping_sub(module as usize)
+        ));
+    }
+    0 // EXCEPTION_CONTINUE_SEARCH
 }
 /// « à l'instant », « il y a 5 min », « il y a 2 h », « hier », « il y a 3 jours ».
 pub fn ago(t: SystemTime) -> String {

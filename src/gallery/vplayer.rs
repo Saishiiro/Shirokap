@@ -36,8 +36,8 @@ fn round_btn(ui: &mut egui::Ui, p: &egui::Painter, c: Pos2, id: &str, icon: &str
     resp.on_hover_text(tip)
 }
 
-/// Barre de lecture en bas de l'image. `awake` : la souris a bougé il y a peu (pendant la lecture, la
-/// barre se cache sinon). `scrub` : position de lecture qu'on glisse (et si la vidéo jouait avant).
+/// Barre de lecture en bas de l'image. `awake` : la souris a bougé il y a peu (en plein écran, pendant
+/// la lecture, la barre se cache sinon). `scrub` : position de lecture qu'on glisse (et si la vidéo jouait avant).
 /// `full` : la visionneuse est en plein écran ; `vol` (0 à 100) et `muted` : le son du lecteur.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scrub: &mut Option<bool>, awake: bool, clip: bool, full: bool, vol: &mut u32, muted: &mut bool) -> BarOut {
@@ -47,7 +47,12 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     let bar = Rect::from_center_size(pos2(area.center().x, area.max.y - 18.0 - 23.0), vec2(w, 46.0));
     let over = ui.rect_contains_pointer(bar.expand(10.0));
     out.over = over;
-    let shown = awake || over || !pl.playing() || scrub.is_some();
+    // fenêtre normale : la barre reste ; plein écran : elle se cache quand la souris ne bouge plus
+    // pendant la lecture (le pointeur aussi), et revient dès qu'elle bouge
+    let shown = !full || awake || over || !pl.playing() || scrub.is_some();
+    if !shown && ui.rect_contains_pointer(area) {
+        ctx.set_cursor_icon(egui::CursorIcon::None);
+    }
     let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("video_bar"), shown, 0.3, egui::emath::easing::cubic_out);
     if k < 0.02 {
         return out;
@@ -77,10 +82,10 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     }
     // 5 secondes en arrière / en avant
     let cy = bar.center().y;
-    if round_btn(ui, &p, pos2(btn.max.x + 21.0, cy), "video_back5", icons::BACK_5, tr("5 s en arrière (J)")).clicked() {
+    if round_btn(ui, &p, pos2(btn.max.x + 21.0, cy), "video_back5", icons::BACK_5, tr("5s en arrière (J)")).clicked() {
         pl.seek(pl.pos() - 5.0);
     }
-    if round_btn(ui, &p, pos2(btn.max.x + 53.0, cy), "video_fwd5", icons::FWD_5, tr("5 s en avant (L)")).clicked() {
+    if round_btn(ui, &p, pos2(btn.max.x + 53.0, cy), "video_fwd5", icons::FWD_5, tr("5s en avant (L)")).clicked() {
         pl.seek(pl.pos() + 5.0);
     }
     // à droite : plein écran, puis le son (bouton muet et curseur)

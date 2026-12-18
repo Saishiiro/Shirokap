@@ -169,6 +169,7 @@ impl Audio {
             }
         }
         if new.mic && self.mic.is_none() {
+            crate::audiodev::no_ducking(&new.mic_dev);
             let mut s = self.data()?;
             s.set_string("device_id", new.mic_dev.as_str()).map_err(err("settings"))?;
             match self.add("wasapi_input_capture", "microphone", s, 2) {
@@ -275,6 +276,13 @@ fn window_spec(hwnd: isize) -> Option<(String, String)> {
         }
         let path = String::from_utf16_lossy(&buf[..len as usize]);
         let exe = path.rsplit(['\\', '/']).next().unwrap_or(&path).to_string();
+        // Windows lui-même (Alt+Tab, menu Démarrer, recherche…) et Shirokap ne sont pas des jeux
+        let low = exe.to_lowercase();
+        if low.starts_with("shirokap")
+            || ["explorer.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "lockapp.exe", "textinputhost.exe", "applicationframehost.exe"].contains(&low.as_str())
+        {
+            return None;
+        }
         let mut t = [0u16; 512];
         let n = GetWindowTextW(w, t.as_mut_ptr(), t.len() as i32).max(0) as usize;
         let title = String::from_utf16_lossy(&t[..n]);

@@ -29,3 +29,34 @@ unsafe fn list() -> windows::core::Result<Vec<(String, String)>> {
     }
     Ok(out)
 }
+
+/// Empêche Windows de baisser (ou couper) les autres sons quand l'enregistreur ouvre le micro : Windows
+/// prend un micro ouvert pour un appel (« activité de communication ») et atténue tout le reste, y
+/// compris le son du PC enregistré et les vidéos lues pendant ce temps. Fait pour la session audio de
+/// ce processus sur le micro `dev` (« default » : ceux de Windows), avant que le micro soit ouvert.
+pub fn no_ducking(dev: &str) {
+    let dev = dev.to_string();
+    let _ = std::thread::spawn(move || unsafe { opt_out(&dev) }).join();
+}
+
+unsafe fn opt_out(dev: &str) -> windows::core::Result<()> {
+    use windows::{
+        core::{Interface, HSTRING},
+        Win32::Media::Audio::{eCommunications, eConsole, IAudioSessionControl2, IAudioSessionManager},
+    };
+    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+    let devs = if dev == "default" || dev.is_empty() {
+        [eConsole, eCommunications].iter().filter_map(|r| en.GetDefaultAudioEndpoint(eCapture, *r).ok()).collect::<Vec<_>>()
+    } else {
+        en.GetDevice(&HSTRING::from(dev)).into_iter().collect()
+    };
+    for d in devs {
+        let mgr: IAudioSessionManager = d.Activate(CLSCTX_ALL, None)?;
+        let ctl: IAudioSessionControl2 = mgr.GetAudioSessionControl(None, 0)?.cast()?;
+        ctl.SetDuckingPreference(true)?;
+        // la session doit vivre jusqu'à l'ouverture du micro par OBS (qui la rejoint) : gardée
+        std::mem::forget(ctl);
+    }
+    Ok(())
+}

@@ -681,10 +681,10 @@ impl App {
                 let anim = gif && self.gif_play.as_ref().is_some_and(|g| g.0 == path && g.1.total().is_some_and(|t| t.as_secs_f32() > 0.2));
                 let (mut back5, mut fwd5) = (false, false);
                 let fs = self.fullscreen;
-                self.zoom.controls_with(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"), if anim { 128.0 } else { 46.0 }, |ui| {
+                self.zoom.controls_with(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"), !fs, if anim { 128.0 } else { 46.0 }, |ui| {
                     if anim {
-                        back5 = ui.add(egui::Button::new(icons::BACK_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5 s en arrière (J)")).clicked();
-                        fwd5 = ui.add(egui::Button::new(icons::FWD_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5 s en avant (L)")).clicked();
+                        back5 = ui.add(egui::Button::new(icons::BACK_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5s en arrière (J)")).clicked();
+                        fwd5 = ui.add(egui::Button::new(icons::FWD_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5s en avant (L)")).clicked();
                     }
                     let (icon, tip) = if fs { (icons::EXIT_FULLSCREEN, tr("Quitter le plein écran (F11)")) } else { (icons::FULLSCREEN, tr("Plein écran (F11)")) };
                     full = ui.add(egui::Button::new(icon).min_size(vec2(34.0, 30.0))).on_hover_text(tip).clicked();
