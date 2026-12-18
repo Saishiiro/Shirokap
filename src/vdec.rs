@@ -568,9 +568,29 @@ impl Sound {
     }
 }
 
-/// Les pistes audio du fichier, par leur numéro de flux, dans l'ordre (la 1 : le mélange, avec les pistes
-/// séparées). Par numéro : Media Foundation, pour « la première piste audio », peut en prendre une autre
-/// quand toutes sont activées (avec les pistes séparées, il jouait le micro seul).
+/// Identifiant de chaque flux, par numéro de flux du lecteur (dans un MP4 : le numéro de la piste).
+unsafe fn stream_ids(r: &IMFSourceReader) -> Option<Vec<u32>> {
+    use windows::core::Interface;
+    let mut raw = std::ptr::null_mut();
+    r.GetServiceForStream(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &windows::core::GUID::zeroed(), &IMFMediaSource::IID, &mut raw).ok()?;
+    if raw.is_null() {
+        return None;
+    }
+    let src = IMFMediaSource::from_raw(raw);
+    let pd = src.CreatePresentationDescriptor().ok()?;
+    let mut ids = Vec::new();
+    for i in 0..pd.GetStreamDescriptorCount().ok()? {
+        let (mut selected, mut sd) = (windows::core::BOOL(0), None);
+        pd.GetStreamDescriptorByIndex(i, &mut selected, &mut sd).ok()?;
+        ids.push(sd?.GetStreamIdentifier().ok()?);
+    }
+    Some(ids)
+}
+
+/// Les pistes audio du fichier, dans l'ordre du fichier (la 1 : le mélange, avec les pistes séparées),
+/// données par leur numéro de flux. Media Foundation ne les numérote pas dans cet ordre (avec les pistes
+/// séparées, son premier flux audio était le micro et le dernier le mélange) : elles sont rangées par
+/// numéro de piste.
 unsafe fn audio_streams(r: &IMFSourceReader) -> Vec<u32> {
     let mut out = Vec::new();
     for i in 0..64u32 {
@@ -582,6 +602,23 @@ unsafe fn audio_streams(r: &IMFSourceReader) -> Vec<u32> {
             }
             Err(e) if e.code() == MF_E_INVALIDSTREAMNUMBER => break,
             Err(_) => {}
+        }
+    }
+    if out.len() > 1 {
+        if let Some(ids) = stream_ids(r) {
+            let id = |i: &u32| ids.get(*i as usize).copied();
+            let mut seen: Vec<u32> = out.iter().filter_map(id).collect();
+            seen.sort_unstable();
+            seen.dedup();
+            // un identifiant distinct par piste : sinon, l'ordre de Media Foundation reste
+            if seen.len() == out.len() {
+                out.sort_by_key(|i| id(i));
+            }
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            ONCE.call_once(|| {
+                let list: Vec<String> = out.iter().map(|i| format!("{i}:{}", id(i).map(|d| d.to_string()).unwrap_or_else(|| "?".into()))).collect();
+                crate::common::log(&format!("player: audio tracks in file order (stream:track) {}", list.join(" ")));
+            });
         }
     }
     out
