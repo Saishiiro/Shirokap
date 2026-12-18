@@ -25,7 +25,7 @@ pub struct Params {
 
 /// Les presets : nom de config, nom affiché, hauteur, images/s, qualité.
 pub const PRESETS: [(&str, &str, u32, u32, u32); 3] =
-    [("light", "Léger", 720, 30, 28), ("standard", "Standard", 1080, 60, 23), ("quality", "Qualité", 1080, 60, 18)];
+    [("light", "Léger", 720, 30, 28), ("standard", "Standard", 720, 60, 23), ("quality", "Qualité", 1080, 60, 18)];
 
 pub fn params(c: &Config) -> Params {
     match PRESETS.iter().find(|p| p.0 == c.video_preset) {
