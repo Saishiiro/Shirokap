@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.5.0
+### 1.5.0 — December 2026
 
 - **Video** (optional, Settings > Video): clips of the last few seconds and screen recordings, with the OBS Studio engine.
   - The engine is downloaded once, when you turn video on, from the official OBS releases (about 185 MB, checked against its fingerprint; about 56 MB stays on disk). It only runs during replay or a recording: the tray stays as light as before. "Remove" frees the space.
@@ -269,7 +269,7 @@ First stable release.
 
 ## Français
 
-### 1.5.0
+### 1.5.0 — décembre 2026
 
 - **Vidéo** (au choix, Paramètres > Vidéo) : des clips des dernières secondes et des enregistrements de l'écran, avec le moteur d'OBS Studio.
   - Le moteur se télécharge une seule fois, quand on active la vidéo, depuis les versions officielles d'OBS (environ 185 Mo, vérifié par son empreinte ; environ 56 Mo restent sur le disque). Il ne tourne que pendant le replay ou un enregistrement : le tray reste aussi léger qu'avant. « Supprimer » libère la place.
