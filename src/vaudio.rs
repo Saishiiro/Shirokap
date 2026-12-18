@@ -96,6 +96,21 @@ impl Audio {
         let _ = self.scene.remove_item(item);
     }
 
+    /// Le filtre anti-bruit d'OBS (RNNoise) posé sur le micro, s'il est installé.
+    fn noise_filter(&self, mic: &Item) -> Option<ObsFilterRef> {
+        if !crate::obsrt::has_noise_filter() {
+            log("video: noise filter not installed yet");
+            return None;
+        }
+        let mut f = self.data().ok()?;
+        f.set_string("method", "rnnoise").ok()?;
+        let fl = ObsFilterRef::new("noise_suppress_filter_v2", "noise", Some(f.into_immutable()), None, self.scene.runtime().clone())
+            .map_err(|e| log(&format!("video: noise filter: {e:?}")))
+            .ok()?;
+        mic.inner_source().apply_filter(&fl).map_err(|e| log(&format!("video: noise filter: {e:?}"))).ok()?;
+        Some(fl)
+    }
+
     /// Met le son au niveau des réglages : ajoute, enlève ou règle chaque source.
     pub fn apply(&mut self, new: &AudioCfg) {
         if self.cfg.as_ref() == Some(new) {
@@ -112,8 +127,13 @@ impl Audio {
         if new.pc && self.pc.is_none() {
             let mut s = self.data()?;
             s.set_string("device_id", "default").map_err(err("settings"))?;
-            self.pc = Some(self.add("wasapi_output_capture", "pc sound", s, 1)?);
-            log("video: PC sound on");
+            match self.add("wasapi_output_capture", "pc sound", s, 1) {
+                Ok(item) => {
+                    self.pc = Some(item);
+                    log("video: PC sound on");
+                }
+                Err(e) => log(&format!("video: PC sound unavailable ({e})")),
+            }
         } else if !new.pc {
             if let Some(i) = self.pc.take() {
                 self.remove(&i);
@@ -126,8 +146,11 @@ impl Audio {
             let mut s = self.data()?;
             s.set_string("window", "").map_err(err("settings"))?;
             s.set_int("priority", 2).map_err(err("settings"))?; // le programme compte, pas le titre de la fenêtre
-            let item = self.add("wasapi_process_output_capture", "game sound", s, 1)?;
-            self.app = Some(App { item, target: None });
+            // pas disponible avant Windows 10 2004 : le son de tout le PC reste, et le reste se règle quand même
+            match self.add("wasapi_process_output_capture", "game sound", s, 1) {
+                Ok(item) => self.app = Some(App { item, target: None }),
+                Err(e) => log(&format!("video: game sound unavailable ({e}), PC sound instead")),
+            }
         } else if !want_app {
             if let Some(a) = self.app.take() {
                 self.remove(&a.item);
@@ -148,25 +171,14 @@ impl Audio {
         if new.mic && self.mic.is_none() {
             let mut s = self.data()?;
             s.set_string("device_id", new.mic_dev.as_str()).map_err(err("settings"))?;
-            let item = self.add("wasapi_input_capture", "microphone", s, 2)?;
-            let mut filter = None;
-            if new.noise {
-                if crate::obsrt::has_noise_filter() {
-                    let mut f = self.data()?;
-                    f.set_string("method", "rnnoise").map_err(err("settings"))?;
-                    match ObsFilterRef::new("noise_suppress_filter_v2", "noise", Some(f.into_immutable()), None, self.scene.runtime().clone()) {
-                        Ok(fl) => match item.inner_source().apply_filter(&fl) {
-                            Ok(()) => filter = Some(fl),
-                            Err(e) => log(&format!("video: noise filter: {e:?}")),
-                        },
-                        Err(e) => log(&format!("video: noise filter: {e:?}")),
-                    }
-                } else {
-                    log("video: noise filter not installed yet");
+            match self.add("wasapi_input_capture", "microphone", s, 2) {
+                Ok(item) => {
+                    let filter = if new.noise { self.noise_filter(&item) } else { None };
+                    log(&format!("video: microphone on ({}{})", new.mic_dev, if filter.is_some() { ", noise reduction" } else { "" }));
+                    self.mic = Some(Mic { item, dev: new.mic_dev.clone(), noise: new.noise, _filter: filter });
                 }
+                Err(e) => log(&format!("video: microphone unavailable ({e})")),
             }
-            log(&format!("video: microphone on ({}{})", new.mic_dev, if filter.is_some() { ", noise reduction" } else { "" }));
-            self.mic = Some(Mic { item, dev: new.mic_dev.clone(), noise: new.noise, _filter: filter });
         }
         // volumes (100 % = tel quel)
         let vol = |v: u32| LinearVolume::new(v as f32 / 100.0).unwrap_or(LinearVolume::silence());
