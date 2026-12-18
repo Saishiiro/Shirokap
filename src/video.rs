@@ -135,22 +135,30 @@ fn note_encoders(list: &[EncoderTypeInfo]) {
     vidcfg::save_caps(&out);
 }
 
-/// Les encodeurs à essayer, dans l'ordre : celui demandé (ou ceux de la carte graphique en « auto »),
-/// en H.264 si le codec demandé n'existe pas ici, puis x264 (le processeur) en dernier recours.
+/// Les encodeurs à essayer, dans l'ordre : ceux de la carte graphique choisie (de la meilleure en
+/// « auto » : NVIDIA, AMD, Intel), en H.264 si le codec demandé n'existe pas ici, puis ceux des autres
+/// cartes, puis x264 (le processeur) en dernier recours.
 fn encoder_candidates(video: &[EncoderTypeInfo], p: &Params) -> Vec<EncoderTypeInfo> {
     let mut out: Vec<EncoderTypeInfo> = Vec::new();
+    let fams: &[&str] = if p.encoder == "x264" { &[] } else { &["nvenc", "amf", "qsv"] };
+    // (carte, codec) : la carte choisie d'abord, quel que soit le codec, puis les autres
+    let mut order: Vec<(&str, &str)> = Vec::new();
+    if fams.contains(&p.encoder.as_str()) {
+        order.push((p.encoder.as_str(), p.codec.as_str()));
+        order.push((p.encoder.as_str(), "h264"));
+    }
     for codec in [p.codec.as_str(), "h264"] {
-        for fam in ["nvenc", "amf", "qsv"] {
-            if p.encoder != "auto" && p.encoder != fam {
-                continue;
-            }
-            // la version « texture » (l'image reste sur la carte graphique) d'abord
-            let mut found: Vec<&EncoderTypeInfo> = video.iter().filter(|e| vidcfg::family(e.id()) == fam && e.codec() == Some(codec)).collect();
-            found.sort_by_key(|e| !e.id().contains("tex"));
-            for e in found {
-                if !out.iter().any(|o| o.id() == e.id()) {
-                    out.push(e.clone());
-                }
+        for &fam in fams {
+            order.push((fam, codec));
+        }
+    }
+    for (fam, codec) in order {
+        // la version « texture » (l'image reste sur la carte graphique) d'abord
+        let mut found: Vec<&EncoderTypeInfo> = video.iter().filter(|e| vidcfg::family(e.id()) == fam && e.codec() == Some(codec)).collect();
+        found.sort_by_key(|e| !e.id().contains("tex"));
+        for e in found {
+            if !out.iter().any(|o| o.id() == e.id()) {
+                out.push(e.clone());
             }
         }
     }

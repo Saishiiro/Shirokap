@@ -377,10 +377,28 @@ impl App {
             if c.video_preset != "custom" {
                 return;
             }
-            // GPU : la carte graphique trouvée sur ce PC (NVIDIA, AMD ou Intel), sinon le CPU prend le relais
+            // GPU : la carte graphique trouvée sur ce PC (NVIDIA, AMD ou Intel), sinon le CPU prend le relais ;
+            // une carte précise compte comme GPU
+            let mut gpu = c.video_encoder != "x264";
             row(ui, rows, tr("Encodeur"), tr("GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode."), |ui| {
-                segmented(ui, &mut c.video_encoder, &[("auto".to_string(), "GPU"), ("x264".to_string(), "CPU")]);
+                segmented(ui, &mut gpu, &[(true, "GPU"), (false, "CPU")]);
             });
+            if gpu != (c.video_encoder != "x264") {
+                c.video_encoder = if gpu { "auto" } else { "x264" }.into();
+            }
+            // plusieurs cartes graphiques trouvées sur ce PC (ou une carte déjà choisie) : on choisit laquelle encode
+            let found: Vec<&str> = ["nvenc", "amf", "qsv"].into_iter().filter(|f| caps.iter().any(|(cf, _)| cf == f)).collect();
+            if gpu && (found.len() >= 2 || c.video_encoder != "auto") {
+                let mut cards: Vec<(String, &str)> = vec![("auto".into(), tr("Auto"))];
+                for (f, label) in [("nvenc", "NVIDIA"), ("amf", "AMD"), ("qsv", "Intel")] {
+                    if found.contains(&f) || c.video_encoder == f {
+                        cards.push((f.into(), label));
+                    }
+                }
+                row(ui, rows, tr("Carte graphique"), tr("Ce PC a plusieurs cartes graphiques. Auto prend la plus adaptée (NVIDIA, puis AMD, puis Intel). Si celle choisie ne démarre pas, Shirokap passe à une autre, puis au CPU."), |ui| {
+                    segmented(ui, &mut c.video_encoder, &cards);
+                });
+            }
             if c.video_encoder == "x264" {
                 c.video_codec = "h264".into();
             } else {

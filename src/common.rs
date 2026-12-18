@@ -83,7 +83,7 @@ pub struct Config {
     pub video_buffer_mb: u32,     // mémoire maximale du replay (Mo)
     pub video_buffer_reset: bool, // après un clip, le replay repart de zéro
     pub video_preset: String,     // "light" | "standard" | "quality" | "custom"
-    pub video_encoder: String,    // personnalisé : "auto" (GPU, sinon CPU) | "x264" (CPU)
+    pub video_encoder: String,    // personnalisé : "auto" (la meilleure carte graphique) | "nvenc" | "amf" | "qsv" | "x264" (CPU)
     pub video_codec: String,      // personnalisé : "h264" | "hevc" | "av1"
     pub video_cq: u32,            // personnalisé : qualité constante (plus bas : plus net et plus lourd)
     pub video_fps: u32,           // personnalisé : images par seconde
@@ -402,10 +402,6 @@ impl Config {
                     // la constellation des versions de test n'existe plus : le logo qui respire la remplace
                     if c.gallery_home != "still" {
                         c.gallery_home = "breathe".into();
-                    }
-                    // l'encodeur se choisit entre GPU et CPU : une carte précise des versions de test devient « GPU »
-                    if c.video_encoder != "x264" {
-                        c.video_encoder = "auto".into();
                     }
                     c
                 }
