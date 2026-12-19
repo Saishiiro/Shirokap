@@ -8,6 +8,7 @@
 
 - **Clips no longer depend on their name**: a new clip is named like any other capture (no more ".clip" in the name) and recognised by a small mark at the end of the file (an MP4 "free" box, which players and editors ignore), which follows it when it is renamed, moved or copied. Renaming a clip, from the right-click menu or the viewer, keeps it a clip whatever the new name; older clips (name.clip.mp4) are still recognised and get the mark when renamed. Until now, a renamed clip usually lost its ".clip", became a plain video and moved from the Clips filter to the Videos one.
 - **Enter confirms the rename** in the window opened from the gallery's right-click menu (it did nothing there).
+- **Wording reviewed in every language**: in English, what the gallery keeps (images, GIFs, videos) is now a "capture" rather than a "screenshot" (Captures folder, Rename capture…); German uses "Design" for themes everywhere and "Betrachter" for the viewer, which also plays videos; Spanish says "replay" everywhere, like the "Replay buffer" setting; Chinese counts items rather than pictures where videos can be among them, says "split" for cutting on the timeline, and uses full-width brackets everywhere. A few phrasings are clearer (default microphone, OBS's log, floating preview of videos).
 
 ### 1.5.1 — December 2026
 
@@ -300,6 +301,7 @@ First stable release.
 
 - **Les clips ne dépendent plus de leur nom** : un nouveau clip est nommé comme les autres captures (plus de « .clip » dans le nom) et reconnu à une petite marque à la fin du fichier (une boîte MP4 « free », que les lecteurs et les logiciels de montage ignorent), qui le suit quand il est renommé, déplacé ou copié. Renommer un clip, depuis le menu clic droit ou la visionneuse, le garde clip quel que soit le nouveau nom ; les clips d'avant (nom.clip.mp4) sont toujours reconnus et reçoivent la marque quand on les renomme. Jusqu'ici, un clip renommé perdait le plus souvent son « .clip », devenait une simple vidéo et passait du filtre Clips au filtre Vidéos.
 - **Entrée valide le renommage** dans la fenêtre ouverte depuis le menu clic droit de la galerie (elle n'y faisait rien).
+- **Textes relus dans toutes les langues** : en anglais, ce que garde la galerie (images, GIF, vidéos) est maintenant une « capture » plutôt qu'un « screenshot » (Captures folder, Rename capture…) ; l'allemand dit « Design » pour les thèmes partout et « Betrachter » pour la visionneuse, qui lit aussi les vidéos ; l'espagnol dit « replay » partout, comme le réglage « Replay buffer » ; le chinois compte des éléments plutôt que des images quand il peut s'agir de vidéos, dit « diviser » pour couper sur la frise, et met partout des parenthèses pleine chasse. Quelques formulations sont plus claires (micro par défaut, journal d'OBS, aperçu flottant des vidéos).
 
 ### 1.5.1 — décembre 2026
 

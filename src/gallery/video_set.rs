@@ -558,7 +558,7 @@ impl App {
             });
             toggle_row(ui, rows, tr("Micro"), tr("Ta voix dans les clips et les vidéos. Aussi dans le menu du tray."), &mut c.video_mic);
             ui.add_enabled_ui(c.video_mic, |ui| {
-                row(ui, rows, tr("Micro utilisé"), tr("Celui de Windows, ou un micro précis."), |ui| {
+                row(ui, rows, tr("Micro utilisé"), tr("Celui par défaut de Windows, ou un micro précis."), |ui| {
                     let label = |v: &str| -> String {
                         if v == "default" || v.is_empty() {
                             tr("Par défaut de Windows").to_string()
@@ -602,7 +602,7 @@ impl App {
                 ui,
                 rows,
                 tr("Aperçu flottant"),
-                tr("Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. À part de celui des captures et des GIF (Paramètres > Capture)."),
+                tr("Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. Distinct de celui des captures et des GIF (Paramètres > Capture)."),
                 &mut c.video_preview,
             );
             toggle_row(
@@ -703,7 +703,7 @@ impl App {
             }
         }
         if self.video.ask_logs {
-            let lines = [tr("Il sert seulement à comprendre un problème d'enregistrement : vide-le après l'avoir envoyé si on te l'a demandé."), tr("OBS en recommence un au prochain démarrage du replay.")];
+            let lines = [tr("Il sert seulement à comprendre un problème d'enregistrement : vide-le après l'avoir envoyé si on te l'a demandé."), tr("OBS en recommence un au prochain démarrage du moteur vidéo.")];
             match confirm_dialog(ctx, "video_logs", icons::TRASH, tr("Vider le journal d'OBS ?"), &lines, tr("Vider"), true) {
                 Some(true) => {
                     self.video.ask_logs = false;
