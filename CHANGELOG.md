@@ -6,7 +6,8 @@
 
 ### 1.5.3 — in progress
 
-- **Video editor**, for videos and clips: "Edit" in the viewer, or "Edit video" in the gallery's right-click menu. It works like the GIF editor: the whole video on a timeline with thumbnails, cut at the playhead (S), remove the chosen piece (Del), drag its edges, removed passages stay visible to get them back, zoom (Ctrl + wheel, + / −), frame by frame (← →), undo / redo. Playback with sound skips the removed passages.
+- **Video editor**, for videos and clips: "Edit" in the viewer, or "Edit video" in the gallery's right-click menu. It works like the GIF editor: the whole video on a timeline with thumbnails, cut at the playhead (S), remove the chosen piece (Del), drag its edges, removed passages stay visible to get them back, zoom (Ctrl + wheel, + / −), frame by frame (← →), 5 seconds back or forward (« » buttons, J / L), undo / redo. Playback with sound skips the removed passages. The estimated size follows the same setting as the GIF editor (automatic, or a "Calculate" button).
+- **"Cut" above the timeline cuts at the playhead**: clicking the bubble also moved the playhead under it first, so the cut landed a little further (GIF editor too).
 
 ### 1.5.2 — December 2026
 
@@ -303,7 +304,8 @@ First stable release.
 
 ### 1.5.3 — en cours
 
-- **Éditeur vidéo**, pour les vidéos et les clips : « Modifier » dans la visionneuse, ou « Modifier la vidéo » dans le clic droit de la galerie. Il marche comme l'éditeur de GIF : toute la vidéo sur une frise avec des miniatures, couper à la tête de lecture (S), enlever le morceau choisi (Suppr), tirer ses bords, les passages enlevés restent visibles pour les récupérer, zoom (Ctrl + molette, + / −), image par image (← →), annuler / rétablir. La lecture, avec le son, saute les passages enlevés.
+- **Éditeur vidéo**, pour les vidéos et les clips : « Modifier » dans la visionneuse, ou « Modifier la vidéo » dans le clic droit de la galerie. Il marche comme l'éditeur de GIF : toute la vidéo sur une frise avec des miniatures, couper à la tête de lecture (S), enlever le morceau choisi (Suppr), tirer ses bords, les passages enlevés restent visibles pour les récupérer, zoom (Ctrl + molette, + / −), image par image (← →), 5 secondes en arrière ou en avant (boutons « », J / L), annuler / rétablir. La lecture, avec le son, saute les passages enlevés. Le poids estimé suit le même réglage que l'éditeur de GIF (automatique, ou un bouton « Calculer »).
+- **« Couper » au-dessus de la frise coupe à la tête de lecture** : un clic sur la bulle déplaçait d'abord la tête de lecture sous elle, et la coupe tombait un peu plus loin (dans l'éditeur de GIF aussi).
 
 ### 1.5.2 — décembre 2026
 

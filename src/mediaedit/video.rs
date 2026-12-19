@@ -5,12 +5,16 @@
 //! Une vidéo ne tient pas en mémoire comme un GIF : chaque image montrée est décodée à la demande,
 //! depuis l'image clé d'avant (une toutes les 2 secondes dans un enregistrement de Shirokap). Les images
 //! décodées en route sont gardées : reculer ou avancer image par image ne redécode rien.
+//!
+//! La mémoire reste mesurée : une dizaine d'images gardées (aucune pendant la lecture), et un décodeur
+//! qui ne sert plus depuis un moment est fermé (rouvert à la demande suivante).
 use crate::vdec::{Read, Reader};
 use eframe::egui::ColorImage;
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
     sync::{mpsc, Arc, Condvar, Mutex},
+    time::Duration,
 };
 
 /// Ce que l'éditeur sait de la vidéo : sa taille dans le fichier, et ses images.
@@ -72,17 +76,24 @@ fn index_of(start: &[u32], t0: f64, pts: f64) -> usize {
     }
 }
 
-/// Une demande en attente pour un fil de décodage, et la fermeture de l'éditeur.
+/// Une demande en attente pour un fil de décodage, la lecture qui commence (les images gardées ne
+/// servent plus), et la fermeture de l'éditeur.
 struct Ask<T> {
     want: T,
+    flush: bool,
     closed: bool,
 }
 
 type Shared<T> = Arc<(Mutex<Ask<T>>, Condvar)>;
 
 fn shared<T>(want: T) -> Shared<T> {
-    Arc::new((Mutex::new(Ask { want, closed: false }), Condvar::new()))
+    Arc::new((Mutex::new(Ask { want, flush: false, closed: false }), Condvar::new()))
 }
+
+/// Sans demande depuis ce temps, le décodeur de l'image à l'arrêt est fermé (et ses images oubliées) ;
+/// celui des miniatures plus vite : elles arrivent par vagues (ouverture, zoom, défilement).
+const STILL_IDLE: Duration = Duration::from_secs(20);
+const THUMB_IDLE: Duration = Duration::from_secs(3);
 
 fn close<T>(s: &Shared<T>) {
     if let Ok(mut g) = s.0.lock() {
@@ -124,6 +135,17 @@ impl Stills {
         self.ask.1.notify_all();
     }
 
+    /// La lecture commence : les images gardées ne servent plus (elles seront décodées de nouveau à
+    /// l'arrêt suivant), la mémoire est rendue.
+    pub(super) fn flush(&mut self) {
+        self.asked = None;
+        if let Ok(mut g) = self.ask.0.lock() {
+            g.want = None;
+            g.flush = true;
+        }
+        self.ask.1.notify_all();
+    }
+
     /// L'image arrivée pour la dernière demande, s'il y en a une.
     pub(super) fn take(&mut self) -> Option<ColorImage> {
         let mut out = None;
@@ -143,9 +165,7 @@ impl Drop for Stills {
 }
 
 fn still_loop(path: &Path, start: &[u32], t0: f64, ask: &Shared<Option<usize>>, tx: &mpsc::Sender<(usize, ColorImage)>) {
-    let Some(mut r) = Reader::open(path, crate::vdec::MAX) else { return };
-    // les dernières images décodées : ~160 Mo au plus (une vingtaine d'images en 1080p)
-    let keep = ((160usize << 20) / (r.w as usize * r.h as usize * 4).max(1)).clamp(8, 64);
+    let mut reader: Option<Reader> = None;
     let mut cache: VecDeque<(usize, ColorImage)> = VecDeque::new();
     // dernière image lue (où en est le décodage), et la fin de la vidéo atteinte
     let mut at: Option<usize> = None;
@@ -159,13 +179,27 @@ fn still_loop(path: &Path, start: &[u32], t0: f64, ask: &Shared<Option<usize>>, 
                 if g.closed {
                     return;
                 }
+                if std::mem::take(&mut g.flush) {
+                    cache = VecDeque::new();
+                }
                 if let Some(k) = g.want.take() {
                     break k.min(n - 1);
                 }
-                let Ok(ng) = cv.wait(g) else { return };
+                let Ok((ng, wait)) = cv.wait_timeout(g, STILL_IDLE) else { return };
                 g = ng;
+                if wait.timed_out() && reader.is_some() {
+                    // plus rien à montrer depuis un moment : le décodeur et les images gardées sont rendus
+                    (reader, cache, at) = (None, VecDeque::new(), None);
+                }
             }
         };
+        if reader.is_none() {
+            reader = Reader::open(path, crate::vdec::MAX);
+            ended = false;
+        }
+        let Some(r) = reader.as_mut() else { return };
+        // les dernières images décodées : ~96 Mo au plus (une douzaine d'images en 1080p)
+        let keep = ((96usize << 20) / (r.w as usize * r.h as usize * 4).max(1)).clamp(6, 48);
         if let Some((_, img)) = cache.iter().find(|c| c.0 == k) {
             if tx.send((k, img.clone())).is_err() {
                 return;
@@ -269,7 +303,7 @@ impl Drop for Thumbs {
 }
 
 fn thumb_loop(path: &Path, start: &[u32], t0: f64, ask: &Shared<Vec<ThumbAsk>>, tx: &mpsc::Sender<(usize, image::RgbaImage)>) {
-    let Some(mut r) = Reader::open(path, THUMB_MAX) else { return };
+    let mut reader: Option<Reader> = None;
     let n = start.len();
     let mut at: Option<usize> = None;
     let mut ended = false;
@@ -286,10 +320,18 @@ fn thumb_loop(path: &Path, start: &[u32], t0: f64, ask: &Shared<Vec<ThumbAsk>>, 
                     let a = g.want.remove(0);
                     break (a.0.min(n - 1), a.1);
                 }
-                let Ok(ng) = cv.wait(g) else { return };
+                let Ok((ng, wait)) = cv.wait_timeout(g, THUMB_IDLE) else { return };
                 g = ng;
+                if wait.timed_out() && reader.is_some() {
+                    (reader, at) = (None, None); // toutes les miniatures sont faites : décodeur rendu
+                }
             }
         };
+        if reader.is_none() {
+            reader = Reader::open(path, THUMB_MAX);
+            ended = false;
+        }
+        let Some(r) = reader.as_mut() else { return };
         let secs = |i: usize| t0 + start[i] as f64 / 1000.0;
         let near = !ended && at.is_some_and(|a| a < k && start[k] - start[a] < 2000);
         if !near {

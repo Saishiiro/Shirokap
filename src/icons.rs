@@ -125,3 +125,5 @@ pub const BACK_5: &str = "\u{f778}"; // rotate-ccw
 pub const FWD_5: &str = "\u{f779}"; // rotate-cw
 pub const HEADPHONES: &str = "\u{f77a}"; // headphones
 pub const AUDIO_LINES: &str = "\u{f77b}"; // audio-lines
+pub const CHEVRONS_LEFT: &str = "\u{f77c}"; // chevrons-left
+pub const CHEVRONS_RIGHT: &str = "\u{f77d}"; // chevrons-right

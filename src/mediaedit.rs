@@ -97,9 +97,11 @@ struct Live {
 #[derive(Clone, Copy, PartialEq)]
 enum Go {
     Start,
+    Back5,
     Prev,
     Play,
     Next,
+    Fwd5,
     End,
 }
 
@@ -328,7 +330,6 @@ impl MediaEdit {
                 pl.tick(ctx, tex);
             }
             live.shown = None;
-            live.stills.asked = None;
             return;
         }
         if let Some(img) = live.stills.take() {
@@ -486,12 +487,6 @@ impl MediaEdit {
         if self.est_for.as_ref() == Some(&self.edit) {
             return;
         }
-        if an.is_video() {
-            // vidéo : à peu près en proportion de la durée gardée
-            self.est = Some((self.orig as f64 * self.edit.len() as f64 / an.total.max(1) as f64) as u64);
-            self.est_for = Some(self.edit.clone());
-            return;
-        }
         if self.edit.is_identity(an.total) {
             // rien de changé : c'est le fichier d'origine
             self.est_gen.fetch_add(1, Ordering::AcqRel);
@@ -526,6 +521,11 @@ impl MediaEdit {
         }
         self.est_due = None;
         self.est_for = Some(self.edit.clone());
+        if an.is_video() {
+            // vidéo : à peu près en proportion de la durée gardée (rien à recalculer en arrière-plan)
+            self.est = Some((self.orig as f64 * self.edit.len() as f64 / an.total.max(1) as f64) as u64);
+            return;
+        }
         let gen = self.est_gen.fetch_add(1, Ordering::AcqRel) + 1;
         let (an, edit, flag) = (an.clone(), self.edit.clone(), self.est_gen.clone());
         let (tx, rx) = mpsc::channel();
@@ -556,6 +556,7 @@ impl MediaEdit {
                 let t = live.t0 + an.start[self.cur] as f64 / 1000.0;
                 pl.seek_from(t, t - 0.0005);
                 pl.play();
+                live.stills.flush(); // les images gardées pour l'arrêt ne servent plus
             }
             Some(pl) => pl.pause(),
             None => self.playing = false, // pas de lecteur : la vidéo reste à l'arrêt
@@ -607,6 +608,25 @@ impl MediaEdit {
     fn dur(&self, i: usize) -> Duration {
         let ms = self.frames.get(i).map(|f| f.dur).unwrap_or(100) as f32 / self.edit.speed;
         Duration::from_millis(ms.max(10.0) as u64)
+    }
+
+    /// 5 s (`ms`) en arrière ou en avant dans la source. Pendant la lecture, elle continue de là (un
+    /// passage enlevé est sauté comme d'habitude).
+    fn skip(&mut self, an: &Media, ms: i64) {
+        let from = an.start[self.cur.min(an.start.len() - 1)] as i64;
+        self.cur = frame_of(an, (from + ms).clamp(0, an.total as i64 - 1) as u32);
+        if !self.playing {
+            return;
+        }
+        match self.live.as_mut() {
+            Some(live) => {
+                if let Some(pl) = live.player.as_mut() {
+                    let secs = live.t0 + an.start[self.cur] as f64 / 1000.0;
+                    pl.seek_from(secs, secs - 0.0005);
+                }
+            }
+            None => self.next_at = Instant::now() + self.dur(self.pos_of(self.cur).unwrap_or(0)),
+        }
     }
 
     /// Couper à la tête de lecture ; le morceau qui commence là est choisi (Suppr l'enlève aussitôt).
@@ -905,6 +925,10 @@ impl MediaEdit {
                     }
                     self.vol_out = Some((self.vol, self.muted, true));
                 }
+                // J / L : 5 s en arrière / en avant (comme dans la visionneuse)
+                if !cmd && (k(Key::J) || k(Key::L)) {
+                    self.skip(&an, if k(Key::J) { -5000 } else { 5000 });
+                }
                 // ← → : image par image dans toute la source ; Début / Fin : première et dernière image gardées
                 if k(Key::ArrowLeft) || k(Key::ArrowRight) || k(Key::Home) || k(Key::End) {
                     self.playing = false;
@@ -995,14 +1019,16 @@ impl MediaEdit {
         // ---------- boutons de lecture ----------
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
         if let Some(go) = self.transport(ui, row, &an, ready && self.cropping.is_none()) {
-            if go != Go::Play {
-                self.playing = false; // se déplacer arrête la lecture
+            if !matches!(go, Go::Play | Go::Back5 | Go::Fwd5) {
+                self.playing = false; // se déplacer arrête la lecture (sauf de 5 s : elle continue de là)
             }
             match go {
                 Go::Start => self.cur = first,
+                Go::Back5 => self.skip(&an, -5000),
                 Go::Prev => self.cur = self.cur.saturating_sub(1),
                 Go::Play => self.toggle_play(),
                 Go::Next => self.cur = (self.cur + 1).min(n_src - 1),
+                Go::Fwd5 => self.skip(&an, 5000),
                 Go::End => self.cur = last,
             }
         }
@@ -1187,7 +1213,7 @@ impl MediaEdit {
         let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
         // vidéo : le bouton muet et le curseur de volume après le temps
         let sound = if an.is_video() { 16.0 + 35.0 + crate::gallery::vplayer::VOLUME_W + 8.0 } else { 0.0 };
-        let w = pad * 2.0 + b * 4.0 + play + gap * 5.0 + tw + 8.0 + sound;
+        let w = pad * 2.0 + b * 6.0 + play + gap * 7.0 + tw + 8.0 + sound;
         let bar = Rect::from_center_size(row.center(), vec2(w, 52.0));
         let p = ui.painter();
         p.rect_filled(bar, 26.0, fill);
@@ -1195,9 +1221,11 @@ impl MediaEdit {
         let play_icon = if self.playing { icons::PAUSE } else { icons::PLAY };
         let buttons = [
             (Go::Start, icons::SKIP_BACK, tr("Début (Début)"), b),
+            (Go::Back5, icons::CHEVRONS_LEFT, tr("5s en arrière (J)"), b),
             (Go::Prev, icons::PREV, tr("Image précédente (←)"), b),
             (Go::Play, play_icon, if self.playing { tr("Pause (Espace)") } else { tr("Lecture (Espace)") }, play),
             (Go::Next, icons::NEXT, tr("Image suivante (→)"), b),
+            (Go::Fwd5, icons::CHEVRONS_RIGHT, tr("5s en avant (L)"), b),
             (Go::End, icons::SKIP_FWD, tr("Fin (Fin)"), b),
         ];
         let mut x = bar.left() + pad;
@@ -1364,8 +1392,11 @@ impl MediaEdit {
                 };
                 ctx.set_cursor_icon(icon);
             }
+            // un appui sur « Couper » n'est pas pour la frise (sinon la tête de lecture irait sous la
+            // bulle, et la coupe avec)
+            let on_bubble = |p: Pos2| bubble.as_ref().is_some_and(|b| b.0.contains(p));
             if pressed && resp.hovered() {
-                if let Some(p) = pos {
+                if let Some(p) = pos.filter(|&p| !on_bubble(p)) {
                     self.playing = false;
                     if lanes.contains(p) {
                         // une barre d'annotation : la choisir (mode Annoter), puis la déplacer ou tirer un bout
