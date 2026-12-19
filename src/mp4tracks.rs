@@ -1,4 +1,4 @@
-//! Pistes audio d'un MP4 : seule la première (le mélange) reste « activée », comme le fait FFmpeg.
+//! Pistes audio d'un MP4. Seule la première (le mélange) reste « activée », comme le fait FFmpeg.
 //! OBS active toutes les pistes d'un enregistrement ; avec les pistes séparées, les lecteurs de Windows
 //! (Lecteur multimédia, Films et TV, Media Foundation) jouent alors la dernière : le micro seul. Les
 //! autres pistes restent dans le fichier, intactes (les logiciels de montage les voient toutes) : seul un
@@ -66,13 +66,11 @@ fn patches(moov: &[u8]) -> Vec<(usize, u8)> {
     out
 }
 
-/// Désactive les pistes audio après la première, dans le fichier même. Renvoie le nombre de pistes
-/// changées (0 : rien à faire, une seule piste ou déjà ainsi).
-pub fn first_audio_only(path: &Path) -> std::io::Result<usize> {
-    let mut f = File::options().read(true).write(true).open(path)?;
+/// Les boîtes « moov » du fichier (l'index : quelques Mo au plus), avec leur position.
+fn moovs(f: &mut File) -> std::io::Result<Vec<(u64, u64, Vec<u8>)>> {
     let len = f.metadata()?.len();
+    let mut out = Vec::new();
     let mut pos = 0u64;
-    let mut changed = 0;
     while pos + 8 <= len {
         let mut h = [0u8; 16];
         f.seek(SeekFrom::Start(pos))?;
@@ -88,18 +86,78 @@ pub fn first_audio_only(path: &Path) -> std::io::Result<usize> {
         if size < header || pos + size > len {
             break;
         }
-        // un « moov » (l'index du fichier) : quelques Mo au plus, même pour une longue vidéo
         if &h[4..8] == b"moov" && size - header <= 256 << 20 {
             let mut moov = vec![0u8; (size - header) as usize];
             f.seek(SeekFrom::Start(pos + header))?;
             f.read_exact(&mut moov)?;
-            for (off, v) in patches(&moov) {
-                f.seek(SeekFrom::Start(pos + header + off as u64))?;
-                f.write_all(&[v])?;
-                changed += 1;
-            }
+            out.push((pos, header, moov));
         }
         pos += size;
+    }
+    Ok(out)
+}
+
+fn be32(d: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(d.get(at..at + 4)?.try_into().ok()?))
+}
+
+/// Les pistes audio d'un « moov », dans l'ordre du fichier : numéro de piste et taille de leurs
+/// premiers échantillons (au plus `max`).
+fn audio_in(moov: &[u8], max: usize) -> Vec<(u32, Vec<u32>)> {
+    let mut out = Vec::new();
+    for trak in boxes(moov, 0, moov.len()).into_iter().filter(|b| &b.kind == b"trak") {
+        let inner = boxes(moov, trak.body, trak.end);
+        let Some(tkhd) = inner.iter().find(|b| &b.kind == b"tkhd") else { continue };
+        // tkhd : version, drapeaux, deux dates (4 ou 8 octets chacune selon la version), puis le numéro
+        let id_at = tkhd.body + 4 + if moov[tkhd.body] == 1 { 16 } else { 8 };
+        let Some(id) = be32(moov, id_at) else { continue };
+        let Some(mdia) = inner.iter().find(|b| &b.kind == b"mdia") else { continue };
+        let mi = boxes(moov, mdia.body, mdia.end);
+        if !mi.iter().any(|h| &h.kind == b"hdlr" && h.body + 12 <= h.end && &moov[h.body + 8..h.body + 12] == b"soun") {
+            continue;
+        }
+        // mdia > minf > stbl > stsz : taille commune, nombre, puis une taille par échantillon
+        let mut sizes = Vec::new();
+        if let Some(minf) = mi.iter().find(|b| &b.kind == b"minf") {
+            if let Some(stbl) = boxes(moov, minf.body, minf.end).into_iter().find(|b| &b.kind == b"stbl") {
+                if let Some(stsz) = boxes(moov, stbl.body, stbl.end).into_iter().find(|b| &b.kind == b"stsz") {
+                    let common = be32(moov, stsz.body + 4).unwrap_or(0);
+                    let count = be32(moov, stsz.body + 8).unwrap_or(0) as usize;
+                    for i in 0..count.min(max) {
+                        let v = if common != 0 { Some(common) } else { be32(moov, stsz.body + 12 + 4 * i) };
+                        match v {
+                            Some(v) if stsz.body + 12 + 4 * i <= stsz.end => sizes.push(v),
+                            _ => break,
+                        }
+                    }
+                }
+            }
+        }
+        out.push((id, sizes));
+    }
+    out
+}
+
+/// Les pistes audio du fichier, dans l'ordre du fichier : numéro de piste et taille de leurs premiers
+/// échantillons (au plus `max` ; aucune pour un fichier en fragments, dont l'index est ailleurs).
+pub fn audio_tracks(path: &Path, max: usize) -> Option<Vec<(u32, Vec<u32>)>> {
+    let mut f = File::open(path).ok()?;
+    let all = moovs(&mut f).ok()?;
+    // le dernier index complet (un enregistrement fini en a un, après celui du début)
+    all.iter().map(|(_, _, m)| audio_in(m, max)).filter(|t| !t.is_empty()).max_by_key(|t| t.iter().map(|(_, s)| s.len()).sum::<usize>())
+}
+
+/// Désactive les pistes audio après la première, dans le fichier même. Renvoie le nombre de pistes
+/// changées (0 : rien à faire, une seule piste ou déjà ainsi).
+pub fn first_audio_only(path: &Path) -> std::io::Result<usize> {
+    let mut f = File::options().read(true).write(true).open(path)?;
+    let mut changed = 0;
+    for (pos, header, moov) in moovs(&mut f)? {
+        for (off, v) in patches(&moov) {
+            f.seek(SeekFrom::Start(pos + header + off as u64))?;
+            f.write_all(&[v])?;
+            changed += 1;
+        }
     }
     if changed > 0 {
         f.flush()?;
@@ -162,6 +220,35 @@ mod tests {
         std::fs::write(&p, file(&[trak(b"vide", 3), trak(b"soun", 3)])).unwrap();
         assert_eq!(first_audio_only(&p).unwrap(), 0);
         assert_eq!(flags(&std::fs::read(&p).unwrap()), vec![3, 3]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audio_tracks_in_file_order() {
+        // une piste : tkhd (version 0, numéro au bout de 12 octets), mdia > hdlr + minf > stbl > stsz
+        fn trak(id: u32, handler: &[u8; 4], sizes: &[u32]) -> Vec<u8> {
+            let mut tkhd = vec![0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0];
+            tkhd.extend_from_slice(&id.to_be_bytes());
+            tkhd.extend_from_slice(&[0u8; 68]);
+            let mut hdlr = vec![0u8; 8];
+            hdlr.extend_from_slice(handler);
+            hdlr.extend_from_slice(&[0u8; 12]);
+            let mut stsz = vec![0u8; 4];
+            stsz.extend_from_slice(&0u32.to_be_bytes());
+            stsz.extend_from_slice(&(sizes.len() as u32).to_be_bytes());
+            for v in sizes {
+                stsz.extend_from_slice(&v.to_be_bytes());
+            }
+            let minf = bx(b"minf", &bx(b"stbl", &bx(b"stsz", &stsz)));
+            let mdia = bx(b"mdia", &[bx(b"hdlr", &hdlr), minf].concat());
+            bx(b"trak", &[bx(b"tkhd", &tkhd), mdia].concat())
+        }
+        let dir = std::env::temp_dir().join(format!("shirokap-mp4b-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("rec.mp4");
+        std::fs::write(&p, file(&[trak(1, b"vide", &[9, 9]), trak(2, b"soun", &[5, 6, 7]), trak(3, b"soun", &[5, 8]), trak(4, b"soun", &[4])])).unwrap();
+        assert_eq!(audio_tracks(&p, 10).unwrap(), vec![(2, vec![5, 6, 7]), (3, vec![5, 8]), (4, vec![4])]);
+        assert_eq!(audio_tracks(&p, 2).unwrap()[0], (2, vec![5, 6]));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

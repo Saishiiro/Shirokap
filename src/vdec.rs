@@ -272,6 +272,8 @@ pub struct Player {
 
 /// Une piste audio du lecteur : jouée ou non, son volume, et le fil qui la joue quand elle l'est.
 struct Track {
+    /// son numéro de flux chez Media Foundation
+    stream: u32,
     on: bool,
     volume: f32,
     sound: Option<Sound>,
@@ -282,7 +284,7 @@ impl Player {
     pub fn open(path: &Path, volume: f32) -> Option<Player> {
         let (cmd, cmd_rx) = mpsc::channel::<Cmd>();
         let (tx, rx) = mpsc::sync_channel::<Msg>(3);
-        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, usize)>>();
+        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, Vec<u32>)>>();
         let path = path.to_path_buf();
         let path_decode = path.clone();
         std::thread::spawn(move || {
@@ -292,7 +294,7 @@ impl Player {
                 let _ = info_tx.send(None);
                 return;
             };
-            let _ = info_tx.send(Some((r.duration, unsafe { audio_streams(&r.r) }.len())));
+            let _ = info_tx.send(Some((r.duration, unsafe { audio_order(&path) })));
             let mut gen = 0u64;
             let mut skip_to = 0.0f64;
             let mut ended = false;
@@ -349,8 +351,9 @@ impl Player {
                 }
             }
         });
-        let (duration, n) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
-        let tracks = (0..n).map(|_| Track { on: false, volume: 1.0, sound: None }).collect();
+        let (duration, order) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
+        let n = order.len();
+        let tracks = order.into_iter().map(|stream| Track { stream, on: false, volume: 1.0, sound: None }).collect();
         let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, path: path.clone() };
         if n > 0 {
             p.set_track(0, true);
@@ -411,7 +414,7 @@ impl Player {
         }
         t.on = on;
         if on {
-            let s = Sound::open(&self.path, k, volume * t.volume);
+            let s = Sound::open(&self.path, t.stream, volume * t.volume);
             if playing {
                 s.send(ACmd::Play(pos, Instant::now()));
             }
@@ -551,12 +554,12 @@ struct Sound {
 
 impl Sound {
     /// Ne bloque pas : le fil ouvre la piste et la sortie, les demandes faites entre-temps attendent.
-    fn open(path: &Path, track: usize, volume: f32) -> Sound {
+    fn open(path: &Path, stream: u32, volume: f32) -> Sound {
         let (cmd, rx) = mpsc::channel::<ACmd>();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
             crate::common::thread_role("video sound");
-            if let Some(mut out) = AudioOut::open(&path, track, volume) {
+            if let Some(mut out) = AudioOut::open(&path, stream, volume) {
                 out.run(rx);
             }
         });
@@ -587,10 +590,7 @@ unsafe fn stream_ids(r: &IMFSourceReader) -> Option<Vec<u32>> {
     Some(ids)
 }
 
-/// Les pistes audio du fichier, dans l'ordre du fichier (la 1 : le mélange, avec les pistes séparées),
-/// données par leur numéro de flux. Media Foundation ne les numérote pas dans cet ordre (avec les pistes
-/// séparées, son premier flux audio était le micro et le dernier le mélange) : elles sont rangées par
-/// numéro de piste.
+/// Les flux audio, dans l'ordre où Media Foundation les numérote.
 unsafe fn audio_streams(r: &IMFSourceReader) -> Vec<u32> {
     let mut out = Vec::new();
     for i in 0..64u32 {
@@ -604,24 +604,103 @@ unsafe fn audio_streams(r: &IMFSourceReader) -> Vec<u32> {
             Err(_) => {}
         }
     }
-    if out.len() > 1 {
-        if let Some(ids) = stream_ids(r) {
-            let id = |i: &u32| ids.get(*i as usize).copied();
-            let mut seen: Vec<u32> = out.iter().filter_map(id).collect();
-            seen.sort_unstable();
-            seen.dedup();
-            // un identifiant distinct par piste : sinon, l'ordre de Media Foundation reste
-            if seen.len() == out.len() {
-                out.sort_by_key(|i| id(i));
-            }
-            static ONCE: std::sync::Once = std::sync::Once::new();
-            ONCE.call_once(|| {
-                let list: Vec<String> = out.iter().map(|i| format!("{i}:{}", id(i).map(|d| d.to_string()).unwrap_or_else(|| "?".into()))).collect();
-                crate::common::log(&format!("player: audio tracks in file order (stream:track) {}", list.join(" ")));
-            });
+    out
+}
+
+/// Les pistes audio dans l'ordre du fichier (la 1 : le mélange, avec les pistes séparées), données par
+/// leur numéro de flux. Media Foundation ne les numérote pas dans cet ordre (avec les pistes séparées,
+/// son premier flux audio était le micro et le dernier le mélange) : chaque flux est reconnu à la taille
+/// de ses premiers paquets, comparée à l'index du fichier ; à défaut à son identifiant (le numéro de
+/// piste) ; sinon l'ordre de Media Foundation est pris à l'envers (ce qu'on a constaté).
+unsafe fn audio_order(path: &Path) -> Vec<u32> {
+    let Ok(r) = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None) else { return Vec::new() };
+    let mf = audio_streams(&r);
+    if mf.len() <= 1 {
+        return mf;
+    }
+    let file = crate::mp4tracks::audio_tracks(path, 3000).filter(|f| f.len() == mf.len());
+    let mut how = "reversed";
+    let mut order = file.as_ref().filter(|f| f.iter().all(|t| !t.1.is_empty())).and_then(|f| match_sizes(&r, &mf, f));
+    if order.is_some() {
+        how = "packet sizes";
+    } else if let (Some(ids), Some(f)) = (stream_ids(&r), file.as_ref()) {
+        // l'identifiant de chaque flux, s'il est un numéro de piste du fichier
+        let pos: Vec<Option<usize>> = mf.iter().map(|&i| ids.get(i as usize).and_then(|id| f.iter().position(|t| t.0 == *id))).collect();
+        let mut seen: Vec<usize> = pos.iter().flatten().copied().collect();
+        seen.sort_unstable();
+        seen.dedup();
+        if seen.len() == mf.len() {
+            let mut o: Vec<(usize, u32)> = pos.iter().flatten().copied().zip(mf.iter().copied()).collect();
+            o.sort_unstable();
+            order = Some(o.into_iter().map(|(_, i)| i).collect());
+            how = "track numbers";
         }
     }
-    out
+    let order = order.unwrap_or_else(|| mf.iter().rev().copied().collect());
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| crate::common::log(&format!("player: audio streams {mf:?} in file order {order:?} (by {how})")));
+    order
+}
+
+/// Reconnaît chaque flux audio à la taille de ses paquets (comparée à celle des pistes du fichier,
+/// `file`, dans l'ordre du fichier). Lit les paquets tels quels (sans les décoder), par blocs, jusqu'à
+/// ce que chaque flux ne ressemble qu'à une piste : au début, une piste muette peut être identique à une
+/// autre (le mélange et le micro, si le PC se tait). `None` si ça reste ambigu.
+unsafe fn match_sizes(r: &IMFSourceReader, mf: &[u32], file: &[(u32, Vec<u32>)]) -> Option<Vec<u32>> {
+    let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
+    for &i in mf {
+        r.SetStreamSelection(i, true).ok()?;
+    }
+    let max = file.iter().map(|t| t.1.len()).max()?;
+    let mut got: Vec<Vec<u32>> = vec![Vec::new(); mf.len()];
+    let mut ended = vec![false; mf.len()];
+    let mut next_check = 100;
+    for _ in 0..(max + 50) * mf.len() {
+        let (mut idx, mut flags, mut sample) = (0u32, 0u32, None);
+        if r.ReadSample(MF_SOURCE_READER_ANY_STREAM.0 as u32, 0, Some(&mut idx), Some(&mut flags), None, Some(&mut sample)).is_err() {
+            break;
+        }
+        let Some(k) = mf.iter().position(|&m| m == idx) else { continue };
+        if let Some(smp) = sample {
+            if got[k].len() < max {
+                got[k].push(smp.GetTotalLength().unwrap_or(0));
+            }
+        }
+        if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+            ended[k] = true;
+        }
+        let least = got.iter().map(|g| g.len()).min().unwrap_or(0);
+        let done = ended.iter().all(|e| *e) || got.iter().all(|g| g.len() >= max);
+        if least >= next_check || done {
+            next_check = least + 100;
+            // chaque flux : les pistes dont les premières tailles sont les mêmes
+            let fits: Vec<Vec<usize>> = got
+                .iter()
+                .map(|g| {
+                    (0..file.len())
+                        .filter(|&t| {
+                            let l = g.len().min(file[t].1.len());
+                            l > 0 && g[..l] == file[t].1[..l]
+                        })
+                        .collect()
+                })
+                .collect();
+            if fits.iter().all(|f| f.len() == 1) {
+                let mut order = vec![u32::MAX; file.len()];
+                for (k, f) in fits.iter().enumerate() {
+                    order[f[0]] = mf[k];
+                }
+                if order.iter().all(|&o| o != u32::MAX) {
+                    return Some(order);
+                }
+                return None;
+            }
+            if fits.iter().any(|f| f.is_empty()) || done {
+                return None;
+            }
+        }
+    }
+    None
 }
 
 /// Lecteur de la piste audio et sortie vers les haut-parleurs (dans le fil du son).
@@ -641,7 +720,7 @@ struct AudioOut {
 }
 
 impl AudioOut {
-    fn open(path: &Path, track: usize, volume: f32) -> Option<AudioOut> {
+    fn open(path: &Path, stream: u32, volume: f32) -> Option<AudioOut> {
         use windows::Win32::{
             Media::Audio::{eConsole, eRender, IAudioClient, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX},
             System::Com::{CoCreateInstance, CLSCTX_ALL},
@@ -650,7 +729,6 @@ impl AudioOut {
         unsafe {
             // la piste audio, décodée en nombres flottants
             let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None).ok()?;
-            let stream = *audio_streams(&r).get(track)?;
             let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
             r.SetStreamSelection(stream, true).ok()?;
             let mt = MFCreateMediaType().ok()?;
