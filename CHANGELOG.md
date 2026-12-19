@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.5.2 — in progress
+### 1.5.2 — December 2026
 
 - **Clips no longer depend on their name**: a new clip is named like any other capture (no more ".clip" in the name) and recognised by a small mark at the end of the file (an MP4 "free" box, which players and editors ignore), which follows it when it is renamed, moved or copied. Renaming a clip, from the right-click menu or the viewer, keeps it a clip whatever the new name; older clips (name.clip.mp4) are still recognised and get the mark when renamed. Until now, a renamed clip usually lost its ".clip", became a plain video and moved from the Clips filter to the Videos one.
 - **Enter confirms the rename** in the window opened from the gallery's right-click menu (it did nothing there).
@@ -297,7 +297,7 @@ First stable release.
 
 ## Français
 
-### 1.5.2 — en cours
+### 1.5.2 — décembre 2026
 
 - **Les clips ne dépendent plus de leur nom** : un nouveau clip est nommé comme les autres captures (plus de « .clip » dans le nom) et reconnu à une petite marque à la fin du fichier (une boîte MP4 « free », que les lecteurs et les logiciels de montage ignorent), qui le suit quand il est renommé, déplacé ou copié. Renommer un clip, depuis le menu clic droit ou la visionneuse, le garde clip quel que soit le nouveau nom ; les clips d'avant (nom.clip.mp4) sont toujours reconnus et reçoivent la marque quand on les renomme. Jusqu'ici, un clip renommé perdait le plus souvent son « .clip », devenait une simple vidéo et passait du filtre Clips au filtre Vidéos.
 - **Entrée valide le renommage** dans la fenêtre ouverte depuis le menu clic droit de la galerie (elle n'y faisait rien).
