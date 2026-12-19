@@ -4,6 +4,11 @@
 
 ## English
 
+### 1.5.2 — in progress
+
+- **Renaming a clip keeps it a clip**: from the right-click menu or the viewer, the rename field no longer shows the ".clip" part of the name, and it is put back. Until now, a renamed clip usually lost it, became a plain video and moved from the Clips filter to the Videos one.
+- **Enter confirms the rename** in the window opened from the gallery's right-click menu (it did nothing there).
+
 ### 1.5.1 — December 2026
 
 - **Sound in clips and videos** (Settings > Video > Sound), set live: the replay buffer carries on without starting over.
@@ -290,6 +295,11 @@ First stable release.
 ---
 
 ## Français
+
+### 1.5.2 — en cours
+
+- **Un clip renommé reste un clip** : depuis le menu clic droit ou la visionneuse, le champ ne montre plus le « .clip » du nom, et il est remis. Jusqu'ici, un clip renommé le perdait le plus souvent, devenait une simple vidéo et passait du filtre Clips au filtre Vidéos.
+- **Entrée valide le renommage** dans la fenêtre ouverte depuis le menu clic droit de la galerie (elle n'y faisait rien).
 
 ### 1.5.1 — décembre 2026
 

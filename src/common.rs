@@ -1421,6 +1421,17 @@ pub fn is_clip(p: &Path) -> bool {
     is_video(p) && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.to_ascii_lowercase().ends_with(".clip"))
 }
 
+/// Le nom d'une capture à proposer quand on la renomme : sans l'extension, ni le « .clip » d'un clip
+/// (remis au renommage : sans lui, le clip devenait une vidéo).
+pub fn rename_stem(p: &Path) -> String {
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    if is_clip(p) {
+        stem[..stem.len() - ".clip".len()].to_string()
+    } else {
+        stem
+    }
+}
+
 pub fn copy_last(cfg: &Config) {
     if let Some(it) = list_items(&cfg.save_dir).first() {
         if is_gif(&it.path) || is_video(&it.path) {

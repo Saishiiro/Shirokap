@@ -649,7 +649,9 @@ impl App {
             return;
         }
         let ext = old.extension().and_then(|e| e.to_str()).unwrap_or("png");
-        let newp = old.with_file_name(format!("{stem}.{ext}"));
+        // un clip reste un clip (« ….clip.mp4 ») : il n'est pas dans le champ, on le remet
+        let clip = if is_clip(old) && !stem.to_ascii_lowercase().ends_with(".clip") { ".clip" } else { "" };
+        let newp = old.with_file_name(format!("{stem}{clip}.{ext}"));
         if newp.exists() {
             self.status = ic(icons::ALERT, tr("Ce nom existe déjà"));
             return;
@@ -975,8 +977,12 @@ impl eframe::App for App {
                 .show(ctx, |ui| {
                     ui.weak(file_name(path.as_path()));
                     let r = field(ui, buf, "", 360.0);
-                    r.request_focus();
-                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    // Entrée valide (le champ garde la main tant que la fenêtre est ouverte : il la
+                    // reprenait avant qu'on regarde si Entrée l'avait fait sortir)
+                    let enter = ui.input(|i| i.key_pressed(Key::Enter));
+                    if !enter {
+                        r.request_focus();
+                    }
                     ui.horizontal(|ui| {
                         if accent_pill(ui, icons::RENAME, tr("Renommer")).clicked() || enter {
                             do_rename = Some((path.clone(), buf.clone()));
