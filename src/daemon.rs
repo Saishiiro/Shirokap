@@ -31,12 +31,28 @@ use windows_sys::Win32::{
 type Keys = [Option<HotKey>; HOTKEYS];
 const GRAY: [u8; 3] = [128, 128, 128];
 const GREEN: [u8; 3] = [34, 197, 94];
-/// Pastille de l'icône du tray : aucune, replay en cours (discrète), enregistrement (rouge).
+/// Pastille de l'icône du tray : aucune, vidéo prête (anneau), replay en cours (discrète), enregistrement (rouge).
 #[derive(Clone, Copy, PartialEq)]
 enum Dot {
     None,
+    /// vidéo activée, rien ne tourne (le replay est coupé) : un raccourci lance l'enregistrement
+    Ready,
     Buffer,
     Rec,
+}
+
+/// La pastille de l'icône selon l'état de la vidéo : enregistrement (rouge), replay (claire), vidéo
+/// activée sans rien qui tourne (anneau clair), vidéo coupée (rien).
+fn video_dot(st: crate::vidcfg::State, cfg: &Config) -> Dot {
+    if st.rec_since.is_some() {
+        Dot::Rec
+    } else if st.buffer {
+        Dot::Buffer
+    } else if cfg.video && crate::obsrt::installed() {
+        Dot::Ready
+    } else {
+        Dot::None
+    }
 }
 const RES: [(u32, &str); 5] = [
     (0, "Résolution native"),
@@ -181,7 +197,8 @@ fn hand_over_elevated(lock: &mut isize) -> bool {
 }
 
 /// Icône du tray = assets/logo.png (état normal), en gris (pause) ou teintée de vert (capture faite),
-/// avec une pastille en bas à droite pendant le replay (petite, claire) ou un enregistrement (rouge).
+/// avec une pastille en bas à droite pendant le replay (petite, claire) ou un enregistrement (rouge), et
+/// un anneau clair quand la vidéo est activée sans que rien ne tourne.
 fn icon(rgb: [u8; 3], dot: Dot) -> Icon {
     let mut img = image::load_from_memory(include_bytes!("../assets/logo.png"))
         .map(|i| i.resize_exact(32, 32, image::imageops::FilterType::Lanczos3).to_rgba8())
@@ -199,16 +216,18 @@ fn icon(rgb: [u8; 3], dot: Dot) -> Icon {
     // pastille lissée : contour sombre (lisible sur une barre des tâches claire comme sombre), puis la couleur
     let (radius, fill) = match dot {
         Dot::None => (0.0, [0u8; 3]),
-        Dot::Buffer => (5.0, [226, 232, 240]),
+        Dot::Ready | Dot::Buffer => (5.0, [226, 232, 240]),
         Dot::Rec => (7.0, [239, 68, 68]),
     };
+    // l'anneau : le centre reprend la couleur du contour
+    let hole = if matches!(dot, Dot::Ready) { 2.4 } else { 0.0 };
     if radius > 0.0 {
         let c = 31.0 - radius - 1.5;
         for y in 0..32u32 {
             for x in 0..32u32 {
                 let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
                 let edge = (radius + 1.5 - d + 0.5).clamp(0.0, 1.0); // contour
-                let core = (radius - d + 0.5).clamp(0.0, 1.0);
+                let core = (radius - d + 0.5).clamp(0.0, 1.0) * if hole > 0.0 { (d - hole + 0.5).clamp(0.0, 1.0) } else { 1.0 };
                 if edge <= 0.0 {
                     continue;
                 }
@@ -1241,7 +1260,7 @@ pub fn run() {
     for _ in 0..90 {
         let mut b = TrayIconBuilder::new()
             .with_menu_on_left_click(false)
-            .with_icon(icon(cfg.accent_rgb(), Dot::None))
+            .with_icon(icon(cfg.accent_rgb(), video_dot(crate::vidcfg::State::default(), &cfg)))
             .with_tooltip(tooltip(&cfg, &keys, false, false, last_shot));
         if cfg.tray_menu == "native" {
             b = b.with_menu(Box::new(menu.clone())); // menu natif de Windows
@@ -1293,7 +1312,7 @@ pub fn run() {
     let mut video = crate::vidctl::VideoCtl::default();
     let mut vstate = crate::vidcfg::State::default();
     crate::vidcfg::set_state(vstate); // rien en cours au démarrage
-    let mut vdot = Dot::None;
+    let mut vdot = video_dot(vstate, &cfg);
 
     event_loop.run(move |_, _, flow| {
         let now = Instant::now();
@@ -1697,13 +1716,7 @@ pub fn run() {
             crate::vidcfg::set_state(st);
             sync(&it, &cfg, today);
             let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
-            vdot = if st.rec_since.is_some() {
-                Dot::Rec
-            } else if st.buffer {
-                Dot::Buffer
-            } else {
-                Dot::None
-            };
+            vdot = video_dot(st, &cfg);
             if flash_until.is_none() {
                 let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() }, vdot)));
             }
@@ -1736,6 +1749,7 @@ pub fn run() {
             today = today_count(&cfg);
             last_shot = last_capture(&cfg);
             sync(&it, &cfg, today);
+            vdot = video_dot(vstate, &cfg); // vidéo activée ou coupée : l'anneau suit
             let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() }, vdot)));
             let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
         }
