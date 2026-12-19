@@ -592,7 +592,7 @@ impl App {
                 }
                 Act::Edit(p) => self.edit(&p),
                 Act::Rename(p) => {
-                    let stem = rename_stem(&p);
+                    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                     self.rename_dlg = Some((p, stem));
                 }
                 Act::Pin(p) => {

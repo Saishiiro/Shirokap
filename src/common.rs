@@ -1416,20 +1416,51 @@ pub fn is_video(p: &Path) -> bool {
     p.extension().and_then(|x| x.to_str()).is_some_and(|x| ["mp4", "m4v", "mov"].iter().any(|v| x.eq_ignore_ascii_case(v)))
 }
 
-/// Une vidéo gardée par le replay (« ….clip.mp4 »).
-pub fn is_clip(p: &Path) -> bool {
-    is_video(p) && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.to_ascii_lowercase().ends_with(".clip"))
+/// Marque d'un clip, à la fin du fichier : une boîte MP4 « free » (de l'espace libre, que les lecteurs
+/// et les logiciels ignorent) qui contient « shirokap-clip ». Elle suit le fichier partout (renommé,
+/// déplacé, copié, synchronisé) sans rien imposer à son nom.
+const CLIP_MARK: &[u8; 21] = b"\0\0\0\x15freeshirokap-clip";
+
+fn read_clip_mark(p: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = fs::File::open(p) else { return false };
+    let mut tail = [0u8; 21];
+    f.seek(SeekFrom::End(-(tail.len() as i64))).is_ok() && f.read_exact(&mut tail).is_ok() && &tail == CLIP_MARK
 }
 
-/// Le nom d'une capture à proposer quand on la renomme : sans l'extension, ni le « .clip » d'un clip
-/// (remis au renommage : sans lui, le clip devenait une vidéo).
-pub fn rename_stem(p: &Path) -> String {
-    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    if is_clip(p) {
-        stem[..stem.len() - ".clip".len()].to_string()
-    } else {
-        stem
+/// La marque est-elle là ? Retenue une minute par fichier : la galerie demande à chaque image.
+fn has_clip_mark(p: &Path) -> bool {
+    use std::sync::Mutex;
+    static SEEN: Mutex<Option<std::collections::HashMap<PathBuf, (std::time::Instant, bool)>>> = Mutex::new(None);
+    let now = std::time::Instant::now();
+    let Ok(mut g) = SEEN.lock() else { return read_clip_mark(p) };
+    let seen = g.get_or_insert_with(Default::default);
+    if let Some((at, v)) = seen.get(p) {
+        if now.duration_since(*at) < std::time::Duration::from_secs(60) {
+            return *v;
+        }
     }
+    let v = read_clip_mark(p);
+    if seen.len() > 8192 {
+        seen.clear();
+    }
+    seen.insert(p.to_path_buf(), (now, v));
+    v
+}
+
+/// Marque une vidéo comme clip (rien si elle l'est déjà).
+pub fn mark_clip(p: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    if !read_clip_mark(p) {
+        fs::OpenOptions::new().append(true).open(p)?.write_all(CLIP_MARK)?;
+    }
+    Ok(())
+}
+
+/// Une vidéo gardée par le replay : marquée à l'intérieur du fichier (voir `CLIP_MARK`), ou nommée
+/// « ….clip.mp4 » comme les clips d'avant la 1.5.2.
+pub fn is_clip(p: &Path) -> bool {
+    is_video(p) && (p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.to_ascii_lowercase().ends_with(".clip")) || has_clip_mark(p))
 }
 
 pub fn copy_last(cfg: &Config) {

@@ -10,7 +10,8 @@
 //!
 //! Le replay garde les dernières secondes encodées en mémoire (jamais sur le disque) ; un seul
 //! encodeur sert au replay et à l'enregistrement. Les fichiers sont écrits sous un nom caché
-//! (`.shirokap-…`), puis renommés selon le modèle de nom des captures (`….clip.mp4` pour un clip).
+//! (`.shirokap-…`), puis renommés selon le modèle de nom des captures ; un clip est marqué dans le
+//! fichier même (voir `common::is_clip`), pas dans son nom.
 
 use crate::common::*;
 use crate::vidcfg::{self, Params};
@@ -482,8 +483,15 @@ impl Recorder {
         let secs = self.buffer_since.elapsed().as_secs().min(self.secs as u64);
         let saved = replay.save_buffer().map_err(err("save"))?;
         let cfg = Config::load(); // dossier et modèle de nom actuels
-        let dst = capture_path(&cfg, title, app, "clip.mp4", self.size).ok_or("no destination")?;
-        move_file(&saved, &dst)?;
+        let dst = capture_path(&cfg, title, app, "mp4", self.size).ok_or("no destination")?;
+        // marqué comme clip (dans le fichier, pas dans son nom) une fois qu'OBS l'a fermé, sous un nom
+        // caché, avant d'apparaître dans la galerie
+        let ready = dst.with_file_name(format!(".shirokap-ready-{}.mp4", std::process::id()));
+        move_file(&saved, &ready)?;
+        if let Err(e) = mark_clip(&ready) {
+            log(&format!("video: clip not marked ({e})"));
+        }
+        move_file(&ready, &dst)?;
         crate::vdec::make_thumb(&dst); // vignette prête pour la galerie
         if self.reset {
             // le replay repart de zéro : le prochain clip ne reprendra pas celui-ci
@@ -617,8 +625,10 @@ fn recover(cfg: &Config) {
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         if name.starts_with(".shirokap-") && name.ends_with(".mp4") && e.metadata().is_ok_and(|m| m.len() > 0) {
-            let ext = if name.starts_with(".shirokap-clip") { "clip.mp4" } else { "mp4" };
-            if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", ext, (0, 0)) {
+            if name.starts_with(".shirokap-clip") || name.starts_with(".shirokap-ready") {
+                let _ = mark_clip(&e.path());
+            }
+            if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", "mp4", (0, 0)) {
                 if fs::rename(e.path(), &dst).is_ok() {
                     mix_first(&dst);
                     log(&format!("video: recovered {}", dst.display()));

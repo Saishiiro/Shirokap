@@ -649,9 +649,11 @@ impl App {
             return;
         }
         let ext = old.extension().and_then(|e| e.to_str()).unwrap_or("png");
-        // un clip reste un clip (« ….clip.mp4 ») : il n'est pas dans le champ, on le remet
-        let clip = if is_clip(old) && !stem.to_ascii_lowercase().ends_with(".clip") { ".clip" } else { "" };
-        let newp = old.with_file_name(format!("{stem}{clip}.{ext}"));
+        // un clip reste un clip quel que soit son nom : la marque est dans le fichier (un clip d'avant la
+        // 1.5.2, reconnu à son « .clip », la reçoit ici). Si elle ne peut pas être écrite (fichier en
+        // lecture seule…), le « .clip » est gardé dans le nom.
+        let keep = is_clip(old) && !stem.to_ascii_lowercase().ends_with(".clip") && mark_clip(old).is_err();
+        let newp = old.with_file_name(format!("{stem}{}.{ext}", if keep { ".clip" } else { "" }));
         if newp.exists() {
             self.status = ic(icons::ALERT, tr("Ce nom existe déjà"));
             return;

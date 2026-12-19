@@ -422,7 +422,7 @@ impl App {
             self.status = ic(icons::LINK, tr("Chemin copié"));
         }
         if ren {
-            let stem = rename_stem(&path);
+            let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             self.rename = Some((path.clone(), stem));
             self.rename_focus = true;
         }
