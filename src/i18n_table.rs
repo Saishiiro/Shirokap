@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 724] = [
+pub static TABLE: [[&str; 5]; 729] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -727,4 +727,9 @@ pub static TABLE: [[&str; 5]; 724] = [
     ["Journal d'OBS sauvegardé dans « {0} »", "OBS log saved to “{0}”", "Registro de OBS guardado en «{0}»", "OBS-Protokoll gespeichert in „{0}“", "OBS 日志已保存到“{0}”"],
     ["Enregistrée par « Tester » ({0}).", "Recorded by “Test” ({0}).", "Grabado con «Probar» ({0}).", "Mit „Testen“ aufgenommen ({0}).", "由“测试”录制（{0}）。"],
     ["Aucune pour l'instant : « Tester » en enregistre une.", "None yet: “Test” records one.", "Ninguno por ahora: «Probar» graba uno.", "Noch keins: „Testen“ nimmt eins auf.", "暂无：“测试”会录制一个。"],
+    ["Impossible de lire cette vidéo.", "Cannot read this video.", "No se puede leer este vídeo.", "Dieses Video kann nicht gelesen werden.", "无法读取此视频。"],
+    ["Chargement de la vidéo…", "Loading the video…", "Cargando el vídeo…", "Video wird geladen…", "正在加载视频…"],
+    ["Poids de la vidéo d'origine, et poids estimé de la vidéo modifiée", "Size of the original video, and estimated size of the edited video", "Peso del vídeo original y peso estimado del vídeo editado", "Größe des ursprünglichen Videos und geschätzte Größe des bearbeiteten Videos", "原视频的大小，以及编辑后视频的预计大小"],
+    ["Couper la vidéo et en enlever des passages", "Cut the video and remove parts of it", "Cortar el vídeo y quitarle partes", "Video schneiden und Teile daraus entfernen", "剪辑视频并删除其中的片段"],
+    ["Modifier la vidéo", "Edit the video", "Editar el vídeo", "Video bearbeiten", "编辑视频"],
 ];

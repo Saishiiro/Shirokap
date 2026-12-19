@@ -20,7 +20,7 @@ mod gif;
 mod montage;
 mod mp4tracks;
 mod gifplay;
-mod gifedit;
+mod mediaedit;
 mod gallery;
 mod i18n;
 mod icons;

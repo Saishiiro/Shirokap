@@ -1,4 +1,4 @@
-//! Montage d'une animation, indépendant de son format (GIF aujourd'hui, vidéo ensuite) : les morceaux
+//! Montage d'un GIF ou d'une vidéo, indépendant de son format : les morceaux
 //! gardés de la source (ce qui est entre eux est enlevé), mis bout à bout dans la sortie, une vitesse,
 //! un recadrage et une taille de sortie, des annotations, avec l'historique pour annuler et rétablir. Les temps sont en
 //! millisecondes de la source ; la vitesse ne change que la durée de la sortie.

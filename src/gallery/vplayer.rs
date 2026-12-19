@@ -36,6 +36,61 @@ fn round_btn(ui: &mut egui::Ui, p: &egui::Painter, c: Pos2, id: &str, icon: &str
     resp.on_hover_text(tip)
 }
 
+/// Longueur du curseur de volume.
+pub(crate) const VOLUME_W: f32 = 70.0;
+
+/// Le son du lecteur, sur la ligne `cy` : le bouton muet (M), puis le curseur de volume, qui finit à
+/// `right`. `track` : le fond du curseur (il doit se voir sur la barre). Renvoie : le volume a changé (à
+/// appliquer tout de suite), et il est à garder dans les réglages (clic, fin d'un glisser).
+pub(crate) fn volume_control(ui: &mut egui::Ui, p: &egui::Painter, cy: f32, right: f32, track: Color32, vol: &mut u32, muted: &mut bool) -> (bool, bool) {
+    let ctx = ui.ctx().clone();
+    let v = ui.visuals().clone();
+    let acc = accent_of(&v);
+    let (mut changed, mut commit) = (false, false);
+    let slider = Rect::from_min_max(pos2(right - VOLUME_W, cy - 3.0), pos2(right, cy + 3.0));
+    let silent = *muted || *vol == 0;
+    let vol_icon = if silent {
+        icons::VOLUME_X
+    } else if *vol < 50 {
+        icons::VOLUME_1
+    } else {
+        icons::SOUND
+    };
+    let mute_tip = if silent { tr("Remettre le son (M)") } else { tr("Couper le son (M)") };
+    if round_btn(ui, p, pos2(slider.min.x - 20.0, cy), "video_mute", vol_icon, mute_tip).clicked() {
+        *muted = !*muted;
+        if !*muted && *vol == 0 {
+            *vol = 50;
+        }
+        changed = true;
+        commit = true;
+    }
+    let rs = ui.interact(slider.expand2(vec2(6.0, 12.0)), egui::Id::new("video_volume"), Sense::click_and_drag());
+    if rs.hovered() || rs.dragged() {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if let Some(px) = rs.interact_pointer_pos().filter(|_| rs.dragged() || rs.clicked()) {
+        let nv = (((px.x - slider.min.x) / slider.width()).clamp(0.0, 1.0) * 100.0).round() as u32;
+        if nv != *vol || *muted {
+            *vol = nv;
+            *muted = false;
+            changed = true;
+        }
+    }
+    if rs.drag_stopped() || rs.clicked() {
+        commit = true;
+    }
+    let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), anim::HOVER);
+    let track_v = slider.expand2(vec2(0.0, 1.0 * sk));
+    p.rect_filled(track_v, track_v.height() / 2.0, track);
+    let fv = if *muted { 0.0 } else { *vol as f32 / 100.0 };
+    let done_v = Rect::from_min_max(track_v.min, pos2(track_v.min.x + track_v.width() * fv, track_v.max.y));
+    p.rect_filled(done_v, track_v.height() / 2.0, if *muted { v.weak_text_color() } else { acc });
+    p.circle_filled(pos2(done_v.max.x, cy), 4.5 + 1.5 * sk, if *muted { v.weak_text_color() } else { acc });
+    rs.on_hover_text(format!("{} %", if *muted { 0 } else { *vol }));
+    (changed, commit)
+}
+
 /// Barre de lecture en bas de l'image. `awake` : la souris a bougé il y a peu (en plein écran, pendant
 /// la lecture, la barre se cache sinon). `scrub` : position de lecture qu'on glisse (et si la vidéo jouait avant).
 /// `full` : la visionneuse est en plein écran ; `vol` (0 à 100) et `muted` : le son du lecteur ; `tvol` : le
@@ -99,49 +154,11 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     if round_btn(ui, &p, pos2(bar.max.x - 25.0, cy), "video_full", fs_icon, fs_tip).clicked() {
         out.full = true;
     }
-    let slider = Rect::from_min_max(pos2(bar.max.x - 50.0 - 70.0, cy - 3.0), pos2(bar.max.x - 50.0, cy + 3.0));
-    let silent = *muted || *vol == 0;
-    let vol_icon = if silent {
-        icons::VOLUME_X
-    } else if *vol < 50 {
-        icons::VOLUME_1
-    } else {
-        icons::SOUND
-    };
-    let mute_tip = if silent { tr("Remettre le son (M)") } else { tr("Couper le son (M)") };
-    if round_btn(ui, &p, pos2(slider.min.x - 20.0, cy), "video_mute", vol_icon, mute_tip).clicked() {
-        *muted = !*muted;
-        if !*muted && *vol == 0 {
-            *vol = 50;
-        }
-        out.volume = true;
-        out.commit = true;
-    }
-    let rs = ui.interact(slider.expand2(vec2(6.0, 12.0)), egui::Id::new("video_volume"), Sense::click_and_drag());
-    if rs.hovered() || rs.dragged() {
-        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    if let Some(px) = rs.interact_pointer_pos().filter(|_| rs.dragged() || rs.clicked()) {
-        let nv = (((px.x - slider.min.x) / slider.width()).clamp(0.0, 1.0) * 100.0).round() as u32;
-        if nv != *vol || *muted {
-            *vol = nv;
-            *muted = false;
-            out.volume = true;
-        }
-    }
-    if rs.drag_stopped() || rs.clicked() {
-        out.commit = true;
-    }
-    let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), anim::HOVER);
-    let track_v = slider.expand2(vec2(0.0, 1.0 * sk));
-    p.rect_filled(track_v, track_v.height() / 2.0, v.widgets.inactive.weak_bg_fill);
-    let fv = if *muted { 0.0 } else { *vol as f32 / 100.0 };
-    let done_v = Rect::from_min_max(track_v.min, pos2(track_v.min.x + track_v.width() * fv, track_v.max.y));
-    p.rect_filled(done_v, track_v.height() / 2.0, if *muted { v.weak_text_color() } else { acc });
-    p.circle_filled(pos2(done_v.max.x, cy), 4.5 + 1.5 * sk, if *muted { v.weak_text_color() } else { acc });
-    rs.on_hover_text(format!("{} %", if *muted { 0 } else { *vol }));
+    let (changed, commit) = volume_control(ui, &p, cy, bar.max.x - 50.0, v.widgets.inactive.weak_bg_fill, vol, muted);
+    out.volume |= changed;
+    out.commit |= commit;
     // pistes audio : le bouton (la fenêtre est dessinée à la fin, par-dessus le reste)
-    let tb = pos2(slider.min.x - 52.0, cy);
+    let tb = pos2(bar.max.x - 50.0 - VOLUME_W - 52.0, cy);
     if n > 1 {
         if tracks_open {
             p.circle_filled(tb, 15.0, v.widgets.hovered.weak_bg_fill);
@@ -158,7 +175,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     let mut x = btn.max.x + 80.0;
     let cur = p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, time_label(pos), font.clone(), v.text_color());
     x = cur.max.x + 12.0;
-    let mut right = slider.min.x - 46.0 - if n > 1 { 32.0 } else { 0.0 };
+    let mut right = bar.max.x - 50.0 - VOLUME_W - 46.0 - if n > 1 { 32.0 } else { 0.0 };
     if clip {
         let g = p.layout_no_wrap("Clip".into(), FontId::new(11.5, egui::FontFamily::Name("bold".into())), on_accent(acc));
         let tag = Rect::from_min_size(pos2(right - g.size().x - 12.0, bar.center().y - g.size().y / 2.0 - 3.0), g.size() + vec2(12.0, 6.0));

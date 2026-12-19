@@ -3,6 +3,8 @@
 //! (Lecteur multimédia, Films et TV, Media Foundation) jouent alors la dernière : le micro seul. Les
 //! autres pistes restent dans le fichier, intactes (les logiciels de montage les voient toutes) : seul un
 //! bit de leur en-tête change.
+//!
+//! Aussi : la durée de chaque image de la vidéo, lue dans l'index (l'éditeur vidéo avance image par image).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -138,6 +140,48 @@ fn audio_in(moov: &[u8], max: usize) -> Vec<(u32, Vec<u32>)> {
     out
 }
 
+/// La première piste vidéo d'un « moov » : son unité de temps (par seconde) et la durée de chaque image,
+/// dans cette unité (mdia > mdhd, et mdia > minf > stbl > stts : des paires nombre d'images, durée).
+fn video_in(moov: &[u8]) -> Option<(u32, Vec<u32>)> {
+    for trak in boxes(moov, 0, moov.len()).into_iter().filter(|b| &b.kind == b"trak") {
+        let Some(mdia) = boxes(moov, trak.body, trak.end).into_iter().find(|b| &b.kind == b"mdia") else { continue };
+        let mi = boxes(moov, mdia.body, mdia.end);
+        if !mi.iter().any(|h| &h.kind == b"hdlr" && h.body + 12 <= h.end && &moov[h.body + 8..h.body + 12] == b"vide") {
+            continue;
+        }
+        // mdhd : version, drapeaux, deux dates (4 ou 8 octets chacune selon la version), puis l'unité
+        let mdhd = mi.iter().find(|b| &b.kind == b"mdhd")?;
+        let scale = be32(moov, mdhd.body + 4 + if moov.get(mdhd.body) == Some(&1) { 16 } else { 8 }).filter(|&s| s > 0)?;
+        let minf = mi.iter().find(|b| &b.kind == b"minf")?;
+        let stbl = boxes(moov, minf.body, minf.end).into_iter().find(|b| &b.kind == b"stbl")?;
+        let stts = boxes(moov, stbl.body, stbl.end).into_iter().find(|b| &b.kind == b"stts")?;
+        let n = be32(moov, stts.body + 4)? as usize;
+        let mut out = Vec::new();
+        for i in 0..n {
+            let at = stts.body + 8 + 8 * i;
+            if at + 8 > stts.end {
+                break;
+            }
+            let (count, delta) = (be32(moov, at)?, be32(moov, at + 4)?);
+            // plus de 10 millions d'images (2 jours à 60 images par seconde) : un index abîmé
+            if out.len() + count as usize > 10_000_000 {
+                return None;
+            }
+            out.extend(std::iter::repeat_n(delta, count as usize));
+        }
+        return (!out.is_empty()).then_some((scale, out));
+    }
+    None
+}
+
+/// La durée de chaque image de la vidéo, dans l'unité de temps du fichier (par seconde), lue dans le
+/// dernier index complet. None pour un fichier qui n'est pas un MP4, ou en fragments.
+pub fn video_timing(path: &Path) -> Option<(u32, Vec<u32>)> {
+    let mut f = File::open(path).ok()?;
+    let all = moovs(&mut f).ok()?;
+    all.iter().filter_map(|(_, _, m)| video_in(m)).max_by_key(|(_, d)| d.len())
+}
+
 /// Les pistes audio du fichier, dans l'ordre du fichier : numéro de piste et taille de leurs premiers
 /// échantillons (au plus `max` ; aucune pour un fichier en fragments, dont l'index est ailleurs).
 pub fn audio_tracks(path: &Path, max: usize) -> Option<Vec<(u32, Vec<u32>)>> {
@@ -249,6 +293,36 @@ mod tests {
         std::fs::write(&p, file(&[trak(1, b"vide", &[9, 9]), trak(2, b"soun", &[5, 6, 7]), trak(3, b"soun", &[5, 8]), trak(4, b"soun", &[4])])).unwrap();
         assert_eq!(audio_tracks(&p, 10).unwrap(), vec![(2, vec![5, 6, 7]), (3, vec![5, 8]), (4, vec![4])]);
         assert_eq!(audio_tracks(&p, 2).unwrap()[0], (2, vec![5, 6]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn video_frame_durations() {
+        // une piste vidéo : mdia > hdlr, mdhd (version 0 : unité au bout de 12 octets), minf > stbl > stts
+        fn trak(handler: &[u8; 4], scale: u32, stts: &[(u32, u32)]) -> Vec<u8> {
+            let mut hdlr = vec![0u8; 8];
+            hdlr.extend_from_slice(handler);
+            hdlr.extend_from_slice(&[0u8; 12]);
+            let mut mdhd = vec![0u8; 12];
+            mdhd.extend_from_slice(&scale.to_be_bytes());
+            mdhd.extend_from_slice(&[0u8; 8]);
+            let mut st = vec![0u8; 4];
+            st.extend_from_slice(&(stts.len() as u32).to_be_bytes());
+            for (c, d) in stts {
+                st.extend_from_slice(&c.to_be_bytes());
+                st.extend_from_slice(&d.to_be_bytes());
+            }
+            let minf = bx(b"minf", &bx(b"stbl", &bx(b"stts", &st)));
+            let mdia = bx(b"mdia", &[bx(b"mdhd", &mdhd), bx(b"hdlr", &hdlr), minf].concat());
+            bx(b"trak", &mdia)
+        }
+        let dir = std::env::temp_dir().join(format!("shirokap-mp4c-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("rec.mp4");
+        std::fs::write(&p, file(&[trak(b"soun", 48000, &[(5, 1024)]), trak(b"vide", 90000, &[(3, 1500), (1, 3000)])])).unwrap();
+        assert_eq!(video_timing(&p).unwrap(), (90000, vec![1500, 1500, 1500, 3000]));
+        std::fs::write(&p, file(&[trak(b"soun", 48000, &[(5, 1024)])])).unwrap();
+        assert_eq!(video_timing(&p), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

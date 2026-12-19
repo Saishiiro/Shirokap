@@ -1,5 +1,5 @@
 //! Lecture des vidéos avec les décodeurs de Windows (Media Foundation) : durée, vignette, et un
-//! lecteur qui décode dans un fil à part pour la visionneuse de la galerie. Rien à télécharger :
+//! lecteur qui décode dans un fil à part pour la visionneuse de la galerie et l'éditeur vidéo. Rien à télécharger :
 //! H.264 se lit sur tous les Windows ; HEVC et AV1 si leur extension Windows est installée.
 
 use eframe::egui::{self, Color32, ColorImage};
@@ -36,12 +36,16 @@ fn init() {
 }
 
 /// Un fichier ouvert, décodé en images RGB32 (redimensionnées si besoin).
-struct Reader {
+pub(crate) struct Reader {
     r: IMFSourceReader,
-    w: u32,
-    h: u32,
+    /// taille des images en sortie
+    pub(crate) w: u32,
+    pub(crate) h: u32,
     stride: i32,
-    duration: f64,
+    pub(crate) duration: f64,
+    /// taille de la vidéo dans le fichier, et ses images par seconde (0 si le fichier ne le dit pas)
+    pub(crate) native: (u32, u32),
+    pub(crate) fps: f64,
 }
 
 /// Une image décodée : son instant (secondes) et ses pixels.
@@ -50,13 +54,13 @@ pub struct Frame {
     pub img: ColorImage,
 }
 
-enum Read {
+pub(crate) enum Read {
     Frame(Frame),
     End,
 }
 
 impl Reader {
-    fn open(path: &Path, max: (u32, u32)) -> Option<Reader> {
+    pub(crate) fn open(path: &Path, max: (u32, u32)) -> Option<Reader> {
         init();
         unsafe {
             let mut attrs = None;
@@ -70,6 +74,13 @@ impl Reader {
             let native = r.GetNativeMediaType(VIDEO, 0).ok()?;
             let fs = native.GetUINT64(&MF_MT_FRAME_SIZE).ok()?;
             let (nw, nh) = ((fs >> 32) as u32, (fs & 0xffff_ffff) as u32);
+            let fps = native
+                .GetUINT64(&MF_MT_FRAME_RATE)
+                .ok()
+                .map(|v| ((v >> 32) as f64, (v & 0xffff_ffff) as f64))
+                .filter(|&(n, d)| n > 0.0 && d > 0.0)
+                .map(|(n, d)| n / d)
+                .unwrap_or(0.0);
             let mt = MFCreateMediaType().ok()?;
             mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).ok()?;
             mt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32).ok()?;
@@ -89,7 +100,7 @@ impl Reader {
                 .and_then(|v| u64::try_from(&v).ok())
                 .map(|d| d as f64 / 1e7)
                 .unwrap_or(0.0);
-            let mut rd = Reader { r, w: 0, h: 0, stride: 0, duration };
+            let mut rd = Reader { r, w: 0, h: 0, stride: 0, duration, native: (nw, nh), fps };
             rd.read_format()?;
             Some(rd)
         }
@@ -107,20 +118,20 @@ impl Reader {
         Some(())
     }
 
-    fn seek(&self, secs: f64) {
+    pub(crate) fn seek(&self, secs: f64) {
         let pos = PROPVARIANT::from((secs.max(0.0) * 1e7) as i64);
         unsafe {
             let _ = self.r.SetCurrentPosition(&windows::core::GUID::zeroed(), &pos);
         }
     }
 
-    fn read(&mut self) -> Option<Read> {
-        self.read_from(0.0)
+    pub(crate) fn read(&mut self) -> Option<Read> {
+        self.read_from(f64::MIN)
     }
 
     /// Image suivante, en passant sans les recopier celles d'avant `from` (secondes) : après un grand
     /// déplacement, le décodage repart de l'image clé d'avant, parfois des centaines d'images plus tôt.
-    fn read_from(&mut self, from: f64) -> Option<Read> {
+    pub(crate) fn read_from(&mut self, from: f64) -> Option<Read> {
         loop {
             let (mut flags, mut ts, mut sample) = (0u32, 0i64, None);
             unsafe { self.r.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).ok()? };
@@ -132,7 +143,7 @@ impl Reader {
             }
             let Some(sample) = sample else { continue }; // trou dans le flux
             let pts = ts as f64 / 1e7;
-            if pts + 0.02 < from {
+            if pts < from {
                 continue;
             }
             return self.convert(&sample, pts).map(Read::Frame);
@@ -236,8 +247,19 @@ pub fn duration(video: &Path) -> Option<f64> {
 
 // ---------- lecteur ----------
 enum Cmd {
-    /// aller à cet instant ; le numéro distingue les demandes (les images d'avant sont ignorées)
-    Seek(f64, u64),
+    /// aller à cet instant ; le numéro distingue les demandes (les images d'avant sont ignorées) ; la
+    /// première image montrée est la première qui commence à partir du dernier nombre (secondes)
+    Seek(f64, u64, f64),
+}
+
+/// Va à l'instant `t` pour montrer la première image à partir de `from`. Un peu plus loin dans la même
+/// lancée (moins d'une seconde après la dernière image lue, `last`), le décodage continue simplement :
+/// pas de retour à l'image clé d'avant. Sinon `last` est oublié.
+fn go_to(r: &Reader, t: f64, from: f64, last: &mut Option<f64>, ended: bool) {
+    if ended || !last.is_some_and(|l| from > l && t - l < 1.0) {
+        r.seek(t);
+        *last = None;
+    }
 }
 
 enum Msg {
@@ -296,8 +318,9 @@ impl Player {
             };
             let _ = info_tx.send(Some((r.duration, unsafe { audio_order(&path) })));
             let mut gen = 0u64;
-            let mut skip_to = 0.0f64;
+            let mut skip_to = f64::MIN;
             let mut ended = false;
+            let mut last: Option<f64> = None;
             'run: loop {
                 // dernière demande de déplacement (les précédentes sont dépassées)
                 let mut seek = None;
@@ -305,21 +328,22 @@ impl Player {
                 if ended && next.is_none() {
                     return; // lecteur fermé
                 }
-                if let Some(Cmd::Seek(t, g)) = next {
-                    seek = Some((t, g));
+                if let Some(Cmd::Seek(t, g, from)) = next {
+                    seek = Some((t, g, from));
                 }
-                while let Ok(Cmd::Seek(t, g)) = cmd_rx.try_recv() {
-                    seek = Some((t, g));
+                while let Ok(Cmd::Seek(t, g, from)) = cmd_rx.try_recv() {
+                    seek = Some((t, g, from));
                 }
-                if let Some((t, g)) = seek {
+                if let Some((t, g, from)) = seek {
                     gen = g;
-                    skip_to = t;
+                    skip_to = from;
+                    go_to(&r, t, from, &mut last, ended);
                     ended = false;
-                    r.seek(t);
                 }
                 // depuis l'image clé d'avant : on saute jusqu'à l'instant demandé
                 match r.read_from(skip_to) {
                     Some(Read::Frame(f)) => {
+                        last = Some(f.pts);
                         let mut msg = Msg::Frame(gen, f);
                         loop {
                             match tx.try_send(msg) {
@@ -328,10 +352,10 @@ impl Player {
                                     msg = m;
                                     // file pleine : on attend, mais un déplacement passe avant
                                     match cmd_rx.recv_timeout(Duration::from_millis(5)) {
-                                        Ok(Cmd::Seek(t, g)) => {
+                                        Ok(Cmd::Seek(t, g, from)) => {
                                             gen = g;
-                                            skip_to = t;
-                                            r.seek(t);
+                                            skip_to = from;
+                                            go_to(&r, t, from, &mut last, false);
                                             continue 'run;
                                         }
                                         Err(mpsc::RecvTimeoutError::Disconnected) => return,
@@ -460,9 +484,16 @@ impl Player {
     }
 
     pub fn seek(&mut self, secs: f64) {
+        // l'image affichée à cet instant peut avoir commencé un peu avant
+        self.seek_from(secs, secs - 0.02);
+    }
+
+    /// Va à `secs`, et montre la première image qui commence à partir de `from` (l'éditeur vidéo : à
+    /// l'image près).
+    pub fn seek_from(&mut self, secs: f64, from: f64) {
         let t = secs.clamp(0.0, self.duration.max(0.0));
         self.gen += 1;
-        let _ = self.cmd.send(Cmd::Seek(t, self.gen));
+        let _ = self.cmd.send(Cmd::Seek(t, self.gen, from));
         self.base = t;
         if self.since.is_some() {
             self.since = Some(Instant::now());

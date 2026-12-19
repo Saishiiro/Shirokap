@@ -24,7 +24,7 @@ pub(crate) mod ui_kit;
 mod views;
 mod home;
 mod video_set;
-mod vplayer;
+pub(crate) mod vplayer;
 
 use form::*;
 use hotkeys::*;

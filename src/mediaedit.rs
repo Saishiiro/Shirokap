@@ -1,16 +1,10 @@
-//! Éditeur de GIF : couper en morceaux et en enlever, changer la vitesse, recadrer, redimensionner, avec
-//! annuler / rétablir et le poids estimé du résultat. S'ouvre dans la galerie à la place de l'éditeur
-//! d'annotations quand la capture est un GIF.
+//! Éditeur de GIF et de vidéo : couper en morceaux et en enlever, changer la vitesse, recadrer,
+//! redimensionner, annoter, avec annuler / rétablir et le poids estimé du résultat. S'ouvre dans la
+//! galerie à la place de l'éditeur d'annotations quand la capture est un GIF ou une vidéo.
 //!
-//! Le montage lui-même (morceaux, vitesse, recadrage, taille, historique) est dans `montage.rs`, sans
-//! rien de propre aux GIF : l'éditeur vidéo le reprendra. Ici : la lecture du GIF, l'affichage et
-//! l'écriture du résultat.
-//!
-//! Le GIF est lu une fois en entier (images brutes, petites pour un GIF enregistré par Shirokap), avec
-//! quelques images complètes mises de côté à intervalle régulier : afficher n'importe quel moment ne
-//! demande de recomposer que quelques images. À l'enregistrement, chaque image du montage est
-//! recomposée, recadrée, redimensionnée, puis écrite (seules les parties qui changent, comme à
-//! l'enregistrement d'un GIF).
+//! Le montage lui-même (morceaux, vitesse, recadrage, taille, annotations, historique) est dans
+//! `montage.rs`, sans rien de propre à un format. Ici : l'affichage, la frise, la lecture. La lecture et
+//! l'écriture d'un GIF sont dans `gifanim.rs`, le décodage d'une vidéo dans `video.rs`.
 use crate::common::*;
 use crate::editor::Exit;
 use crate::gallery::form::{accent_pill, ghost, pill, split_row};
@@ -19,8 +13,8 @@ use crate::i18n::*;
 use crate::icons;
 use crate::annot::ShapeKind;
 use crate::montage::{Edit, History, Note, OutFrame, SPEED_MAX, SPEED_MIN};
+use crate::vdec::Player;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Pos2, Rect, Sense, Stroke};
-use gif::DisposalMethod;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -31,270 +25,75 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod gifanim;
 mod notes;
+mod video;
+use gifanim::{Anim, Count, State};
 use notes::{ATool, NDrag, Typing, LANES_SHOWN};
 
-/// Une image du GIF telle qu'elle est stockée : les pixels d'un rectangle (indices dans une palette),
-/// gardés compressés comme dans le fichier et décompressés seulement pour être affichés. En mémoire,
-/// un GIF pèse ainsi à peu près le poids de son fichier, au lieu de 5 à 10 fois plus.
-struct Raw {
-    left: usize,
-    top: usize,
+/// Ce qu'on modifie : un GIF (tout en mémoire) ou une vidéo (décodée à la demande). La taille et le
+/// début et la durée de chaque image (ms) sont communs : le montage, la frise et les annotations ne
+/// voient que ça.
+struct Media {
     w: usize,
     h: usize,
-    lzw: Vec<u8>, // données LZW, précédées de la taille de code minimale
-    interlaced: bool,
-    pal: Option<Vec<u8>>,
-    transp: Option<u8>,
-    dispose: DisposalMethod,
-}
-
-impl Raw {
-    /// Les indices de palette du rectangle, ligne après ligne (remises dans l'ordre si le GIF est
-    /// entrelacé). Un GIF abîmé garde ce qui a pu être lu ; le reste est transparent.
-    fn pixels(&self) -> Vec<u8> {
-        let n = self.w * self.h;
-        let mut out = Vec::with_capacity(n);
-        if let Some((&size, data)) = self.lzw.split_first() {
-            if (2..=11).contains(&size) {
-                let mut dec = weezl::decode::Decoder::new(weezl::BitOrder::Lsb, size);
-                let _ = dec.into_vec(&mut out).decode(data);
-            }
-        }
-        out.resize(n, self.transp.unwrap_or(0));
-        if !self.interlaced || self.h < 2 {
-            return out;
-        }
-        // entrelacé : les lignes arrivent par passes (toutes les 8 depuis 0, toutes les 8 depuis 4,
-        // toutes les 4 depuis 2, toutes les 2 depuis 1)
-        let mut rows = vec![0u8; n];
-        let mut src = 0;
-        for (first, step) in [(0, 8), (4, 8), (2, 4), (1, 2)] {
-            for y in (first..self.h).step_by(step) {
-                rows[y * self.w..(y + 1) * self.w].copy_from_slice(&out[src * self.w..(src + 1) * self.w]);
-                src += 1;
-            }
-        }
-        rows
-    }
-}
-
-/// L'écran du GIF après une image : ce qu'on voit, et ce qu'il faudra effacer avant la suivante.
-#[derive(Clone)]
-struct State {
-    canvas: Vec<u8>, // RGBA
-    pending: Option<((usize, usize, usize, usize), DisposalMethod)>,
-    saved: Option<Vec<u8>>, // pour « revenir à l'image d'avant »
-}
-
-struct Anim {
-    w: usize,
-    h: usize,
-    global: Option<Vec<u8>>,
-    frames: Vec<Raw>,
-    start: Vec<u32>, // début de chaque image (ms)
-    delay: Vec<u32>, // durée de chaque image (ms)
+    start: Vec<u32>,
+    delay: Vec<u32>,
     total: u32,
-    marks: Vec<(usize, State)>, // images complètes mises de côté
+    kind: Kind,
 }
 
-impl Anim {
-    /// Lit tout le GIF. Refuse un GIF trop lourd pour être modifié ici.
-    fn load(path: &Path) -> Result<Anim, String> {
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        let mut opts = gif::DecodeOptions::new();
-        opts.skip_frame_decoding(true); // les images restent compressées (voir `Raw`)
-        let mut dec = opts.read_info(std::io::BufReader::new(file)).map_err(|e| e.to_string())?;
-        let (w, h) = (dec.width() as usize, dec.height() as usize);
-        if w * h > 50_000_000 {
-            return Err("too big".into());
-        }
-        let global = dec.global_palette().map(|p| p.to_vec());
-        let (mut frames, mut start, mut delay) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut t, mut bytes) = (0u32, 0usize);
-        while let Some(f) = dec.read_next_frame().map_err(|e| e.to_string())? {
-            bytes += f.buffer.len();
-            if bytes > 400_000_000 {
-                return Err("too big".into());
-            }
-            // comme les navigateurs : une durée de 0 ou 1 centième vaut 100 ms
-            let d = if f.delay < 2 { 100 } else { f.delay as u32 * 10 };
-            start.push(t);
-            delay.push(d);
-            t += d;
-            frames.push(Raw {
-                left: f.left as usize,
-                top: f.top as usize,
-                w: f.width as usize,
-                h: f.height as usize,
-                lzw: f.buffer.to_vec(),
-                interlaced: f.interlaced,
-                pal: f.palette.clone(),
-                transp: f.transparent,
-                dispose: f.dispose,
-            });
-        }
-        if frames.is_empty() {
-            return Err("no frame".into());
-        }
-        let mut a = Anim { w, h, global, frames, start, delay, total: t, marks: Vec::new() };
-        // une image complète mise de côté toutes les `every` images, sans dépasser ~96 Mo
-        let n = a.frames.len();
-        let every = ((n * w * h * 4) / 96_000_000 + 1).max(1);
-        let mut st = a.blank();
-        let mut marks = Vec::new();
-        for k in 0..n {
-            a.step(&mut st, k);
-            if k % every == 0 {
-                marks.push((k, st.clone()));
-            }
-        }
-        a.marks = marks;
-        Ok(a)
+enum Kind {
+    Gif(Anim),
+    /// instant de la première image chez Media Foundation (secondes) : le 0 de l'éditeur
+    Video { t0: f64 },
+}
+
+impl Media {
+    fn of_gif(an: Anim) -> Media {
+        Media { w: an.w, h: an.h, start: an.start.clone(), delay: an.delay.clone(), total: an.total, kind: Kind::Gif(an) }
     }
 
-    fn blank(&self) -> State {
-        State { canvas: vec![0; self.w * self.h * 4], pending: None, saved: None }
-    }
-
-    /// Dessine l'image `k` sur l'écran qui montre l'image `k - 1`.
-    fn step(&self, st: &mut State, k: usize) {
-        let w = self.w;
-        if let Some(((l, t, rw, rh), d)) = st.pending.take() {
-            match d {
-                DisposalMethod::Background => {
-                    for y in t..(t + rh).min(self.h) {
-                        for x in l..(l + rw).min(w) {
-                            st.canvas[(y * w + x) * 4..(y * w + x) * 4 + 4].fill(0);
-                        }
-                    }
-                }
-                DisposalMethod::Previous => {
-                    if let Some(s) = st.saved.take() {
-                        st.canvas = s;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let f = &self.frames[k];
-        if f.dispose == DisposalMethod::Previous {
-            st.saved = Some(st.canvas.clone());
-        }
-        let pal = f.pal.as_deref().or(self.global.as_deref()).unwrap_or(&[]);
-        let idx = f.pixels();
-        for row in 0..f.h {
-            let y = f.top + row;
-            if y >= self.h {
-                break;
-            }
-            for col in 0..f.w {
-                let x = f.left + col;
-                if x >= w {
-                    break;
-                }
-                let i = idx[row * f.w + col];
-                if Some(i) == f.transp {
-                    continue;
-                }
-                let c = i as usize * 3;
-                if c + 2 < pal.len() {
-                    let o = (y * w + x) * 4;
-                    st.canvas[o..o + 4].copy_from_slice(&[pal[c], pal[c + 1], pal[c + 2], 255]);
-                }
-            }
-        }
-        st.pending = Some(((f.left, f.top, f.w, f.h), f.dispose));
-    }
-
-    /// L'écran à l'image `k`, recomposé depuis l'image complète la plus proche avant elle.
-    fn state_at(&self, k: usize) -> State {
-        let i = self.marks.partition_point(|m| m.0 <= k).saturating_sub(1);
-        let (from, mut st) = match self.marks.get(i) {
-            Some((m, s)) => (*m + 1, s.clone()),
-            None => (0, self.blank()),
-        };
-        for j in from..=k {
-            self.step(&mut st, j);
-        }
-        st
-    }
-
-
-    /// L'image `canvas` (de la taille du GIF, au temps `t` de la source) avec les annotations visibles
-    /// à ce moment, recadrée et redimensionnée comme le veut le montage.
-    fn output(&self, canvas: &[u8], edit: &Edit, t: u32) -> image::RgbaImage {
-        let mut full = image::RgbaImage::from_raw(self.w as u32, self.h as u32, canvas.to_vec()).unwrap_or_default();
-        let none = image::RgbaImage::new(0, 0); // (la gomme n'existe pas ici)
-        for n in edit.notes_at(t) {
-            crate::annot::apply(&mut full, &none, &n.op);
-        }
-        let img = match edit.crop {
-            Some([x, y, w, h]) => image::imageops::crop_imm(&full, x, y, w, h).to_image(),
-            None => full,
-        };
-        let (ow, oh) = edit.out_size(self.w as u32, self.h as u32);
-        if (ow, oh) == img.dimensions() {
-            img
-        } else {
-            image::imageops::resize(&img, ow, oh, image::imageops::FilterType::Triangle)
+    fn gif(&self) -> Option<&Anim> {
+        match &self.kind {
+            Kind::Gif(a) => Some(a),
+            Kind::Video { .. } => None,
         }
     }
 
-    /// Écrit le montage en GIF dans `out`. `stop` : abandonner (estimation dépassée). Renvoie la sortie et
-    /// la première image (pour la miniature).
-    fn render<W: std::io::Write>(&self, edit: &Edit, out: W, stop: &dyn Fn() -> bool) -> Result<(W, image::RgbaImage), String> {
-        let frames = edit.frames(&self.start, &self.delay);
-        let (ow, oh) = edit.out_size(self.w as u32, self.h as u32);
-        let mut gw = crate::gif::GifWriter::to(out, ow, oh)?;
-        let mut st: Option<(usize, State)> = None;
-        let mut first: Option<image::RgbaImage> = None;
-        let mut last_t: Option<f64> = None;
-        for f in &frames {
-            if stop() {
-                return Err("stopped".into());
-            }
-            // l'écran de l'image : à la suite de la précédente si possible, sinon recomposé
-            let state = match st.take() {
-                Some((k, mut s)) if k + 1 == f.src => {
-                    self.step(&mut s, f.src);
-                    s
-                }
-                Some((k, s)) if k == f.src => s,
-                _ => self.state_at(f.src),
-            };
-            let t = f.at as f64 / 1000.0 / edit.speed as f64;
-            // très accéléré : deux images à moins de 2 centièmes, la seconde est sautée (un GIF ne sait pas
-            // aller plus vite)
-            if last_t.is_none_or(|l| t - l >= 0.02) {
-                let img = self.output(&state.canvas, edit, self.start[f.src]);
-                if first.is_none() {
-                    first = Some(img.clone());
-                }
-                gw.push(t, img.into_raw())?;
-                last_t = Some(t);
-            }
-            st = Some((f.src, state));
-        }
-        let first = first.ok_or("no frame")?;
-        let out = gw.finish(edit.len() as f64 / 1000.0 / edit.speed as f64)?;
-        Ok((out, first))
+    fn is_video(&self) -> bool {
+        matches!(self.kind, Kind::Video { .. })
     }
 }
 
-/// Compte les octets écrits : le poids du GIF sans l'écrire nulle part.
-struct Count(u64);
-impl std::io::Write for Count {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0 += b.len() as u64;
-        Ok(b.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
+/// Ce que le fil de chargement rapporte : le GIF ou la vidéo, et pour une vidéo son lecteur (ouvrir
+/// ses pistes audio prend un moment).
+struct Loaded {
+    media: Media,
+    player: Option<Player>,
 }
 
-/// Boutons de lecture sous le GIF.
+/// Lit la chronologie de la vidéo et ouvre son lecteur (le son de la piste 1, le mélange).
+fn load_video(path: &Path) -> Result<Loaded, String> {
+    let t = video::timing(path)?;
+    let player = Player::open(path, 0.0);
+    Ok(Loaded { media: Media { w: t.w, h: t.h, start: t.start, delay: t.delay, total: t.total, kind: Kind::Video { t0: t.t0 } }, player })
+}
+
+/// La vidéo ouverte : les fils qui décodent l'image à l'arrêt et les miniatures, et le lecteur (image et
+/// son) pour la lecture.
+struct Live {
+    stills: video::Stills,
+    thumbs: video::Thumbs,
+    player: Option<Player>,
+    /// image à l'arrêt affichée (None : la texture montre une image du lecteur)
+    shown: Option<usize>,
+    /// volume appliqué au lecteur
+    vol: Option<f32>,
+    t0: f64,
+}
+
+/// Boutons de lecture sous l'image.
 #[derive(Clone, Copy, PartialEq)]
 enum Go {
     Start,
@@ -321,10 +120,13 @@ enum Drag {
     Bar(usize, u8, f32, Edit),
 }
 
-pub struct GifEdit {
+pub struct MediaEdit {
     path: PathBuf,
-    loading: Option<mpsc::Receiver<Result<Anim, String>>>,
-    anim: Option<Arc<Anim>>,
+    /// une vidéo (sinon un GIF)
+    video: bool,
+    loading: Option<mpsc::Receiver<Result<Loaded, String>>>,
+    anim: Option<Arc<Media>>,
+    live: Option<Live>,
     error: Option<String>,
     // montage
     edit: Edit,
@@ -337,7 +139,7 @@ pub struct GifEdit {
     next_at: Instant,
     // affichage
     tex: Option<egui::TextureHandle>,
-    shown: Option<(usize, State)>, // image de la source affichée, et son écran
+    shown: Option<(usize, State)>, // image du GIF affichée, et son écran
     thumbs: HashMap<usize, egui::TextureHandle>,
     thumbs_for: Option<[u32; 4]>, // recadrage des miniatures en cache
     view: (f32, f32),             // partie de la frise visible : début et longueur (ms de la source)
@@ -368,6 +170,10 @@ pub struct GifEdit {
     confirm: bool,
     close_ask: bool, // confirmation avant de fermer sans enregistrer
     saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
+    // son de la lecture d'une vidéo : volume (0 à 100) et muet, ceux de la visionneuse
+    vol: u32,
+    muted: bool,
+    vol_out: Option<(u32, bool, bool)>, // changé ici : à reprendre dans les réglages (et à garder si vrai)
 }
 
 /// « 0:01.40 »
@@ -375,20 +181,25 @@ fn fmt(ms: u32) -> String {
     format!("{}:{:05.2}", ms / 60000, (ms % 60000) as f32 / 1000.0)
 }
 
-impl GifEdit {
-    pub fn open(path: &Path) -> Option<GifEdit> {
-        if !is_gif(path) || !path.exists() {
+impl MediaEdit {
+    pub fn open(path: &Path) -> Option<MediaEdit> {
+        let video = is_video(path);
+        if !(is_gif(path) || video) || !path.exists() {
             return None;
         }
         let (tx, rx) = mpsc::channel();
         let p = path.to_path_buf();
         std::thread::spawn(move || {
-            let _ = tx.send(Anim::load(&p));
+            crate::common::thread_role("editor load");
+            let r = if video { load_video(&p) } else { Anim::load(&p).map(|an| Loaded { media: Media::of_gif(an), player: None }) };
+            let _ = tx.send(r);
         });
-        Some(GifEdit {
+        Some(MediaEdit {
             path: path.to_path_buf(),
+            video,
             loading: Some(rx),
             anim: None,
+            live: None,
             error: None,
             edit: Edit::new(0),
             hist: History::default(),
@@ -427,7 +238,22 @@ impl GifEdit {
             confirm: false,
             close_ask: false,
             saving: None,
+            vol: 100,
+            muted: false,
+            vol_out: None,
         })
+    }
+
+    /// Volume (0 à 100) et muet de la visionneuse, donnés par la galerie à chaque image : la lecture
+    /// d'une vidéo dans l'éditeur a le même son.
+    pub fn set_volume(&mut self, vol: u32, muted: bool) {
+        (self.vol, self.muted) = (vol.min(100), muted);
+    }
+
+    /// Le son changé dans l'éditeur, à reprendre dans les réglages de la visionneuse : volume, muet, et
+    /// s'il faut l'enregistrer tout de suite (fin d'un glisser, clic).
+    pub fn volume_change(&mut self) -> Option<(u32, bool, bool)> {
+        self.vol_out.take()
     }
 
     /// Réglage « Poids estimé automatique », donné par la galerie à chaque image (il peut changer
@@ -436,9 +262,9 @@ impl GifEdit {
         self.auto_est = on;
     }
 
-    /// Des changements pas encore enregistrés ?
+    /// Des changements pas encore enregistrés ? (Une vidéo ne s'enregistre pas encore : rien à perdre.)
     fn dirty(&self) -> bool {
-        self.typing.is_some() || self.anim.as_ref().is_some_and(|an| !self.edit.is_identity(an.total))
+        !self.video && (self.typing.is_some() || self.anim.as_ref().is_some_and(|an| !self.edit.is_identity(an.total)))
     }
 
     /// Change le montage (annulable). `kind` regroupe les petits changements qui se suivent.
@@ -450,7 +276,7 @@ impl GifEdit {
     }
 
     /// Images du montage, recalculées quand il change.
-    fn refresh_frames(&mut self, an: &Anim) {
+    fn refresh_frames(&mut self, an: &Media) {
         if self.frames_of.as_ref() != Some(&self.edit) {
             self.frames = self.edit.frames(&an.start, &an.delay);
             self.frames_of = Some(self.edit.clone());
@@ -485,15 +311,50 @@ impl GifEdit {
 
     /// Met la texture à jour si l'image affichée a changé.
     /// `skip` : l'annotation qu'on est en train de modifier, dessinée à part par-dessus l'image.
-    fn show(&mut self, ctx: &egui::Context, an: &Anim, skip: Option<usize>) {
+    fn show(&mut self, ctx: &egui::Context, an: &Media, skip: Option<usize>) {
+        match &an.kind {
+            Kind::Gif(g) => self.show_gif(ctx, an, g, skip),
+            Kind::Video { .. } => self.show_video(ctx),
+        }
+    }
+
+    /// Vidéo : pendant la lecture, l'image du lecteur ; à l'arrêt, l'image `cur`, décodée à part (la
+    /// précédente reste affichée en attendant).
+    fn show_video(&mut self, ctx: &egui::Context) {
+        let Some(live) = self.live.as_mut() else { return };
+        let tex = self.tex.get_or_insert_with(|| ctx.load_texture("video_edit", egui::ColorImage::new([1, 1], Color32::BLACK), egui::TextureOptions::LINEAR));
+        if self.playing {
+            if let Some(pl) = live.player.as_mut() {
+                pl.tick(ctx, tex);
+            }
+            live.shown = None;
+            live.stills.asked = None;
+            return;
+        }
+        if let Some(img) = live.stills.take() {
+            // même taille : recopiée dans la texture existante
+            if tex.size() == img.size {
+                tex.set_partial([0, 0], img, egui::TextureOptions::LINEAR);
+            } else {
+                tex.set(img, egui::TextureOptions::LINEAR);
+            }
+            live.shown = live.stills.asked;
+        }
+        if live.shown != Some(self.cur) {
+            live.stills.ask(self.cur);
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+    }
+
+    fn show_gif(&mut self, ctx: &egui::Context, an: &Media, g: &Anim, skip: Option<usize>) {
         let src = self.cur.min(an.start.len() - 1);
         if !self.shown.as_ref().is_some_and(|s| s.0 == src) {
             let st = match self.shown.take() {
                 Some((k, mut st)) if k + 1 == src => {
-                    an.step(&mut st, src); // image suivante (lecture) : rien à recomposer
+                    g.step(&mut st, src); // image suivante (lecture) : rien à recomposer
                     st
                 }
-                _ => an.state_at(src),
+                _ => g.state_at(src),
             };
             self.shown = Some((src, st));
         }
@@ -522,8 +383,10 @@ impl GifEdit {
         self.tex_key = Some(key);
     }
 
-    /// Miniature d'une image de la source pour la frise (recadrée comme le montage), en cache.
-    fn thumb(&mut self, ctx: &egui::Context, an: &Anim, src: usize, h: u32, budget: &mut u32) -> Option<egui::TextureId> {
+    /// Miniature d'une image de la source pour la frise (recadrée comme le montage), en cache. Une
+    /// vidéo la décode à part : en attendant, elle est ajoutée à `want` avec l'écart permis `tol` (ms).
+    #[allow(clippy::too_many_arguments)]
+    fn thumb(&mut self, ctx: &egui::Context, an: &Media, src: usize, tol: u32, h: u32, budget: &mut u32, want: &mut Vec<video::ThumbAsk>) -> Option<egui::TextureId> {
         if self.thumbs_for != self.edit.crop {
             self.thumbs.clear();
             self.thumbs_for = self.edit.crop;
@@ -531,26 +394,42 @@ impl GifEdit {
         if let Some(t) = self.thumbs.get(&src) {
             return Some(t.id());
         }
+        let Some(g) = an.gif() else {
+            want.push((src, tol));
+            return None;
+        };
         if *budget == 0 {
             return None;
         }
         *budget -= 1;
+        let st = g.state_at(src);
+        let full = image::RgbaImage::from_raw(an.w as u32, an.h as u32, st.canvas).unwrap_or_default();
+        Some(self.add_thumb(ctx, src, full, an.w as u32, h))
+    }
+
+    /// Range la miniature de l'image `src` : `img`, l'image entière (`src_w` : sa largeur dans la source,
+    /// pour la recadrer), réduite à `h` pixels de haut.
+    fn add_thumb(&mut self, ctx: &egui::Context, src: usize, img: image::RgbaImage, src_w: u32, h: u32) -> egui::TextureId {
         if self.thumbs.len() > 600 {
             self.thumbs.clear();
         }
-        let st = an.state_at(src);
-        let full = image::RgbaImage::from_raw(an.w as u32, an.h as u32, st.canvas).unwrap_or_default();
         let img = match self.edit.crop {
-            Some([x, y, w, h]) => image::imageops::crop_imm(&full, x, y, w, h).to_image(),
-            None => full,
+            Some([x, y, w, hh]) => {
+                // une miniature de vidéo est plus petite que la source : le recadrage à son échelle
+                let k = img.width() as f32 / src_w.max(1) as f32;
+                let (x, y) = ((x as f32 * k) as u32, (y as f32 * k) as u32);
+                let (w, hh) = (((w as f32 * k).round() as u32).max(1), ((hh as f32 * k).round() as u32).max(1));
+                image::imageops::crop_imm(&img, x.min(img.width() - 1), y.min(img.height() - 1), w, hh).to_image()
+            }
+            None => img,
         };
         let w = ((img.width() as f32 / img.height().max(1) as f32) * h as f32).round().max(1.0) as u32;
-        let small = image::imageops::thumbnail(&img, w, h);
+        let small = if img.height() > h { image::imageops::thumbnail(&img, w, h) } else { img };
         let ci = egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw());
-        let t = ctx.load_texture(format!("gif_thumb_{src}"), ci, egui::TextureOptions::LINEAR);
+        let t = ctx.load_texture(format!("edit_thumb_{src}"), ci, egui::TextureOptions::LINEAR);
         let id = t.id();
         self.thumbs.insert(src, t);
-        Some(id)
+        id
     }
 
     /// Chemin de la copie : « nom_edit.gif » (puis _edit2…), comme l'éditeur d'annotations.
@@ -566,7 +445,7 @@ impl GifEdit {
     }
 
     fn save(&mut self, replace: bool) {
-        let Some(an) = self.anim.clone() else { return };
+        let Some(an) = self.anim.clone().filter(|a| a.gif().is_some()) else { return };
         let edit = self.edit.clone();
         let target = if replace { self.path.clone() } else { self.copy_path() };
         let (tx, rx) = mpsc::channel();
@@ -575,7 +454,8 @@ impl GifEdit {
             let tmp = target.with_extension("gif.part");
             let r = (|| -> Result<PathBuf, String> {
                 let file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
-                let (_, first) = an.render(&edit, std::io::BufWriter::new(file), &|| false)?;
+                let g = an.gif().ok_or("not a GIF")?;
+                let (_, first) = g.render(&edit, std::io::BufWriter::new(file), &|| false)?;
                 std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
                 make_thumb(&first, &thumb_path(&target));
                 Ok(target.clone())
@@ -592,7 +472,7 @@ impl GifEdit {
     /// Poids estimé du résultat : calculé dans un fil à part, un instant après le dernier changement
     /// (un calcul en cours est abandonné si le montage change encore). Avec le réglage « à la demande »,
     /// seulement quand on clique sur « Calculer ».
-    fn estimate(&mut self, ctx: &egui::Context, an: &Arc<Anim>) {
+    fn estimate(&mut self, ctx: &egui::Context, an: &Arc<Media>) {
         if let Some(rx) = &self.est_rx {
             match rx.try_recv() {
                 Ok(r) => {
@@ -604,6 +484,12 @@ impl GifEdit {
             }
         }
         if self.est_for.as_ref() == Some(&self.edit) {
+            return;
+        }
+        if an.is_video() {
+            // vidéo : à peu près en proportion de la durée gardée
+            self.est = Some((self.orig as f64 * self.edit.len() as f64 / an.total.max(1) as f64) as u64);
+            self.est_for = Some(self.edit.clone());
             return;
         }
         if self.edit.is_identity(an.total) {
@@ -644,7 +530,7 @@ impl GifEdit {
         let (an, edit, flag) = (an.clone(), self.edit.clone(), self.est_gen.clone());
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let r = an.render(&edit, Count(0), &|| flag.load(Ordering::Acquire) != gen).ok().map(|(c, _)| c.0);
+            let r = an.gif().and_then(|g| g.render(&edit, Count(0), &|| flag.load(Ordering::Acquire) != gen).ok()).map(|(c, _)| c.0);
             let _ = tx.send(r);
         });
         self.est_rx = Some(rx);
@@ -661,6 +547,51 @@ impl GifEdit {
             };
             self.cur = self.frames[p].src;
             self.next_at = Instant::now() + self.dur(p);
+        }
+        // vidéo : le lecteur repart de cette image, avec le son
+        let Some(an) = self.anim.clone() else { return };
+        let Some(live) = self.live.as_mut() else { return };
+        match live.player.as_mut() {
+            Some(pl) if self.playing => {
+                let t = live.t0 + an.start[self.cur] as f64 / 1000.0;
+                pl.seek_from(t, t - 0.0005);
+                pl.play();
+            }
+            Some(pl) => pl.pause(),
+            None => self.playing = false, // pas de lecteur : la vidéo reste à l'arrêt
+        }
+    }
+
+    /// Vidéo en lecture : la tête de lecture suit le lecteur, qui saute les passages enlevés et repart du
+    /// début du montage à la fin. Arrêtée autrement (on s'est déplacé…), le lecteur s'arrête aussi.
+    fn video_tick(&mut self, an: &Media) {
+        let Some(live) = self.live.as_mut() else { return };
+        let Some(pl) = live.player.as_mut() else { return };
+        let v = if self.muted { 0.0 } else { self.vol as f32 / 100.0 };
+        if live.vol != Some(v) {
+            pl.set_volume(v);
+            live.vol = Some(v);
+        }
+        if !self.playing {
+            if pl.playing() {
+                pl.pause();
+            }
+            return;
+        }
+        let t0 = live.t0;
+        let t = ((pl.pos() - t0) * 1000.0).max(0.0).round() as u32;
+        // fin de la vidéo : le lecteur s'est mis en pause tout seul
+        let ended = !pl.playing();
+        if ended || self.edit.piece_at(t).is_none() {
+            // passage enlevé : au morceau suivant ; après le dernier, au début du montage
+            let next = if ended { None } else { self.edit.pieces.iter().find(|p| p.0 > t).map(|p| p.0) };
+            let k = frame_of(an, next.unwrap_or(self.edit.pieces[0].0));
+            let secs = t0 + an.start[k] as f64 / 1000.0;
+            pl.seek_from(secs, secs - 0.0005);
+            pl.play();
+            self.cur = k;
+        } else {
+            self.cur = frame_of(an, t);
         }
     }
 
@@ -679,7 +610,7 @@ impl GifEdit {
     }
 
     /// Couper à la tête de lecture ; le morceau qui commence là est choisi (Suppr l'enlève aussitôt).
-    fn split(&mut self, an: &Anim) {
+    fn split(&mut self, an: &Media) {
         let t = an.start[self.cur.min(an.start.len() - 1)];
         if let Some(e) = self.edit.split(t) {
             self.change(e, "split");
@@ -719,21 +650,31 @@ impl GifEdit {
         let backdrop = ui.interact(ui.max_rect(), ui.id().with("gifedit_backdrop"), Sense::click());
         // chargement terminé ?
         if let Some(rx) = &self.loading {
+            let unreadable = || if self.video { tr("Impossible de lire cette vidéo.") } else { tr("Impossible de lire ce GIF.") }.to_string();
             match rx.try_recv() {
-                Ok(Ok(an)) => {
+                Ok(Ok(Loaded { media: an, player })) => {
                     self.edit = Edit::new(an.total);
                     self.tsize = (an.w as f32 / 30.0).clamp(14.0, 90.0).round();
                     self.view = (0.0, an.total.max(1) as f32);
+                    if let Kind::Video { t0 } = an.kind {
+                        let start = Arc::new(an.start.clone());
+                        let (stills, thumbs) = (video::Stills::open(&self.path, start.clone(), t0), video::Thumbs::open(&self.path, start, t0));
+                        log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
+                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, t0 });
+                    }
                     self.anim = Some(Arc::new(an));
                     self.loading = None;
                 }
                 Ok(Err(e)) => {
-                    log(&format!("GIF editor: cannot read {}: {e}", self.path.display()));
-                    self.error = Some(if e == "too big" { tr("Ce GIF est trop lourd pour être modifié ici.").to_string() } else { tr("Impossible de lire ce GIF.").to_string() });
+                    log(&format!("media editor: cannot read {}: {e}", self.path.display()));
+                    self.error = Some(if e == "too big" { tr("Ce GIF est trop lourd pour être modifié ici.").to_string() } else { unreadable() });
                     self.loading = None;
                 }
                 Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(50)),
-                Err(mpsc::TryRecvError::Disconnected) => self.loading = None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.error = Some(unreadable());
+                    self.loading = None;
+                }
             }
         }
         // enregistrement terminé ?
@@ -763,6 +704,7 @@ impl GifEdit {
         let tools = ready && self.cropping.is_none();
         let (can_undo, can_redo) = (self.hist.can_undo(), self.hist.can_redo());
         let annot = self.annot;
+        let video = self.video;
         contained(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
             // une mémoire de largeur par mode : la barre du montage et celle des annotations n'ont pas la
@@ -788,6 +730,10 @@ impl GifEdit {
                         let can_del = self.sel.is_some() && self.edit.pieces.len() > 1;
                         let tip = if can_del { tr("Enlever le morceau choisi : le reste se recolle (Suppr)") } else { tr("Choisis d'abord un morceau sur la frise") };
                         do_delete = ui.add_enabled_ui(can_del, |ui| pill(ui, icons::TRASH, tr("Supprimer"))).inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked();
+                        // vidéo : vitesse, recadrage, taille et annotations arrivent avec son enregistrement
+                        if self.video {
+                            return;
+                        }
                         // vitesse : curseur et valeur précise
                         let sp = format!("{}  {} ×{}", icons::SPEED, tr("Vitesse"), trim_num(self.edit.speed));
                         dropdown(ui, &sp, self.edit.speed != 1.0, |ui| {
@@ -852,6 +798,9 @@ impl GifEdit {
                         // comme l'éditeur d'annotations : annuler et rétablir à droite, avant Enregistrer
                         do_undo = ui.add_enabled_ui(can_undo, |ui| pill(ui, "", icons::UNDO)).inner.on_hover_text(tr("Annuler (Ctrl+Z)")).clicked();
                         do_redo = ui.add_enabled_ui(can_redo, |ui| pill(ui, "", icons::REDO)).inner.on_hover_text(tr("Rétablir (Ctrl+Y)")).clicked();
+                        if video {
+                            return; // une vidéo ne s'enregistre pas encore
+                        }
                         if accent_pill(ui, icons::SAVE, tr("Enregistrer")).on_hover_text(tr("Enregistre une copie modifiée (l'original est conservé)")).clicked() {
                             save = Some(false);
                         }
@@ -896,9 +845,10 @@ impl GifEdit {
         }
 
         let Some(an) = self.anim.clone() else {
-            // chargement, ou GIF illisible
+            // chargement, ou fichier illisible
             let (area, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
-            let msg = self.error.clone().unwrap_or_else(|| tr("Chargement du GIF…").to_string());
+            let loading = if self.video { tr("Chargement de la vidéo…") } else { tr("Chargement du GIF…") };
+            let msg = self.error.clone().unwrap_or_else(|| loading.to_string());
             ui.painter().text(area.center(), Align2::CENTER_CENTER, msg, FontId::proportional(15.0), ui.visuals().weak_text_color());
             return exit;
         };
@@ -921,12 +871,16 @@ impl GifEdit {
         let n_src = an.start.len();
         let (first, last) = (self.frames.first().map(|f| f.src).unwrap_or(0), self.frames.last().map(|f| f.src).unwrap_or(0));
 
-        // lecture en boucle du montage
-        if self.playing && Instant::now() >= self.next_at {
-            self.play_step();
-        }
-        if self.playing {
-            ctx.request_repaint_after(self.next_at.saturating_duration_since(Instant::now()));
+        // lecture en boucle du montage (une vidéo : par son lecteur)
+        if an.is_video() {
+            self.video_tick(&an);
+        } else {
+            if self.playing && Instant::now() >= self.next_at {
+                self.play_step();
+            }
+            if self.playing {
+                ctx.request_repaint_after(self.next_at.saturating_duration_since(Instant::now()));
+            }
         }
 
         // clavier, façon logiciel de montage
@@ -942,6 +896,14 @@ impl GifEdit {
             } else {
                 if k(Key::Space) {
                     self.toggle_play();
+                }
+                // M : couper ou remettre le son d'une vidéo (comme dans la visionneuse)
+                if self.video && k(Key::M) && !cmd {
+                    self.muted = !self.muted;
+                    if !self.muted && self.vol == 0 {
+                        self.vol = 50;
+                    }
+                    self.vol_out = Some((self.vol, self.muted, true));
                 }
                 // ← → : image par image dans toute la source ; Début / Fin : première et dernière image gardées
                 if k(Key::ArrowLeft) || k(Key::ArrowRight) || k(Key::Home) || k(Key::End) {
@@ -1064,7 +1026,8 @@ impl GifEdit {
                         None => tr("calcul…").to_string(),
                     };
                     let txt = format!("{}  {} {} → {}", icons::WEIGHT, tr("Poids"), human(self.orig), after);
-                    ui.label(egui::RichText::new(txt).color(ui.visuals().weak_text_color())).on_hover_text(tr("Poids du GIF d'origine, et poids estimé du GIF modifié"));
+                    let tip = if self.video { tr("Poids de la vidéo d'origine, et poids estimé de la vidéo modifiée") } else { tr("Poids du GIF d'origine, et poids estimé du GIF modifié") };
+                    ui.label(egui::RichText::new(txt).color(ui.visuals().weak_text_color())).on_hover_text(tip);
                     if ask && ui.link(tr("Calculer")).on_hover_text(tr("Calcule le poids du GIF modifié")).clicked() {
                         self.est_ask = true;
                     }
@@ -1095,7 +1058,7 @@ impl GifEdit {
     }
 
     /// Recadrage : l'image entière, le rectangle gardé (le reste assombri), ses poignées et sa taille.
-    fn crop_ui(&mut self, ui: &mut egui::Ui, area: Rect, an: &Anim) {
+    fn crop_ui(&mut self, ui: &mut egui::Ui, area: Rect, an: &Media) {
         let (w, h) = (an.w as f32, an.h as f32);
         let s = ((area.width() - 24.0) / w).min((area.height() - 64.0) / h).clamp(0.01, 2.0);
         let img = Rect::from_center_size(area.center() + vec2(0.0, 18.0), vec2(w, h) * s);
@@ -1212,8 +1175,9 @@ impl GifEdit {
         }
     }
 
-    /// Boutons de lecture, en pilule centrée dans `row`. Renvoie le bouton cliqué.
-    fn transport(&self, ui: &mut egui::Ui, row: Rect, an: &Anim, ready: bool) -> Option<Go> {
+    /// Boutons de lecture, en pilule centrée dans `row` (une vidéo : avec son volume). Renvoie le bouton
+    /// cliqué.
+    fn transport(&mut self, ui: &mut egui::Ui, row: Rect, an: &Media, ready: bool) -> Option<Go> {
         let v = ui.visuals().clone();
         let (text, fill) = (v.text_color(), v.widgets.inactive.weak_bg_fill);
         let acc = accent_of(&v);
@@ -1221,7 +1185,9 @@ impl GifEdit {
         let time = format!("{} / {}", fmt(self.edit.out_ms(now)), fmt(self.edit.out_ms(self.edit.len())));
         let tw = ui.painter().layout_no_wrap(time.clone(), FontId::monospace(13.0), text).size().x;
         let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
-        let w = pad * 2.0 + b * 4.0 + play + gap * 5.0 + tw + 8.0;
+        // vidéo : le bouton muet et le curseur de volume après le temps
+        let sound = if an.is_video() { 16.0 + 35.0 + crate::gallery::vplayer::VOLUME_W + 8.0 } else { 0.0 };
+        let w = pad * 2.0 + b * 4.0 + play + gap * 5.0 + tw + 8.0 + sound;
         let bar = Rect::from_center_size(row.center(), vec2(w, 52.0));
         let p = ui.painter();
         p.rect_filled(bar, 26.0, fill);
@@ -1263,6 +1229,14 @@ impl GifEdit {
             }
         }
         ui.painter().text(pos2(x + 2.0, bar.center().y), Align2::LEFT_CENTER, time, FontId::monospace(13.0), text);
+        if sound > 0.0 {
+            // le fond du curseur se voit sur la pilule, quel que soit le thème
+            let p = ui.painter().clone();
+            let (changed, commit) = crate::gallery::vplayer::volume_control(ui, &p, bar.center().y, bar.right() - pad - 10.0, text.gamma_multiply(0.22), &mut self.vol, &mut self.muted);
+            if changed || commit {
+                self.vol_out = Some((self.vol, self.muted, commit));
+            }
+        }
         out
     }
 
@@ -1271,7 +1245,7 @@ impl GifEdit {
     /// a deux poignées à tirer ; « Couper » est posé sur la tête de lecture. En dessous, la règle : un
     /// trait par image et le temps. Clic ou glisser pour se déplacer (aimanté aux bords des morceaux),
     /// Ctrl + molette pour zoomer, molette pour faire défiler. Renvoie vrai si « Couper » a été cliqué.
-    fn timeline(&mut self, ui: &mut egui::Ui, an: &Anim, ready: bool) -> bool {
+    fn timeline(&mut self, ui: &mut egui::Ui, an: &Media, ready: bool) -> bool {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
         let (text, bg, panel) = (v.text_color(), v.extreme_bg_color, v.panel_fill);
@@ -1499,12 +1473,22 @@ impl GifEdit {
         let tile = tw / track.width() * vl; // ms par miniature
         let mut budget = 4; // miniatures créées par image de l'interface
         let mut missing = false;
+        // vidéo : les miniatures décodées depuis la dernière image de l'interface
+        let mut want = Vec::new();
+        let arrived: Vec<(usize, image::RgbaImage)> = match self.live.as_mut() {
+            Some(live) => std::iter::from_fn(|| live.thumbs.take()).take(8).collect(),
+            None => Vec::new(),
+        };
+        for (k, img) in arrived {
+            self.add_thumb(&ctx, k, img, an.w as u32, (th * 2.0) as u32);
+        }
         let mut j = (v0 / tile).floor();
         while x_of(j * tile) < track.right() {
             let x = x_of(j * tile);
             let mid = ((j + 0.5) * tile).clamp(0.0, total - 1.0) as u32;
             if j * tile < total {
-                match self.thumb(&ctx, an, frame_of(an, mid), (th * 2.0) as u32, &mut budget) {
+                // une vidéo : une image clé à moins d'une demi-miniature fait l'affaire
+                match self.thumb(&ctx, an, frame_of(an, mid), (tile / 2.0) as u32, (th * 2.0) as u32, &mut budget, &mut want) {
                     Some(id) => {
                         // la dernière miniature est coupée à la fin de la source
                         let r = Rect::from_min_size(pos2(x, track.top()), vec2(tw, th));
@@ -1517,7 +1501,12 @@ impl GifEdit {
             }
             j += 1.0;
         }
-        if missing {
+        if let Some(live) = self.live.as_mut() {
+            if !want.is_empty() {
+                ctx.request_repaint_after(Duration::from_millis(40)); // on regarde si elles sont arrivées
+            }
+            live.thumbs.want(want);
+        } else if missing {
             ctx.request_repaint(); // les miniatures suivantes à la prochaine image
         }
         // passages enlevés : grisés et hachurés
@@ -1647,7 +1636,7 @@ impl GifEdit {
 
     /// Zoom de la frise d'un facteur `z`, en gardant le temps `at` (ms de la source) à la même place
     /// (`frac` : sa position dans la partie visible, de 0 à 1).
-    fn zoom_view(&mut self, an: &Anim, z: f32, at: f32, frac: f32) {
+    fn zoom_view(&mut self, an: &Media, z: f32, at: f32, frac: f32) {
         let total = an.total.max(1) as f32;
         // au plus près : 8 images à l'écran
         let min_len = (an.delay.iter().copied().min().unwrap_or(100) as f32 * 8.0).min(total);
@@ -1657,12 +1646,12 @@ impl GifEdit {
 }
 
 /// L'image de la source affichée au temps `t` (ms).
-fn frame_of(an: &Anim, t: u32) -> usize {
+fn frame_of(an: &Media, t: u32) -> usize {
     an.start.partition_point(|&s| s <= t).saturating_sub(1)
 }
 
 /// Le bord d'image (début d'une image, ou fin du GIF) le plus proche du temps `t`.
-fn boundary(an: &Anim, t: f32) -> u32 {
+fn boundary(an: &Media, t: f32) -> u32 {
     let k = an.start.partition_point(|&s| s as f32 <= t);
     let before = an.start[k.saturating_sub(1)];
     let after = an.start.get(k).copied().unwrap_or(an.total);

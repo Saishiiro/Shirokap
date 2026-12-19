@@ -1,4 +1,4 @@
-//! Annotations sur les GIF (mode « Annoter » de l'éditeur) : les mêmes outils que l'éditeur
+//! Annotations sur les GIF et les vidéos (mode « Annoter » de l'éditeur) : les mêmes outils que l'éditeur
 //! d'annotations des photos, mais chaque annotation reste un objet qu'on peut choisir, déplacer,
 //! retoucher ou supprimer, avec le passage où on la voit (une barre sous la frise).
 
@@ -40,7 +40,7 @@ pub(super) struct Typing {
     buf: String,
 }
 
-impl GifEdit {
+impl MediaEdit {
     /// L'annotation qu'on est en train de modifier : elle est dessinée à part, par-dessus l'image.
     pub(super) fn editing_note(&self) -> Option<usize> {
         match (&self.ndrag, &self.typing) {
@@ -57,7 +57,7 @@ impl GifEdit {
 
     /// Choisit une annotation (et passe en mode « Annoter ») ; si elle n'est pas visible à la tête de
     /// lecture, la tête de lecture va à son début.
-    pub(super) fn select_note(&mut self, i: usize, an: &Anim) {
+    pub(super) fn select_note(&mut self, i: usize, an: &Media) {
         let Some(n) = self.edit.notes.get(i) else { return };
         let t = an.start[self.cur.min(an.start.len() - 1)];
         if !(n.from <= t && t < n.to) {
@@ -279,7 +279,7 @@ impl GifEdit {
     /// texte. `r` : où l'image est dessinée, `s` : son échelle, `off` : coin haut-gauche de la partie
     /// affichée (pixels de la source, s'il y a un recadrage).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn notes_ui(&mut self, ui: &mut egui::Ui, an: &Anim, resp: &egui::Response, area: Rect, r: Rect, s: f32, off: Pos2) {
+    pub(super) fn notes_ui(&mut self, ui: &mut egui::Ui, an: &Media, resp: &egui::Response, area: Rect, r: Rect, s: f32, off: Pos2) {
         let ctx = ui.ctx().clone();
         let to_src = |p: Pos2| off + (p - r.min) / s;
         let o = r.min - off.to_vec2() * s; // à l'écran : o + q × s

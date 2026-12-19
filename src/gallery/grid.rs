@@ -14,10 +14,24 @@ impl App {
             self.status = ic(icons::IMAGE_PLUS, &trf("{0} image(s) importée(s)", &[&n]));
         }
         if let Some(ed) = &mut self.editor {
-            if let editor::Bench::Gif(g) = ed {
+            if let editor::Bench::Media(g) = ed {
                 g.set_auto_estimate(self.cfg.gif_estimate); // le réglage peut changer pendant que l'éditeur est ouvert
+                g.set_volume(self.cfg.player_volume, self.cfg.player_muted);
             }
-            match ed.ui(ui) {
+            let exit = ed.ui(ui);
+            // le son d'une vidéo changé dans l'éditeur : le même que celui de la visionneuse
+            if let editor::Bench::Media(g) = ed {
+                if let Some((vol, muted, keep)) = g.volume_change() {
+                    (self.cfg.player_volume, self.cfg.player_muted) = (vol, muted);
+                    if keep {
+                        self.save_now(|c| {
+                            c.player_volume = vol;
+                            c.player_muted = muted;
+                        });
+                    }
+                }
+            }
+            match exit {
                 editor::Exit::None => {}
                 editor::Exit::Close => self.editor = None,
                 editor::Exit::Saved(p) => {
@@ -507,11 +521,12 @@ impl App {
                                     (icons::PIN, tr("Épingler à l'écran"), Act::Pin(path.clone())),
                                 ]
                                 .into_iter()
-                                // un GIF n'a pas d'annotations (il perdrait son animation) : il a son éditeur ;
-                                // une vidéo n'en a pas encore, et ne s'épingle pas
+                                // un GIF n'a pas d'annotations (il perdrait son animation) : il a son éditeur,
+                                // une vidéo aussi (et elle ne s'épingle pas)
                                 .filter_map(|(i, l, a)| match a {
                                     Act::Annotate(p) if is_gif(&p) => Some((icons::GIF, tr("Modifier le GIF"), Act::Annotate(p))),
-                                    Act::Annotate(p) | Act::Pin(p) if is_video(&p) => None,
+                                    Act::Annotate(p) if is_video(&p) => Some((icons::CUT, tr("Modifier la vidéo"), Act::Annotate(p))),
+                                    Act::Pin(p) if is_video(&p) => None,
                                     Act::Copy(p) if is_video(&p) => Some((icons::COPY, tr("Copier la vidéo"), Act::Copy(p))),
                                     other => Some((i, l, other)),
                                 })
@@ -599,7 +614,10 @@ impl App {
                     let s = p.display().to_string();
                     let _ = spawn_self(&["--pin", s.as_str()]);
                 }
-                Act::Annotate(p) => self.editor = editor::Bench::open(&ctx, &p),
+                Act::Annotate(p) => {
+                    self.vplay = None; // une vidéo de la visionneuse s'arrête (l'éditeur a son lecteur)
+                    self.editor = editor::Bench::open(&ctx, &p);
+                }
                 Act::CopyFile(p) => {
                     copy_files(&[p]);
                     self.status = ic(icons::COPY, tr("Fichier copié : Ctrl+V dans l'Explorateur, un mail…"));

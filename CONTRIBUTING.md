@@ -55,10 +55,12 @@ src/
   region.rs      region capture, to a file, the clipboard, text or a GIF (fullscreen window on the chosen screen)
   gif.rs         GIF recording of a region (bar, red frame, pause, frame grabbing and encoding)
   gifplay.rs     animated GIF playback, one frame at a time (viewer, pin, preview)
-  gifedit.rs     GIF editor (cut, speed, crop, size, timeline), opened from the gallery
-  gifedit/
-    notes.rs     "Annotate" mode of the GIF editor: drawing tools, editable annotations, their bars under the timeline
-  montage.rs     edit of an animation, independent of its format: kept pieces, speed, crop, size, annotations, undo
+  mediaedit.rs   GIF and video editor (cut, speed, crop, size, timeline, playback), opened from the gallery
+  mediaedit/
+    gifanim.rs   the GIF in the editor: read once, any frame recomposed on demand, the result written as a GIF
+    video.rs     the video in the editor: timing of each frame, still frame and timeline thumbnails decoded on demand
+    notes.rs     "Annotate" mode of the editor: drawing tools, editable annotations, their bars under the timeline
+  montage.rs     edit of an animation or a video, independent of its format: kept pieces, speed, crop, size, annotations, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture (or a clip, a video)
   toast.rs       small discreet notification (clip saved, recording started or saved, problem)
@@ -68,8 +70,8 @@ src/
   audiodev.rs    Windows sound devices: microphones, default output, output a game plays on, no ducking
   vidctl.rs      tray side of the video: starts and stops the recorder, sends it the commands
   vidcfg.rs      video settings turned into OBS values (presets), size estimates, state shared with the menus
-  vdec.rs        video decoding with the Windows decoders (Media Foundation): duration, thumbnail, viewer player (picture and sound)
-  mp4tracks.rs   audio tracks of a saved MP4: only the first one (the mix) stays the one players play
+  vdec.rs        video decoding with the Windows decoders (Media Foundation): duration, thumbnail, player of the viewer and the video editor (picture and sound)
+  mp4tracks.rs   index of a saved MP4: only the first audio track (the mix) stays the one players play; duration of each video frame
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
@@ -175,10 +177,12 @@ src/
   region.rs      capture de zone, vers un fichier, le presse-papiers, du texte ou un GIF (fenêtre plein écran sur l'écran choisi)
   gif.rs         enregistrement d'une zone en GIF (barre, cadre rouge, pause, prise et écriture des images)
   gifplay.rs     lecture d'un GIF animé, image par image (visionneuse, épingle, aperçu)
-  gifedit.rs     éditeur de GIF (couper, vitesse, recadrer, taille, frise), ouvert depuis la galerie
-  gifedit/
-    notes.rs     mode « Annoter » de l'éditeur de GIF : outils de dessin, annotations modifiables, leurs barres sous la frise
-  montage.rs     montage d'une animation, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
+  mediaedit.rs   éditeur de GIF et de vidéo (couper, vitesse, recadrer, taille, frise, lecture), ouvert depuis la galerie
+  mediaedit/
+    gifanim.rs   le GIF dans l'éditeur : lu une fois, n'importe quelle image recomposée à la demande, le résultat écrit en GIF
+    video.rs     la vidéo dans l'éditeur : moment de chaque image, image à l'arrêt et miniatures de la frise décodées à la demande
+    notes.rs     mode « Annoter » de l'éditeur : outils de dessin, annotations modifiables, leurs barres sous la frise
+  montage.rs     montage d'une animation ou d'une vidéo, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture (ou un clip, une vidéo)
   toast.rs       petite notification discrète (clip gardé, enregistrement démarré ou terminé, problème)
@@ -188,8 +192,8 @@ src/
   audiodev.rs    appareils de son de Windows : micros, sortie par défaut, sortie où joue un jeu, pas d'atténuation
   vidctl.rs      côté tray de la vidéo : lance et arrête l'enregistreur, lui passe les commandes
   vidcfg.rs      réglages vidéo traduits pour OBS (presets), estimations de poids, état partagé avec les menus
-  vdec.rs        décodage des vidéos par les décodeurs de Windows (Media Foundation) : durée, vignette, lecteur de la visionneuse (image et son)
-  mp4tracks.rs   pistes audio d'un MP4 enregistré : seule la première (le mélange) reste celle que les lecteurs jouent
+  vdec.rs        décodage des vidéos par les décodeurs de Windows (Media Foundation) : durée, vignette, lecteur de la visionneuse et de l'éditeur vidéo (image et son)
+  mp4tracks.rs   index d'un MP4 enregistré : seule la première piste audio (le mélange) reste celle que les lecteurs jouent ; durée de chaque image de la vidéo
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations

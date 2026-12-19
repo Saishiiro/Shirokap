@@ -322,14 +322,16 @@ impl App {
                         if pill(ui, icons::COPY, tr("Copier")).on_hover_text(copy_tip).clicked() {
                             copy = true;
                         }
-                        // un GIF n'a pas d'annotations (il perdrait son animation) : on peut le couper
+                        // un GIF n'a pas d'annotations (il perdrait son animation) : on peut le couper ; une
+                        // vidéo aussi
                         let (ai, al, at) = if gif {
                             (icons::GIF, tr("Modifier"), tr("Couper, accélérer, recadrer ou redimensionner le GIF"))
+                        } else if video {
+                            (icons::CUT, tr("Modifier"), tr("Couper la vidéo et en enlever des passages"))
                         } else {
                             (icons::ANNOTATE, tr("Annoter"), tr("Ouvrir l'éditeur d'annotations"))
                         };
-                        // une vidéo n'a pas encore d'éditeur
-                        if !video && accent_pill(ui, ai, al).on_hover_text(at).clicked() {
+                        if accent_pill(ui, ai, al).on_hover_text(at).clicked() {
                             annotate = true;
                         }
                         let (fav_tip, fav_col) = if fav { (tr("Retirer des favoris (F)"), gold) } else { (tr("Ajouter aux favoris (F)"), ui.visuals().text_color()) };
@@ -411,6 +413,7 @@ impl App {
             self.status = ic(icons::COPY, tr("Fichier copié"));
         }
         if annotate {
+            self.vplay = None; // la vidéo de la visionneuse s'arrête (l'éditeur a son lecteur)
             self.editor = editor::Bench::open(ctx, &path);
             return;
         }

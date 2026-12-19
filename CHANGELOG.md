@@ -4,6 +4,10 @@
 
 ## English
 
+### 1.5.3 — in progress
+
+- **Video editor**, for videos and clips: "Edit" in the viewer, or "Edit video" in the gallery's right-click menu. It works like the GIF editor: the whole video on a timeline with thumbnails, cut at the playhead (S), remove the chosen piece (Del), drag its edges, removed passages stay visible to get them back, zoom (Ctrl + wheel, + / −), frame by frame (← →), undo / redo. Playback with sound skips the removed passages.
+
 ### 1.5.2 — December 2026
 
 - **Clips no longer depend on their name**: a new clip is named like any other capture (no more ".clip" in the name) and recognised by a small mark at the end of the file (an MP4 "free" box, which players and editors ignore), which follows it when it is renamed, moved or copied. Renaming a clip, from the right-click menu or the viewer, keeps it a clip whatever the new name; older clips (name.clip.mp4) are still recognised and get the mark when renamed. Until now, a renamed clip usually lost its ".clip", became a plain video and moved from the Clips filter to the Videos one.
@@ -296,6 +300,10 @@ First stable release.
 ---
 
 ## Français
+
+### 1.5.3 — en cours
+
+- **Éditeur vidéo**, pour les vidéos et les clips : « Modifier » dans la visionneuse, ou « Modifier la vidéo » dans le clic droit de la galerie. Il marche comme l'éditeur de GIF : toute la vidéo sur une frise avec des miniatures, couper à la tête de lecture (S), enlever le morceau choisi (Suppr), tirer ses bords, les passages enlevés restent visibles pour les récupérer, zoom (Ctrl + molette, + / −), image par image (← →), annuler / rétablir. La lecture, avec le son, saute les passages enlevés.
 
 ### 1.5.2 — décembre 2026
 
