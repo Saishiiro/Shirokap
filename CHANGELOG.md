@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.5.1 — in progress
+### 1.5.1 — December 2026
 
 - **Sound in clips and videos** (Settings > Video > Sound), set live: the replay buffer carries on without starting over.
   - **PC sound**, on by default, with its volume. Option **"Game sound only"**: while a game is fullscreen on the filmed screen, only its sound is kept (no calls, music or notifications); without a game, the sound of the whole PC.
@@ -291,7 +291,7 @@ First stable release.
 
 ## Français
 
-### 1.5.1 — en cours
+### 1.5.1 — décembre 2026
 
 - **Le son dans les clips et les vidéos** (Paramètres > Vidéo > Son), réglé en direct : le replay buffer continue sans repartir de zéro.
   - **Son du PC**, activé par défaut, avec son volume. Option **« Seulement le son du jeu »** : quand un jeu est en plein écran sur l'écran filmé, seul son son est gardé (pas les appels, la musique ni les notifications) ; sans jeu, le son de tout le PC.
