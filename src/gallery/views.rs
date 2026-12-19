@@ -621,14 +621,22 @@ impl App {
                 }
             }
 
-            // précédente / suivante : boutons ronds sur les côtés, visibles quand la souris est sur l'image
-            let near = ui.rect_contains_pointer(area);
+            // précédente / suivante : boutons ronds sur les côtés, visibles quand la souris est sur l'image ;
+            // en plein écran, comme la barre du bas : seulement quand la souris bouge (ou une vidéo en pause),
+            // et tant qu'elle est sur l'un d'eux
+            let (lx, rx) = (area.min.x + 36.0, area.max.x - 36.0);
+            let on_arrow = [lx, rx].iter().any(|&x| ui.rect_contains_pointer(Rect::from_center_size(pos2(x, area.center().y), vec2(60.0, 60.0))));
+            if on_arrow {
+                self.zoom.wake(ui);
+            }
+            let paused = video && self.vplay.as_ref().is_some_and(|(_, pl)| !pl.playing());
+            let near = ui.rect_contains_pointer(area) && (!self.fullscreen || self.zoom.awake(ui) || paused);
             let nk = ctx.animate_bool_with_time(egui::Id::new("viewer_nav"), near, 0.2);
             let mut go: Option<i32> = None;
             if nk > 0.01 {
                 for (d, icon, ok, x, tip) in [
-                    (-1, icons::PREV, pos > 0, area.min.x + 36.0, tr("Précédente (←)")),
-                    (1, icons::NEXT, pos + 1 < vis.len(), area.max.x - 36.0, tr("Suivante (→)")),
+                    (-1, icons::PREV, pos > 0, lx, tr("Précédente (←)")),
+                    (1, icons::NEXT, pos + 1 < vis.len(), rx, tr("Suivante (→)")),
                 ] {
                     if ok && nav_button(ui, egui::Id::new(("viewer_nav", d)), pos2(x, area.center().y), icon, nk).on_hover_text(tip).clicked() {
                         go = Some(d);
