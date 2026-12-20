@@ -270,7 +270,7 @@ impl MediaEdit {
                 }
             }
         }
-        if self.nsel.is_some() && pill(ui, "", icons::TRASH).on_hover_text(tr("Enlever l'annotation choisie (Suppr)")).clicked() {
+        if self.nsel.is_some() && icon_pill(ui, icons::TRASH, true).on_hover_text(tr("Enlever l'annotation choisie (Suppr)")).clicked() {
             self.delete_note();
         }
     }

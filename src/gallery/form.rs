@@ -312,6 +312,28 @@ pub(crate) fn pill(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response
     ui.add(egui::Button::new(text).rounding(18.0).min_size(vec2(0.0, 36.0)).stroke(Stroke::NONE))
 }
 
+/// Bouton rond avec une seule icône (annuler, rétablir…) : l'icône assez grande, de la couleur de texte
+/// la plus lisible sur son fond (selon le thème). Désactivé, il reste visible (même fond, icône pâle)
+/// au lieu de presque disparaître.
+pub(crate) fn icon_pill(ui: &mut egui::Ui, icon: &str, enabled: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(42.0, 36.0), if enabled { Sense::click() } else { Sense::hover() });
+    let v = ui.visuals();
+    let hot = enabled && (resp.hovered() || resp.has_focus());
+    let fill = if hot { v.widgets.hovered.weak_bg_fill } else { v.widgets.inactive.weak_bg_fill };
+    // la couleur de texte la plus lisible sur ce fond (selon le thème, celle des boutons ou la plus marquée)
+    let best = [v.widgets.inactive.text_color(), v.strong_text_color(), v.text_color()]
+        .into_iter()
+        .max_by(|a, b| crate::gallery::ui_kit::contrast(*a, fill).total_cmp(&crate::gallery::ui_kit::contrast(*b, fill)))
+        .unwrap_or(v.text_color());
+    let color = if enabled { best } else { best.gamma_multiply(0.38) };
+    ui.painter().rect_filled(rect, 18.0, fill);
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(18.0), color);
+    if hot {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
 /// Bouton principal : pilule pleine de la couleur d'accent, texte en gras.
 pub(crate) fn accent_pill(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
     let acc = accent_of(ui.visuals());

@@ -336,6 +336,61 @@ fn frame_ms(start: &[u32], ms: f64) -> u32 {
     start.get(near).copied().unwrap_or(0)
 }
 
+/// Recopie une image décodée (NV12) dans un échantillon neuf, rangée sans marge : `w` × `h` octets de
+/// luminance, puis la moitié pour les couleurs. Le décodeur peut rendre des lignes plus longues que
+/// l'image (alignement) et des images plus hautes (1088 lignes pour 1080), ce que des encodeurs refusent.
+/// `first` : note dans le journal comment les images arrivent.
+unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, first: bool) -> Result<IMFSample, String> {
+    let buf = if s.GetBufferCount().unwrap_or(0) == 1 { s.GetBufferByIndex(0) } else { s.ConvertToContiguousBuffer() }.map_err(hr("video buffer"))?;
+    let out_len = w * h * 3 / 2;
+    // l'échantillon neuf, rempli directement
+    let ob = MFCreateMemoryBuffer(out_len as u32).map_err(hr("video buffer"))?;
+    let mut op = std::ptr::null_mut();
+    ob.Lock(&mut op, None, None).map_err(hr("video buffer"))?;
+    let out = std::slice::from_raw_parts_mut(op, out_len);
+    // une ligne de `w` octets à la fois, d'un plan de `rows` lignes de `pitch` octets qui commence à `src`
+    let copy = |src: *const u8, pitch: usize, len: usize, out: &mut [u8]| -> Result<(), String> {
+        let rows = if pitch > 0 { len * 2 / (3 * pitch) } else { 0 };
+        if pitch < w || rows < h || len < pitch * (rows + h / 2) {
+            return Err(format!("video buffer: {len} bytes, pitch {pitch}, for {w} x {h}"));
+        }
+        let data = std::slice::from_raw_parts(src, len);
+        for y in 0..h {
+            out[y * w..(y + 1) * w].copy_from_slice(&data[y * pitch..y * pitch + w]);
+        }
+        let uv = pitch * rows;
+        for y in 0..h / 2 {
+            out[w * h + y * w..w * h + (y + 1) * w].copy_from_slice(&data[uv + y * pitch..uv + y * pitch + w]);
+        }
+        if first {
+            log(&format!("video export: decoded frames {w} x {h}, pitch {pitch}, {rows} rows, {len} bytes"));
+        }
+        Ok(())
+    };
+    let r = if let Ok(b2) = windows::core::Interface::cast::<IMF2DBuffer2>(&buf) {
+        let (mut scan0, mut pitch, mut start, mut len) = (std::ptr::null_mut(), 0i32, std::ptr::null_mut(), 0u32);
+        b2.Lock2DSize(MF2DBuffer_LockFlags_Read, &mut scan0, &mut pitch, &mut start, &mut len).map_err(hr("video buffer"))?;
+        // depuis la première ligne (le tampon peut commencer un peu avant)
+        let skip = (scan0 as usize).saturating_sub(start as usize);
+        let r = copy(scan0, pitch.max(0) as usize, (len as usize).saturating_sub(skip), out);
+        let _ = b2.Unlock2D();
+        r
+    } else {
+        // tampon d'un seul tenant : les lignes ont la longueur annoncée par le décodeur
+        let (mut p, mut len) = (std::ptr::null_mut(), 0u32);
+        buf.Lock(&mut p, None, Some(&mut len)).map_err(hr("video buffer"))?;
+        let r = copy(p, stride_hint.max(w), len as usize, out);
+        let _ = buf.Unlock();
+        r
+    };
+    let _ = ob.Unlock();
+    r?;
+    ob.SetCurrentLength(out_len as u32).map_err(hr("video buffer"))?;
+    let n = MFCreateSample().map_err(hr("video sample"))?;
+    n.AddBuffer(&ob).map_err(hr("video sample"))?;
+    Ok(n)
+}
+
 /// Le numéro du premier flux vidéo.
 unsafe fn video_stream(r: &IMFSourceReader) -> Option<u32> {
     for i in 0..64u32 {
@@ -390,6 +445,33 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
     let vin = r.GetCurrentMediaType(vs).map_err(hr("video type"))?;
     let rate = vin.GetUINT64(&MF_MT_FRAME_RATE).ok().map(|v| ((v >> 32) as u32, v as u32)).filter(|&(n, d)| n > 0 && d > 0).unwrap_or((60, 1));
     let frame_dur = (1e7 * rate.1 as f64 / rate.0 as f64) as i64;
+    let size = vin.GetUINT64(&MF_MT_FRAME_SIZE).map_err(hr("video size"))?;
+    let (fw, fh) = ((size >> 32) as usize, (size & 0xffff_ffff) as usize);
+    // longueur d'une ligne dans les images décodées (si le décodeur la donne)
+    let stride_hint = vin.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|v| (v as i32).unsigned_abs() as usize).unwrap_or(fw);
+    // ce que l'encodeur reçoit : des images NV12 rangées sans marge (recopiées une à une, `nv12_sample`)
+    let enc_in = (|| -> windows::core::Result<IMFMediaType> {
+        let mt = MFCreateMediaType()?;
+        mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+        mt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
+        mt.SetUINT64(&MF_MT_FRAME_SIZE, size)?;
+        mt.SetUINT64(&MF_MT_FRAME_RATE, ((rate.0 as u64) << 32) | rate.1 as u64)?;
+        mt.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1u64 << 32) | 1)?;
+        mt.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
+        mt.SetUINT32(&MF_MT_DEFAULT_STRIDE, fw as u32)?;
+        mt.SetUINT32(&MF_MT_FIXED_SIZE_SAMPLES, 1)?;
+        mt.SetUINT32(&MF_MT_SAMPLE_SIZE, (fw * fh * 3 / 2) as u32)?;
+        mt.SetUINT32(&MF_MT_ALL_SAMPLES_INDEPENDENT, 1)?;
+        Ok(mt)
+    })()
+    .map_err(hr("video type"))?;
+    // les couleurs de l'original (BT.709, plage limitée pour un enregistrement), à l'entrée et à la sortie
+    let colors = [&MF_MT_YUV_MATRIX, &MF_MT_VIDEO_NOMINAL_RANGE, &MF_MT_VIDEO_PRIMARIES, &MF_MT_TRANSFER_FUNCTION];
+    for key in colors {
+        if let Ok(v) = vin.GetUINT32(key) {
+            let _ = enc_in.SetUINT32(key, v);
+        }
+    }
 
     // la vidéo, et le mélange, dans le fichier principal
     let main = tmp(0);
@@ -407,6 +489,11 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
         if codec == Codec::H264 {
             vout.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
         }
+        for key in colors {
+            if let Ok(v) = vin.GetUINT32(key) {
+                vout.SetUINT32(key, v)?;
+            }
+        }
         Ok(())
     })()
     .map_err(hr("video out"))?;
@@ -418,8 +505,8 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
         let _ = pa.SetUINT32(&CODECAPI_AVEncMPVGOPSize, ((rate.0 as f64 / rate.1 as f64) * 2.0).round().max(1.0) as u32);
         let _ = pa.SetUINT32(&CODECAPI_AVEncCommonMeanBitRate, bitrate);
     }
-    if w.SetInputMediaType(vi, &vin, params.as_ref()).is_err() {
-        w.SetInputMediaType(vi, &vin, None).map_err(hr("video encoder input"))?;
+    if w.SetInputMediaType(vi, &enc_in, params.as_ref()).is_err() {
+        w.SetInputMediaType(vi, &enc_in, None).map_err(hr("video encoder input"))?;
     }
 
     // les pistes audio dans l'ordre du fichier : la première avec la vidéo, chacune des autres à part
@@ -450,7 +537,6 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
     for t in tracks.iter().skip(1) {
         t.w.BeginWriting().map_err(hr("begin audio"))?;
     }
-    *started = true;
     log(&format!(
         "video export: {} at {} kb/s, {} fps, {} audio track(s), {} piece(s)",
         codec.name(),
@@ -510,11 +596,18 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
                     // l'instant exact (le rythme des images est gardé), décalé là où le morceau commence
                     let out = out_at[i] + (ms - p.pieces[i].0 as f64);
                     let t = ((out * 1e4).round() as i64).max(last_v + 1).max(0);
-                    last_v = t;
-                    let _ = s.SetSampleTime(t);
                     let d = s.GetSampleDuration().ok().filter(|&d| d > 0).unwrap_or(frame_dur);
-                    let _ = s.SetSampleDuration(d);
-                    w.WriteSample(vi, &s).map_err(hr("encode video"))?;
+                    let n = nv12_sample(&s, fw, fh, stride_hint, last_v < 0)?;
+                    n.SetSampleTime(t).map_err(hr("video sample"))?;
+                    n.SetSampleDuration(d).map_err(hr("video sample"))?;
+                    if last_v < 0 {
+                        n.SetUINT32(&MFSampleExtension_CleanPoint, 1).map_err(hr("video sample"))?;
+                    }
+                    last_v = t;
+                    w.WriteSample(vi, &n).map_err(hr("encode video"))?;
+                    // l'encodeur a pris la première image : il a bien démarré (une erreur avant, et on
+                    // essaie autrement)
+                    *started = true;
                     keep_up(&w, vi, &mut patient);
                     if let Some(mix) = tracks.first().filter(|m| m.done) {
                         if t - ticked >= 10_000_000 {

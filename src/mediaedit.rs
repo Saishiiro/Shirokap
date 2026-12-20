@@ -7,7 +7,7 @@
 //! l'écriture d'un GIF sont dans `gifanim.rs`, le décodage d'une vidéo dans `video.rs`.
 use crate::common::*;
 use crate::editor::Exit;
-use crate::gallery::form::{accent_pill, ghost, pill, split_row};
+use crate::gallery::form::{accent_pill, ghost, icon_pill, pill, split_row};
 use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
 use crate::i18n::*;
 use crate::icons;
@@ -851,11 +851,15 @@ impl MediaEdit {
         Duration::from_millis(ms.max(10.0) as u64)
     }
 
-    /// 5 s (`ms`) en arrière ou en avant dans la source. Pendant la lecture, elle continue de là (un
-    /// passage enlevé est sauté comme d'habitude).
+    /// 5 s (`ms`) en arrière ou en avant dans le montage : les passages enlevés sont sautés, on passe
+    /// d'un morceau gardé à l'autre. Pendant la lecture, elle continue de là.
     fn skip(&mut self, an: &Media, ms: i64) {
-        let from = an.start[self.cur.min(an.start.len() - 1)] as i64;
-        self.cur = frame_of(an, (from + ms).clamp(0, an.total as i64 - 1) as u32);
+        let Some(last) = self.frames.last() else { return };
+        // où on en est dans le montage (dans un passage enlevé : là où il reprend)
+        let p = self.pos_of(self.cur).unwrap_or_else(|| self.next_kept(self.cur));
+        let t = (self.frames[p].at as i64 + ms).clamp(0, last.at as i64);
+        let q = self.frames.partition_point(|f| (f.at as i64) <= t).saturating_sub(1);
+        self.cur = self.frames[q].src;
         if !self.playing {
             return;
         }
@@ -866,7 +870,7 @@ impl MediaEdit {
                     pl.seek_from(secs, secs - 0.0005);
                 }
             }
-            None => self.next_at = Instant::now() + self.dur(self.pos_of(self.cur).unwrap_or(0)),
+            None => self.next_at = Instant::now() + self.dur(q),
         }
     }
 
@@ -1060,8 +1064,8 @@ impl MediaEdit {
                 |ui| {
                     ui.add_enabled_ui(tools, |ui| {
                         // comme l'éditeur d'annotations : annuler et rétablir à droite, avant Enregistrer
-                        do_undo = ui.add_enabled_ui(can_undo, |ui| pill(ui, "", icons::UNDO)).inner.on_hover_text(tr("Annuler (Ctrl+Z)")).clicked();
-                        do_redo = ui.add_enabled_ui(can_redo, |ui| pill(ui, "", icons::REDO)).inner.on_hover_text(tr("Rétablir (Ctrl+Y)")).clicked();
+                        do_undo = icon_pill(ui, icons::UNDO, can_undo).on_hover_text(tr("Annuler (Ctrl+Z)")).clicked();
+                        do_redo = icon_pill(ui, icons::REDO, can_redo).on_hover_text(tr("Rétablir (Ctrl+Y)")).clicked();
                         if accent_pill(ui, icons::SAVE, tr("Enregistrer")).on_hover_text(tr("Enregistre une copie modifiée (l'original est conservé)")).clicked() {
                             save = Some(false);
                         }
