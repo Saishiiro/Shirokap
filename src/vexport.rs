@@ -109,6 +109,9 @@ pub struct Plan {
     /// débit en H.264, si son format ne peut pas être encodé ici finalement
     pub h264_bitrate: u32,
     pub clip: bool,
+    /// l'original remplacé est d'abord mis là (caché) au lieu d'être écrasé : l'éditeur, qui reste
+    /// ouvert, continue de le lire
+    pub keep: Option<PathBuf>,
 }
 
 /// Un export en cours : sa progression (pour mille), son résultat (le fichier écrit), et de quoi l'arrêter.
@@ -187,14 +190,17 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
         if p.clip {
             mark_clip(&main).map_err(|e| format!("clip mark: {e}"))?;
         }
-        // l'original remplacé : il peut être encore ouvert un instant (lecteur de l'éditeur qui se ferme)
-        let mut tries = 0;
-        while let Err(e) = std::fs::rename(&main, &p.dst) {
-            tries += 1;
-            if tries > 50 {
-                return Err(format!("rename: {e}"));
+        match &p.keep {
+            Some(k) => {
+                // l'original mis de côté, puis la nouvelle version à sa place (sinon il revient)
+                rename_retry(&p.dst, k)?;
+                hide(k);
+                if let Err(e) = rename_retry(&main, &p.dst) {
+                    let _ = std::fs::rename(k, &p.dst);
+                    return Err(e);
+                }
             }
-            std::thread::sleep(Duration::from_millis(100));
+            None => rename_retry(&main, &p.dst)?,
         }
         crate::vdec::make_thumb(&p.dst); // vignette et durée pour la galerie
         Ok(p.dst.clone())
@@ -203,6 +209,33 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
         let _ = std::fs::remove_file(t);
     }
     r
+}
+
+/// Renomme `from` en `to` (remplacé s'il existe). L'original remplacé peut être encore ouvert un
+/// instant (lecteurs de l'éditeur qui se ferment) : on réessaie pendant 5 s.
+fn rename_retry(from: &Path, to: &Path) -> Result<(), String> {
+    let mut tries = 0;
+    while let Err(e) = std::fs::rename(from, to) {
+        tries += 1;
+        if tries > 50 {
+            return Err(format!("rename: {e}"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// Fichier caché aussi dans l'Explorateur (le point au début ne suffit pas sous Windows).
+fn hide(p: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, INVALID_FILE_ATTRIBUTES};
+    let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+    unsafe {
+        let a = GetFileAttributesW(w.as_ptr());
+        if a != INVALID_FILE_ATTRIBUTES {
+            SetFileAttributesW(w.as_ptr(), a | FILE_ATTRIBUTE_HIDDEN);
+        }
+    }
 }
 
 fn hr(what: &'static str) -> impl Fn(windows::core::Error) -> String {

@@ -77,6 +77,10 @@ pub struct Editor {
     status: String,
     confirm: bool,   // confirmation avant de remplacer l'original
     close_ask: bool, // confirmation avant de fermer sans enregistrer
+    /// les annotations telles qu'enregistrées la dernière fois (l'éditeur reste ouvert après)
+    saved_ops: Vec<Op>,
+    /// « Enregistré : … », montré tant que les annotations n'ont pas changé depuis
+    saved_note: Option<String>,
     dirty: Option<[u32; 4]>, // zone à renvoyer à la carte graphique (gomme)
     zoom: crate::zoom::Zoom, // zoom et déplacement dans l'image
 }
@@ -126,6 +130,8 @@ impl Editor {
             status: String::new(),
             confirm: false,
             close_ask: false,
+            saved_ops: Vec::new(),
+            saved_note: None,
             dirty: None,
             zoom: Default::default(),
         })
@@ -250,7 +256,7 @@ impl Editor {
                 |ui| {
                     if ghost(ui, icons::BACK, tr("← Fermer").trim_start_matches("← ")).clicked() {
                         // des annotations pas encore enregistrées : on demande d'abord
-                        if self.ops.is_empty() && self.cur.is_none() && (self.pending.is_none() || self.buf.trim().is_empty()) {
+                        if self.ops == self.saved_ops && self.cur.is_none() && (self.pending.is_none() || self.buf.trim().is_empty()) {
                             exit = Exit::Close;
                         } else {
                             self.close_ask = true;
@@ -333,6 +339,7 @@ impl Editor {
         if copy {
             copy_to_clipboard(&self.render());
             self.status = format!("{}  {}", icons::COPY, tr("Copiée dans le presse-papiers"));
+            self.saved_note = None;
         }
         if confirm {
             self.confirm = true;
@@ -395,8 +402,11 @@ impl Editor {
                         cancel = true;
                     }
                 } else {
+                    let saved = self.saved_note.as_deref().filter(|_| self.ops == self.saved_ops);
                     let hint = if self.tool == Tool::Crop {
                         tr("Rogner : glisse sur l'image pour garder seulement ce rectangle · Ctrl+Z pour revenir en arrière")
+                    } else if let Some(n) = saved {
+                        n
                     } else if self.status.is_empty() {
                         tr("Glisse sur l'image pour annoter · Texte et Étape n° : clique à l'endroit voulu · Gomme : repasse sur une annotation pour l'effacer")
                     } else {
@@ -630,8 +640,19 @@ impl Editor {
             };
             if ok {
                 make_thumb(&img, &thumb_path(&dest));
+                // l'éditeur reste ouvert, avec les annotations (l'image d'origine est en mémoire : on
+                // continue dessus, même après l'avoir remplacée)
+                self.saved_ops = self.ops.clone();
+                let what = if replace {
+                    tr("Original remplacé").to_string()
+                } else {
+                    trf("Enregistré : {0}", &[&dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()])
+                };
+                self.saved_note = Some(format!("{}  {what}", icons::SUCCESS));
+                self.status.clear();
                 exit = Exit::Saved(dest);
             } else {
+                self.saved_note = None;
                 self.status = format!("{}  {}", icons::ALERT, tr("Échec de l'enregistrement"));
             }
         }

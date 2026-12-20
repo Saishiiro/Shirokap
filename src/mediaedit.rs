@@ -175,6 +175,9 @@ enum Drag {
 
 pub struct MediaEdit {
     path: PathBuf,
+    /// le fichier lu : l'original, ou, une fois l'original remplacé, sa copie gardée de côté (cachée,
+    /// effacée à la fermeture) ; l'éditeur reste ouvert et le montage s'applique toujours à la source
+    src: PathBuf,
     /// une vidéo (sinon un GIF)
     video: bool,
     loading: Option<mpsc::Receiver<Result<Loaded, String>>>,
@@ -231,10 +234,14 @@ pub struct MediaEdit {
     confirm: bool,
     close_ask: bool, // confirmation avant de fermer sans enregistrer
     saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
+    /// le montage tel qu'il a été enregistré la dernière fois (l'éditeur reste ouvert après)
+    saved: Option<Edit>,
+    /// « Enregistré : … », tant que le montage n'a pas changé depuis
+    notice: Option<String>,
     // export d'une vidéo : la fenêtre du format (remplacer l'original ?, format choisi), l'export en
     // cours (et s'il remplace l'original), l'annulation demandée
     export_ask: Option<(bool, Codec)>,
-    export: Option<(vexport::Job, bool)>,
+    export: Option<(vexport::Job, bool, Option<PathBuf>)>,
     export_cancel: bool,
     // son de la lecture d'une vidéo : volume (0 à 100) et muet, ceux de la visionneuse
     vol: u32,
@@ -260,8 +267,12 @@ impl MediaEdit {
             let r = if video { load_video(&p) } else { Anim::load(&p).map(|an| Loaded { media: Media::of_gif(an), player: None }) };
             let _ = tx.send(r);
         });
+        if let Some(dir) = path.parent() {
+            clean_kept(dir);
+        }
         Some(MediaEdit {
             path: path.to_path_buf(),
+            src: path.to_path_buf(),
             video,
             loading: Some(rx),
             anim: None,
@@ -308,6 +319,8 @@ impl MediaEdit {
             confirm: false,
             close_ask: false,
             saving: None,
+            saved: None,
+            notice: None,
             export_ask: None,
             export: None,
             export_cancel: false,
@@ -337,7 +350,23 @@ impl MediaEdit {
 
     /// Des changements pas encore enregistrés ?
     fn dirty(&self) -> bool {
-        self.typing.is_some() || self.anim.as_ref().is_some_and(|an| !self.edit.is_identity(an.total))
+        self.typing.is_some()
+            || match &self.saved {
+                Some(e) => *e != self.edit,
+                None => self.anim.as_ref().is_some_and(|an| !self.edit.is_identity(an.total)),
+            }
+    }
+
+    /// Enregistré (une copie, ou l'original remplacé) : l'éditeur reste ouvert, avec le montage, pour
+    /// continuer ou enregistrer encore (dans un autre format…).
+    fn saved_to(&mut self, p: &Path) {
+        self.saved = Some(self.edit.clone());
+        self.error = None;
+        self.notice = Some(if p == self.path {
+            tr("Original remplacé").to_string()
+        } else {
+            trf("Enregistré : {0}", &[&p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()])
+        });
     }
 
     /// Change le montage (annulable). `kind` regroupe les petits changements qui se suivent.
@@ -535,12 +564,14 @@ impl MediaEdit {
     fn start_export(&mut self, replace: bool, codec: Codec) {
         let Some(an) = self.anim.clone() else { return };
         let Some(v) = an.vinfo() else { return };
-        if replace {
-            // l'original sera remplacé : ses lecteurs ici le lâchent (rouverts si l'export n'aboutit pas)
+        // la première fois que l'original est remplacé, il est mis de côté au lieu d'être écrasé : ses
+        // lecteurs ici le lâchent le temps de l'export, puis le relisent là (l'éditeur reste ouvert)
+        let keep = (replace && self.src == self.path).then(|| kept_path(&self.path));
+        if keep.is_some() {
             self.live = None;
         }
         let plan = vexport::Plan {
-            src: self.path.clone(),
+            src: self.src.clone(),
             dst: if replace { self.path.clone() } else { self.copy_path() },
             pieces: self.edit.pieces.clone(),
             start: Arc::new(an.start.clone()),
@@ -549,13 +580,15 @@ impl MediaEdit {
             codec,
             bitrate: v.rate_of(codec),
             h264_bitrate: v.rate_h264,
-            clip: is_clip(&self.path),
+            clip: is_clip(&self.src),
+            keep: keep.clone(),
         };
-        self.export = Some((vexport::start(plan), replace));
+        self.export = Some((vexport::start(plan), replace, keep));
         self.export_cancel = false;
     }
 
-    /// Rouvre de quoi afficher et lire la vidéo (après un remplacement de l'original qui n'a pas abouti).
+    /// Rouvre de quoi afficher et lire la vidéo (après un remplacement de l'original : depuis sa copie
+    /// gardée de côté, ou depuis lui si l'export n'a pas abouti).
     fn reopen_live(&mut self) {
         let Some(an) = self.anim.clone() else { return };
         let Some(v) = an.vinfo() else { return };
@@ -563,8 +596,10 @@ impl MediaEdit {
             return;
         }
         let start = Arc::new(an.start.clone());
-        let (stills, thumbs) = (video::Stills::open(&self.path, start.clone(), v.t0), video::Thumbs::open(&self.path, start, v.t0));
-        self.live = Some(Live { stills, thumbs, player: Player::open(&self.path, 0.0), shown: None, vol: None, rate: None, t0: v.t0 });
+        let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), v.t0), video::Thumbs::open(&self.src, start, v.t0));
+        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, t0: v.t0 });
+        // la miniature et l'image affichées sont redemandées
+        self.tex_key = None;
     }
 
     /// Les fenêtres de l'export d'une vidéo : le choix du format, puis la progression (avec « Annuler »).
@@ -640,11 +675,16 @@ impl MediaEdit {
                 (None, false) => self.export_ask = Some((replace, codec)),
             }
         }
-        let (job, replace) = self.export.as_ref()?;
-        let replace = *replace;
+        let (job, _, _) = self.export.as_ref()?;
         match job.rx.try_recv() {
             Ok(Ok(p)) => {
-                self.export = None;
+                let keep = self.export.take().and_then(|e| e.2);
+                // l'original a été mis de côté : c'est lui qu'on lit maintenant
+                if let Some(k) = keep {
+                    self.src = k;
+                }
+                self.reopen_live();
+                self.saved_to(&p);
                 return Some(p);
             }
             Ok(Err(e)) => {
@@ -652,17 +692,13 @@ impl MediaEdit {
                     self.error = Some(tr("Échec de l'export de la vidéo (voir le journal)").to_string());
                 }
                 self.export = None;
-                if replace {
-                    self.reopen_live();
-                }
+                self.reopen_live();
                 return None;
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.export = None;
                 self.error = Some(tr("Échec de l'export de la vidéo (voir le journal)").to_string());
-                if replace {
-                    self.reopen_live();
-                }
+                self.reopen_live();
                 return None;
             }
             Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
@@ -955,7 +991,7 @@ impl MediaEdit {
                     self.view = (0.0, an.total.max(1) as f32);
                     if let Kind::Video(VInfo { t0, .. }) = an.kind {
                         let start = Arc::new(an.start.clone());
-                        let (stills, thumbs) = (video::Stills::open(&self.path, start.clone(), t0), video::Thumbs::open(&self.path, start, t0));
+                        let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), t0), video::Thumbs::open(&self.src, start, t0));
                         log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
                         self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, t0 });
                     }
@@ -977,7 +1013,12 @@ impl MediaEdit {
         // enregistrement terminé ?
         if let Some(rx) = &self.saving {
             match rx.try_recv() {
-                Ok(Ok(p)) => return Exit::Saved(p),
+                Ok(Ok(p)) => {
+                    // l'éditeur reste ouvert (le GIF est en mémoire : on continue sur l'original)
+                    self.saving = None;
+                    self.saved_to(&p);
+                    return Exit::Saved(p);
+                }
                 Ok(Err(e)) => {
                     log(&format!("GIF editor: save failed: {e}"));
                     self.error = Some(tr("Échec de l'enregistrement du GIF (voir le journal)").to_string());
@@ -1303,9 +1344,12 @@ impl MediaEdit {
                 |ui| {
                     let info = trf("{0}  ·  {1} images  ·  {2} × {3}", &[&fmt(self.edit.out_ms(self.edit.len())), &n, &ow, &oh]);
                     ui.label(egui::RichText::new(info).color(ui.visuals().weak_text_color()));
-                    // l'enregistrement a échoué : dit ici (le détail est dans le journal)
+                    // l'enregistrement a échoué : dit ici (le détail est dans le journal) ; réussi : dit aussi,
+                    // tant que le montage n'a pas changé depuis
                     if let Some(e) = &self.error {
                         ui.label(egui::RichText::new(format!("{}  {e}", icons::ALERT)).color(ui.visuals().error_fg_color));
+                    } else if let Some(n) = self.notice.as_ref().filter(|_| self.saved.as_ref() == Some(&self.edit)) {
+                        ui.label(egui::RichText::new(format!("{}  {n}", icons::SUCCESS)).color(ui.visuals().text_color()));
                     }
                 },
                 |ui| {
@@ -2046,6 +2090,48 @@ fn boundary(an: &Media, t: f32) -> u32 {
     }
 }
 
+
+/// Où l'original remplacé est gardé de côté tant que l'éditeur est ouvert : à côté, caché (le point :
+/// ni la galerie ni la reprise des enregistrements ne le prennent), avec le numéro du programme.
+fn kept_path(path: &Path) -> PathBuf {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    path.with_file_name(format!("{KEPT}{}-{name}", std::process::id()))
+}
+
+const KEPT: &str = ".shirokap~orig-";
+
+/// Copies d'originaux laissées par un éditeur qui n'a pas pu les effacer (programme fermé d'un coup, PC
+/// éteint) : effacées. Pas celles de ce programme (un éditeur ouvert les lit).
+fn clean_kept(dir: &Path) {
+    let mine = format!("{KEPT}{}-", std::process::id());
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if n.starts_with(KEPT) && !n.starts_with(&mine) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+impl Drop for MediaEdit {
+    /// L'original remplacé gardé de côté n'est plus utile : effacé dès que ses lecteurs l'ont lâché.
+    fn drop(&mut self) {
+        if self.src == self.path {
+            return;
+        }
+        self.live = None;
+        let kept = self.src.clone();
+        std::thread::spawn(move || {
+            for _ in 0..100 {
+                if std::fs::remove_file(&kept).is_ok() || !kept.exists() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            log(&format!("media editor: could not remove {}", kept.display()));
+        });
+    }
+}
 
 /// « 1.5 », « 2 », « 0.25 »
 fn trim_num(v: f32) -> String {

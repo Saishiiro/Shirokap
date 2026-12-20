@@ -35,6 +35,8 @@ impl App {
                 editor::Exit::None => {}
                 editor::Exit::Close => self.editor = None,
                 editor::Exit::Saved(p) => {
+                    // l'éditeur reste ouvert (pour continuer, ou enregistrer encore dans un autre format) ;
+                    // en le fermant, la visionneuse montre le dernier fichier enregistré
                     self.thumbs.remove(&p);
                     self.durs.remove(&p); // une vidéo remplacée n'a plus la même durée
                     self.full = None;
@@ -42,7 +44,6 @@ impl App {
                     self.items = list_items(&self.cfg.save_dir);
                     self.view = self.items.iter().position(|i| i.path == p);
                     self.view_dir = 0.0;
-                    self.editor = None;
                     let what = if is_gif(&p) {
                         tr("GIF enregistré")
                     } else if is_video(&p) {

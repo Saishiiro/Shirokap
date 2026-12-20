@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 744] = [
+pub static TABLE: [[&str; 5]; 746] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -747,4 +747,6 @@ pub static TABLE: [[&str; 5]; 744] = [
     ["Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale", "Text, arrows, shapes, blur… on the whole GIF or a part of it, and its final speed", "Texto, flechas, formas, desenfoque… en todo el GIF o en una parte, y su velocidad final", "Text, Pfeile, Formen, Unschärfe… auf dem ganzen GIF oder einem Teil, und seine Endgeschwindigkeit", "文字、箭头、形状、模糊……作用于整个 GIF 或其中一段，以及最终速度"],
     ["Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)", "Playback speed in the editor, to watch faster or slower (the file keeps its speed)", "Velocidad de reproducción en el editor, para verlo más rápido o más lento (el archivo conserva su velocidad)", "Wiedergabegeschwindigkeit im Editor, um schneller oder langsamer anzusehen (die Datei behält ihre Geschwindigkeit)", "编辑器中的播放速度，用于看得更快或更慢（文件保持原速度）"],
     ["Lecture dans l'éditeur", "Playback in the editor", "Reproducción en el editor", "Wiedergabe im Editor", "编辑器中播放"],
+    ["Enregistré : {0}", "Saved: {0}", "Guardado: {0}", "Gespeichert: {0}", "已保存：{0}"],
+    ["Original remplacé", "Original replaced", "Original reemplazado", "Original ersetzt", "已替换原文件"],
 ];
