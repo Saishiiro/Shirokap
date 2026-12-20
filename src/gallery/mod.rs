@@ -23,6 +23,7 @@ mod settings;
 pub(crate) mod ui_kit;
 mod views;
 mod home;
+mod quick;
 mod video_set;
 pub(crate) mod vplayer;
 
@@ -47,6 +48,8 @@ enum SetCat {
     Privacy,
     System,
     Video, // après les autres : la couleur de chaque rubrique suit son numéro (cat_tint)
+    /// « Réglages rapides » : la page qui s'ouvre d'abord
+    Quick,
 }
 
 /// Ce qu'il faut refaire pour annuler une action (bouton « Annuler » d'une notification).
@@ -103,6 +106,7 @@ struct App {
     hwnd: isize,         // fenêtre Windows de la galerie (pour la barre de titre)
     look_key: Option<(bool, [u8; 3])>, // (thème sombre, fond) déjà appliqués à la barre de titre
     cmd: Option<palette::CmdPalette>, // palette de commandes ouverte (Ctrl+K)
+    recent: Vec<String>, // dernières commandes lancées depuis la palette (les plus récentes d'abord)
     eco: Option<bool>,   // mode efficacité de Windows appliqué (galerie en arrière-plan)
     vis_cache: Option<(u64, std::rc::Rc<VisGroups>)>, // captures affichées et leurs groupes par jour, recalculés seulement si besoin
     thumb_rects: HashMap<usize, Rect>, // position des miniatures affichées (pour l'image qui vole)
@@ -254,6 +258,7 @@ impl App {
             theme_anim: None,
             reveal_req: None,
             cmd: None,
+            recent: palette::load_recent(),
             eco: None,
             vis_cache: None,
             thumb_rects: HashMap::new(),
@@ -322,7 +327,7 @@ impl App {
             rename_dlg: None,
             confirm_trash: None,
             sidebar_open: ui_state.sidebar,
-            set_cat: SetCat::Shortcuts,
+            set_cat: SetCat::Quick,
             show_welcome: !ui_state.welcomed,
             confirm_log: false,
             show_licenses: false,
@@ -334,7 +339,7 @@ impl App {
             shown_view: None,
             view_at: Instant::now(),
             view_dir: 0.0,
-            shown_cat: SetCat::Shortcuts,
+            shown_cat: SetCat::Quick,
             cat_at: Instant::now() - Duration::from_secs(1),
             sel_shown: 0,
             sheet_rect: Rect::NOTHING,
@@ -837,7 +842,11 @@ impl eframe::App for App {
                     if self.fullscreen && self.view.is_some() {
                         self.toggle_fullscreen(ctx); // visionneuse en plein écran : on en sort d'abord
                     }
+                    // « Paramètres… » : la page des réglages rapides, comme en cliquant sur « Paramètres »
                     self.tab = Tab::Settings;
+                    if c == "settings" {
+                        self.set_cat = SetCat::Quick;
+                    }
                     if c == "settings:video" {
                         self.set_cat = SetCat::Video;
                     }
@@ -1221,7 +1230,10 @@ impl eframe::App for App {
                     }
                     ui.add_space(6.0);
                     nav_item(ui, &mut self.tab, Tab::Stats, icons::STATS, tr("Statistiques"));
-                    nav_item(ui, &mut self.tab, Tab::Settings, icons::SETTINGS, tr("Paramètres"));
+                    // « Paramètres » : d'abord les réglages rapides (comme « Galerie » ouvre sa page)
+                    if nav_item(ui, &mut self.tab, Tab::Settings, icons::SETTINGS, tr("Paramètres")) {
+                        self.set_cat = SetCat::Quick;
+                    }
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                         ui.horizontal(|ui| {
                             ui.add_space(14.0);
@@ -1264,6 +1276,9 @@ impl eframe::App for App {
                     for (t, icon, name) in [(Tab::Stats, icons::STATS, tr("Statistiques")), (Tab::Settings, icons::SETTINGS, tr("Paramètres"))] {
                         if icon_button(ui, icon, self.tab == t).on_hover_text(name).clicked() {
                             self.tab = t;
+                            if t == Tab::Settings {
+                                self.set_cat = SetCat::Quick;
+                            }
                         }
                     }
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {

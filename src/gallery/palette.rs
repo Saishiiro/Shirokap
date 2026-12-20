@@ -1,5 +1,6 @@
 //! Palette de commandes (Ctrl+K) : on tape quelques lettres pour aller quelque part ou lancer une action
-//! (onglets, rubriques des paramètres, thèmes, dossiers, tri, captures…), puis Entrée.
+//! (onglets, rubriques et réglages des paramètres, thèmes, dossiers, tri, captures…), puis Entrée.
+//! À l'ouverture, les dernières commandes lancées viennent en premier.
 use super::*;
 
 /// Ce que fait une commande de la palette.
@@ -9,6 +10,8 @@ pub(super) enum Cmd {
     Home,
     Kind(u8),
     Cat(SetCat),
+    /// un réglage : sa rubrique, et le titre de sa ligne (clé française)
+    Setting(SetCat, &'static str),
     Theme(&'static str),
     AccentAuto,
     Folder(String),
@@ -35,28 +38,172 @@ impl CmdPalette {
     }
 }
 
-/// Une commande de la liste : icône, libellé, raccourci affiché, action.
-type Entry = (&'static str, String, String, Cmd);
-
-/// Groupe d'une commande dans la liste (avec son titre).
-fn group(c: &Cmd) -> usize {
-    match c {
-        Cmd::Tab(_) | Cmd::Home | Cmd::Kind(_) | Cmd::Cat(_) => 0,
-        Cmd::Refresh | Cmd::SelectAll | Cmd::OpenFolder | Cmd::FavsOnly | Cmd::SortBy(_) | Cmd::Fullscreen | Cmd::Sidebar => 1,
-        Cmd::Theme(_) | Cmd::AccentAuto => 2,
-        Cmd::Folder(_) => 3,
-        Cmd::Open(_) => 4,
-    }
+/// Une commande de la liste.
+#[derive(Clone)]
+struct Entry {
+    icon: &'static str,
+    label: String,
+    /// raccourci affiché à droite
+    hint: String,
+    cmd: Cmd,
+    /// groupe (voir `group_title`)
+    group: usize,
+    /// mots cherchés en plus du libellé (termes techniques, les mêmes dans toutes les langues)
+    keys: &'static str,
 }
+
+fn entry(icon: &'static str, label: impl Into<String>, hint: &str, cmd: Cmd, group: usize) -> Entry {
+    Entry { icon, label: label.into(), hint: hint.to_string(), cmd, group, keys: "" }
+}
+
+/// Groupes de la liste, dans l'ordre : par usage.
+const RECENT: usize = 0;
+const GO: usize = 1;
+const SETTING: usize = 2;
+const GALLERY: usize = 3;
+const DISPLAY: usize = 4;
+const FILES: usize = 5;
 
 fn group_title(g: usize) -> &'static str {
     match g {
-        0 => tr("Navigation"),
-        1 => tr("Actions"),
-        2 => tr("Apparence"),
-        3 => tr("Dossiers"),
+        RECENT => tr("Récents"),
+        GO => tr("Aller à"),
+        SETTING => tr("Réglages"),
+        GALLERY => tr("Galerie"),
+        DISPLAY => tr("Affichage"),
         _ => tr("Captures"),
     }
+}
+
+/// Dernières commandes lancées gardées (les plus récentes d'abord), et combien sont montrées.
+const RECENT_KEEP: usize = 20;
+const RECENT_SHOWN: usize = 5;
+
+fn recent_path() -> PathBuf {
+    data_local_dir().join("palette_recent.txt")
+}
+
+/// Les dernières commandes lancées (une clé par ligne), gardées d'une ouverture de la galerie à l'autre.
+pub(super) fn load_recent() -> Vec<String> {
+    std::fs::read_to_string(recent_path()).map(|t| t.lines().filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+}
+
+/// Rubriques des paramètres : icône et nom (comme dans la liste à gauche).
+fn cat_info(c: SetCat) -> (&'static str, &'static str) {
+    match c {
+        SetCat::Quick => (icons::SLIDERS, tr("Réglages rapides")),
+        SetCat::Shortcuts => (icons::KEYBOARD, tr("Raccourcis")),
+        SetCat::Capture => (icons::CAMERA, tr("Capture")),
+        SetCat::Video => (icons::VIDEO, tr("Vidéo")),
+        SetCat::Files => (icons::FOLDER, tr("Fichiers")),
+        SetCat::Look => (icons::PALETTE, tr("Apparence")),
+        SetCat::Privacy => (icons::SHIELD, tr("Confidentialité")),
+        SetCat::System => (icons::SYSTEM, tr("Système")),
+    }
+}
+
+/// Tous les réglages qu'on peut chercher : rubrique, groupe, titre de la ligne (clés françaises,
+/// comme sur les pages), et des mots en plus.
+const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
+    (SetCat::Shortcuts, "Capture", "Capture", "hotkey"),
+    (SetCat::Shortcuts, "Capture", "Zone (sélection)", "hotkey"),
+    (SetCat::Shortcuts, "Capture", "Fenêtre active", "hotkey"),
+    (SetCat::Shortcuts, "Capture", "Dernière zone", "hotkey"),
+    (SetCat::Shortcuts, "Capture", "Zone → presse-papiers", "hotkey"),
+    (SetCat::Shortcuts, "Capture", "Pipette (couleur)", "hotkey"),
+    (SetCat::Shortcuts, "Capture", "Zone → texte (OCR)", "hotkey"),
+    (SetCat::Shortcuts, "Capture", "Zone → GIF", "hotkey"),
+    (SetCat::Shortcuts, "Vidéo", "Garder un clip", "hotkey replay"),
+    (SetCat::Shortcuts, "Vidéo", "Démarrer / arrêter l'enregistrement", "hotkey"),
+    (SetCat::Shortcuts, "Application", "Ouvrir la galerie", "hotkey"),
+    (SetCat::Capture, "Source", "Écran à capturer", "monitor"),
+    (SetCat::Capture, "Source", "Résolution de sortie", "4k 1440p 1080p 720p"),
+    (SetCat::Capture, "Source", "Délai avant capture", ""),
+    (SetCat::Capture, "Source", "Loupe pendant la sélection", ""),
+    (SetCat::Capture, "GIF animé", "Images par seconde", "fps"),
+    (SetCat::Capture, "GIF animé", "Montrer la souris", ""),
+    (SetCat::Capture, "GIF animé", "Compte à rebours", ""),
+    (SetCat::Capture, "GIF animé", "Poids estimé automatique", ""),
+    (SetCat::Capture, "Timelapse", "Intervalle", ""),
+    (SetCat::Capture, "Après la capture", "Copier dans le presse-papiers", ""),
+    (SetCat::Capture, "Après la capture", "Clignotement de l'icône", ""),
+    (SetCat::Capture, "Après la capture", "Bip sonore", ""),
+    (SetCat::Capture, "Après la capture", "Aperçu flottant", ""),
+    (SetCat::Video, "Moteur", "Vidéo activée", ""),
+    (SetCat::Video, "Moteur", "Moteur vidéo (OBS)", "obs"),
+    (SetCat::Video, "Replay buffer", "Replay buffer", "clip"),
+    (SetCat::Video, "Replay buffer", "Durée gardée", ""),
+    (SetCat::Video, "Replay buffer", "Mémoire maximale", "ram"),
+    (SetCat::Video, "Replay buffer", "Repartir de zéro après un clip", ""),
+    (SetCat::Video, "Qualité", "Préréglage", "preset"),
+    (SetCat::Video, "Qualité", "Encodeur", "nvenc amf qsv x264 gpu"),
+    (SetCat::Video, "Qualité", "Carte graphique", "gpu"),
+    (SetCat::Video, "Qualité", "Format", "h264 hevc h265 av1 codec"),
+    (SetCat::Video, "Qualité", "Netteté", "bitrate cq"),
+    (SetCat::Video, "Qualité", "Images par seconde", "fps"),
+    (SetCat::Video, "Qualité", "Définition", "4k 1440p 1080p 720p"),
+    (SetCat::Video, "Capture", "Écran", "monitor"),
+    (SetCat::Video, "Capture", "Montrer la souris", ""),
+    (SetCat::Video, "Capture", "Capture de jeu", "game"),
+    (SetCat::Video, "Capture", "Étirer le 4:3 en 16:9", ""),
+    (SetCat::Video, "Son", "Son du PC", "audio"),
+    (SetCat::Video, "Son", "Seulement le son du jeu", "audio game"),
+    (SetCat::Video, "Son", "Volume du PC", "audio"),
+    (SetCat::Video, "Son", "Micro", "mic"),
+    (SetCat::Video, "Son", "Micro utilisé", "mic"),
+    (SetCat::Video, "Son", "Volume du micro", "mic"),
+    (SetCat::Video, "Son", "Réduction de bruit", "mic noise"),
+    (SetCat::Video, "Son", "Pistes séparées", "audio"),
+    (SetCat::Video, "Après un clip ou un enregistrement", "Aperçu flottant", ""),
+    (SetCat::Video, "Après un clip ou un enregistrement", "Notification discrète", ""),
+    (SetCat::Video, "Dépannage", "Journal d'OBS", "obs log"),
+    (SetCat::Files, "Enregistrement", "Dossier des captures", ""),
+    (SetCat::Files, "Enregistrement", "Nom des fichiers", ""),
+    (SetCat::Files, "Enregistrement", "Format", "png jpg jpeg"),
+    (SetCat::Files, "Enregistrement", "Qualité JPEG", "jpg"),
+    (SetCat::Files, "Enregistrement", "Compression PNG", ""),
+    (SetCat::Files, "Enregistrement", "Sous-dossiers", ""),
+    (SetCat::Files, "Rangement automatique", "Vider les vieilles captures", ""),
+    (SetCat::Files, "Éditeur externe", "Programme d'édition", ""),
+    (SetCat::Look, "Thème", "Thème", ""),
+    (SetCat::Look, "Thème", "Couleur d'accent", ""),
+    (SetCat::Look, "Visionneuse", "Durée de chaque image du diaporama", ""),
+    (SetCat::Look, "Visionneuse", "Laisser les GIF se finir", ""),
+    (SetCat::Look, "Galerie", "Page « Galerie »", ""),
+    (SetCat::Look, "Menu de l'icône du tray", "Style du menu", ""),
+    (SetCat::Privacy, "Fenêtres à ne jamais capturer", "Mots à surveiller", ""),
+    (SetCat::System, "Langue", "Langue de l'interface", ""),
+    (SetCat::System, "Démarrage", "Lancer avec Windows", ""),
+    (SetCat::System, "Démarrage", "En administrateur", "admin"),
+    (SetCat::System, "Configuration", "Sauvegarder ou transférer tes réglages", ""),
+    (SetCat::System, "Dépannage", "Journal", "log"),
+    (SetCat::System, "À propos", "Code source", ""),
+    (SetCat::System, "À propos", "Licences", ""),
+];
+
+/// Clé d'une commande, pour se souvenir des dernières lancées (rien pour celles qui changent de sens
+/// d'une fois à l'autre).
+fn cmd_key(c: &Cmd, items: &[Item]) -> Option<String> {
+    Some(match c {
+        Cmd::Tab(Tab::Gallery) => "tab:gallery".into(),
+        Cmd::Tab(Tab::Stats) => "tab:stats".into(),
+        Cmd::Tab(Tab::Settings) => "tab:settings".into(),
+        Cmd::Home => "home".into(),
+        Cmd::Kind(k) => format!("kind:{k}"),
+        Cmd::Cat(c) => format!("cat:{}", *c as u8),
+        Cmd::Setting(c, t) => format!("set:{}:{t}", *c as u8),
+        Cmd::Theme(k) => format!("theme:{k}"),
+        Cmd::AccentAuto => "accent_auto".into(),
+        Cmd::Folder(f) => format!("folder:{f}"),
+        Cmd::FavsOnly => "favs".into(),
+        Cmd::SortBy(s) => format!("sort:{}", *s as u8),
+        Cmd::Refresh => "refresh".into(),
+        Cmd::SelectAll => "select_all".into(),
+        Cmd::OpenFolder => "open_folder".into(),
+        Cmd::Fullscreen => "fullscreen".into(),
+        Cmd::Sidebar => "sidebar".into(),
+        Cmd::Open(i) => format!("open:{}", items.get(*i)?.path.display()),
+    })
 }
 
 /// Couleur de la tuile d'icône d'une commande.
@@ -65,7 +212,7 @@ fn tint(c: &Cmd) -> Color32 {
         Cmd::Tab(Tab::Gallery) | Cmd::Home | Cmd::Kind(_) => cat_tint(1),
         Cmd::Tab(Tab::Stats) => cat_tint(4),
         Cmd::Tab(Tab::Settings) => cat_tint(5),
-        Cmd::Cat(c) => cat_tint(*c as usize),
+        Cmd::Cat(c) | Cmd::Setting(c, _) => cat_tint(*c as usize),
         Cmd::FavsOnly => col(251, 191, 36),
         Cmd::AccentAuto => cat_tint(3),
         Cmd::Folder(_) => cat_tint(2),
@@ -99,80 +246,132 @@ fn norm(s: &str) -> String {
 }
 
 impl App {
-    /// Toutes les commandes possibles : (icône, libellé, raccourci affiché, action).
-    fn commands(&self, q: &str) -> Vec<Entry> {
+    /// Toutes les commandes, chacune dans son groupe (sans les captures ni les réglages, qui ne
+    /// viennent qu'en tapant).
+    fn all_commands(&self) -> Vec<Entry> {
         let mut v: Vec<Entry> = Vec::new();
-        let go = tr("Aller à");
-        v.push((icons::GALLERY, format!("{go} : {}", tr("Galerie")), String::new(), Cmd::Home));
+        // ----- aller à -----
+        v.push(entry(icons::GALLERY, tr("Galerie"), "", Cmd::Home, GO));
         for (k, icon, name) in kinds() {
-            v.push((icon, format!("{go} : {} › {name}", tr("Galerie")), String::new(), Cmd::Kind(k)));
+            v.push(entry(icon, format!("{} › {name}", tr("Galerie")), "", Cmd::Kind(k), GO));
         }
-        v.push((icons::STATS, format!("{go} : {}", tr("Statistiques")), String::new(), Cmd::Tab(Tab::Stats)));
-        v.push((icons::SETTINGS, format!("{go} : {}", tr("Paramètres")), String::new(), Cmd::Tab(Tab::Settings)));
-        for (c, i, n) in [
-            (SetCat::Shortcuts, icons::KEYBOARD, tr("Raccourcis")),
-            (SetCat::Capture, icons::CAMERA, tr("Capture")),
-            (SetCat::Video, icons::VIDEO, tr("Vidéo")),
-            (SetCat::Files, icons::FOLDER, tr("Fichiers")),
-            (SetCat::Look, icons::PALETTE, tr("Apparence")),
-            (SetCat::Privacy, icons::SHIELD, tr("Confidentialité")),
-            (SetCat::System, icons::SYSTEM, tr("Système")),
-        ] {
-            v.push((i, format!("{} › {n}", tr("Paramètres")), String::new(), Cmd::Cat(c)));
+        v.push(entry(icons::STATS, tr("Statistiques"), "", Cmd::Tab(Tab::Stats), GO));
+        v.push(entry(icons::SETTINGS, tr("Paramètres"), "", Cmd::Tab(Tab::Settings), GO));
+        for c in [SetCat::Quick, SetCat::Shortcuts, SetCat::Capture, SetCat::Video, SetCat::Files, SetCat::Look, SetCat::Privacy, SetCat::System] {
+            let (icon, name) = cat_info(c);
+            v.push(entry(icon, format!("{} › {name}", tr("Paramètres")), "", Cmd::Cat(c), GO));
         }
-        v.push((icons::REFRESH, tr("Actualiser").to_string(), String::new(), Cmd::Refresh));
-        v.push((icons::SELECT_ALL, tr("Tout sélectionner").to_string(), "Ctrl+A".into(), Cmd::SelectAll));
-        v.push((icons::FOLDER_OPEN, tr("Ouvrir le dossier des captures dans l'Explorateur").to_string(), String::new(), Cmd::OpenFolder));
-        v.push((icons::STAR, tr("Afficher seulement les favoris").to_string(), String::new(), Cmd::FavsOnly));
+        // ----- galerie : ce qu'on y montre -----
+        v.push(entry(icons::REFRESH, tr("Actualiser"), "", Cmd::Refresh, GALLERY));
+        v.push(entry(icons::SELECT_ALL, tr("Tout sélectionner"), "Ctrl+A", Cmd::SelectAll, GALLERY));
+        v.push(entry(icons::STAR, tr("Afficher seulement les favoris"), "", Cmd::FavsOnly, GALLERY));
         for (s, n) in [(Sort::Newest, tr("Plus récentes")), (Sort::Oldest, tr("Plus anciennes")), (Sort::Name, tr("Nom")), (Sort::Size, tr("Taille"))] {
-            v.push((icons::SORT, format!("{} : {n}", tr("Trier")), String::new(), Cmd::SortBy(s)));
+            v.push(entry(icons::SORT, format!("{} : {n}", tr("Trier")), "", Cmd::SortBy(s), GALLERY));
         }
-        v.push((icons::FULLSCREEN, tr("Plein écran").to_string(), "F11".into(), Cmd::Fullscreen));
-        v.push((icons::SIDEBAR, tr("Afficher / réduire le menu").to_string(), "Ctrl+B".into(), Cmd::Sidebar));
-        for (key, name) in THEMES.iter() {
-            v.push((icons::PALETTE, format!("{} : {}", tr("Thème"), tr(name)), String::new(), Cmd::Theme(key)));
-        }
-        v.push((icons::SPARKLES, format!("{} : {}", tr("Couleur d'accent"), tr("Auto|accent")), String::new(), Cmd::AccentAuto));
-        v.push((icons::FOLDER, format!("{} : {}", tr("Dossier"), tr("Tous les dossiers")), String::new(), Cmd::Folder(String::new())));
+        v.push(entry(icons::FOLDER, format!("{} : {}", tr("Dossier"), tr("Tous les dossiers")), "", Cmd::Folder(String::new()), GALLERY));
         let mut folders: Vec<&String> = self.items.iter().map(|i| &i.folder).filter(|f| !f.is_empty()).collect();
         folders.sort();
         folders.dedup();
         for f in folders {
-            v.push((icons::FOLDER, format!("{} : {f}", tr("Dossier")), String::new(), Cmd::Folder(f.clone())));
+            v.push(entry(icons::FOLDER, format!("{} : {f}", tr("Dossier")), "", Cmd::Folder(f.clone()), GALLERY));
         }
-        // filtrage : tous les mots tapés doivent apparaître, les libellés qui commencent par le texte d'abord
+        v.push(entry(icons::FOLDER_OPEN, tr("Ouvrir le dossier des captures dans l'Explorateur"), "", Cmd::OpenFolder, GALLERY));
+        // ----- affichage -----
+        for (key, name) in THEMES.iter() {
+            v.push(entry(icons::PALETTE, format!("{} : {}", tr("Thème"), tr(name)), "", Cmd::Theme(key), DISPLAY));
+        }
+        v.push(entry(icons::SPARKLES, format!("{} : {}", tr("Couleur d'accent"), tr("Auto|accent")), "", Cmd::AccentAuto, DISPLAY));
+        v.push(entry(icons::FULLSCREEN, tr("Plein écran"), "F11", Cmd::Fullscreen, DISPLAY));
+        v.push(entry(icons::SIDEBAR, tr("Afficher / réduire le menu"), "Ctrl+B", Cmd::Sidebar, DISPLAY));
+        v
+    }
+
+    /// Chaque réglage des paramètres : « Rubrique › Groupe › Réglage ».
+    fn setting_commands(&self) -> Vec<Entry> {
+        SETTINGS
+            .iter()
+            .map(|&(cat, grp, title, keys)| {
+                let (icon, name) = cat_info(cat);
+                let label = if grp == title { format!("{name} › {}", tr(title)) } else { format!("{name} › {} › {}", tr(grp), tr(title)) };
+                Entry { keys, ..entry(icon, label, "", Cmd::Setting(cat, title), SETTING) }
+            })
+            .collect()
+    }
+
+    /// Commande d'ouverture d'une capture.
+    fn open_command(&self, i: usize) -> Entry {
+        entry(icons::IMAGE, format!("{} : {}", tr("Ouvrir"), file_name(&self.items[i].path)), "", Cmd::Open(i), FILES)
+    }
+
+    /// Les commandes montrées pour ce texte tapé, dans l'ordre de la liste. Rien de tapé : les
+    /// dernières lancées d'abord (« Récents »), puis les autres par groupe. Sinon : celles dont le
+    /// libellé contient tous les mots tapés, par groupe, celles qui commencent par le texte d'abord,
+    /// avec les réglages et les captures qui correspondent.
+    fn commands(&self, q: &str) -> Vec<Entry> {
         let qn = norm(q);
         let words: Vec<&str> = qn.split_whitespace().collect();
-        let mut out: Vec<(usize, Entry)> = v
+        if words.is_empty() {
+            let all = self.all_commands();
+            let mut out: Vec<Entry> = Vec::new();
+            let mut taken: Vec<String> = Vec::new();
+            for k in &self.recent {
+                if out.len() == RECENT_SHOWN {
+                    break;
+                }
+                let found = if let Some(path) = k.strip_prefix("open:") {
+                    self.items.iter().position(|it| it.path.display().to_string() == path).map(|i| self.open_command(i))
+                } else if k.starts_with("set:") {
+                    self.setting_commands().into_iter().find(|e| cmd_key(&e.cmd, &self.items).as_deref() == Some(k.as_str()))
+                } else {
+                    all.iter().find(|e| cmd_key(&e.cmd, &self.items).as_deref() == Some(k.as_str())).cloned()
+                };
+                if let Some(e) = found {
+                    taken.push(k.clone());
+                    out.push(Entry { group: RECENT, ..e });
+                }
+            }
+            out.extend(all.into_iter().filter(|e| !cmd_key(&e.cmd, &self.items).is_some_and(|k| taken.contains(&k))));
+            return out;
+        }
+        let mut cands = self.all_commands();
+        cands.extend(self.setting_commands());
+        let mut out: Vec<(usize, Entry)> = cands
             .into_iter()
-            .filter_map(|c| {
-                let l = norm(&c.1);
-                if words.iter().all(|w| l.contains(w)) {
-                    let rank = if !qn.is_empty() && l.split(|ch: char| !ch.is_alphanumeric()).any(|part| part.starts_with(words[0])) { 0 } else { 1 };
-                    Some((rank, c))
+            .filter_map(|e| {
+                let l = norm(&e.label);
+                let hay = if e.keys.is_empty() { l.clone() } else { format!("{l} {}", e.keys) };
+                if words.iter().all(|w| hay.contains(w)) {
+                    let rank = if l.split(|ch: char| !ch.is_alphanumeric()).any(|part| part.starts_with(words[0])) { 0 } else { 1 };
+                    Some((rank, e))
                 } else {
                     None
                 }
             })
             .collect();
         // par groupe, et dans chaque groupe les libellés qui commencent par le texte tapé d'abord
-        out.sort_by_key(|x| (group(&x.1 .3), x.0));
-        let mut out: Vec<_> = out.into_iter().map(|x| x.1).collect();
+        out.sort_by_key(|x| (x.1.group, x.0));
+        let mut out: Vec<Entry> = out.into_iter().map(|x| x.1).collect();
         // captures dont le nom correspond (6 au plus)
-        if !qn.is_empty() {
-            let mut n = 0;
-            for (i, it) in self.items.iter().enumerate() {
-                let name = file_name(&it.path);
-                if words.iter().all(|w| norm(&name).contains(w)) {
-                    out.push((icons::IMAGE, format!("{} : {name}", tr("Ouvrir")), String::new(), Cmd::Open(i)));
-                    n += 1;
-                    if n == 6 {
-                        break;
-                    }
+        let mut n = 0;
+        for (i, it) in self.items.iter().enumerate() {
+            if words.iter().all(|w| norm(&file_name(&it.path)).contains(w)) {
+                out.push(self.open_command(i));
+                n += 1;
+                if n == 6 {
+                    break;
                 }
             }
         }
         out
+    }
+
+    /// Note la commande lancée en tête des récentes (gardées sur le disque).
+    fn remember(&mut self, c: &Cmd) {
+        let Some(k) = cmd_key(c, &self.items) else { return };
+        self.recent.retain(|r| *r != k);
+        self.recent.insert(0, k);
+        self.recent.truncate(RECENT_KEEP);
+        let _ = std::fs::write(recent_path(), self.recent.join("\n"));
     }
 
     /// Écrit un seul réglage dans la configuration enregistrée, sans enregistrer les autres modifications en cours.
@@ -188,10 +387,15 @@ impl App {
     }
 
     fn run_cmd(&mut self, ctx: &egui::Context, c: Cmd) {
+        self.remember(&c);
         match c {
             Cmd::Tab(t) => {
                 self.view = None;
                 self.tab = t;
+                // les paramètres s'ouvrent sur les réglages rapides
+                if t == Tab::Settings {
+                    self.set_cat = SetCat::Quick;
+                }
             }
             Cmd::Kind(k) => self.pick_kind(k),
             Cmd::Home => {
@@ -202,6 +406,13 @@ impl App {
                 self.view = None;
                 self.tab = Tab::Settings;
                 self.set_cat = c;
+            }
+            // un réglage : sa rubrique, où sa ligne s'illumine
+            Cmd::Setting(c, title) => {
+                self.view = None;
+                self.tab = Tab::Settings;
+                self.set_cat = c;
+                flash_row(ctx, tr(title));
             }
             Cmd::Theme(k) => self.save_one(|c| c.theme = k.to_string()),
             Cmd::AccentAuto => self.save_one(|c| c.accent_auto = true),
@@ -273,7 +484,7 @@ impl App {
         }
         if enter && n > 0 {
             let sel = p.sel.min(n - 1);
-            let c = self.commands(&q).swap_remove(sel).3;
+            let c = self.commands(&q).swap_remove(sel).cmd;
             self.cmd = None;
             return Some(c);
         }
@@ -324,7 +535,7 @@ impl App {
                     let field = Rect::from_min_max(pos2(bar.min.x + 44.0, bar.min.y), pos2(esc.min.x - 10.0, bar.max.y));
                     let p = self.cmd.as_mut().unwrap();
                     let te = egui::TextEdit::singleline(&mut p.query)
-                        .hint_text(tr("Tape une commande, un thème, un dossier ou une capture…"))
+                        .hint_text(tr("Tape une commande, un réglage, un thème, un dossier ou une capture…"))
                         .font(FontId::proportional(17.0))
                         .frame(false)
                         .desired_width(field.width())
@@ -353,9 +564,8 @@ impl App {
                     let mut last_group = usize::MAX;
                     egui::ScrollArea::vertical().max_height((screen.height() * 0.55).min(440.0)).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        for (n, (icon, label, hint, c)) in list.into_iter().enumerate() {
+                        for (n, Entry { icon, label, hint, cmd: c, group: g, .. }) in list.into_iter().enumerate() {
                             // titre du groupe
-                            let g = group(&c);
                             if g != last_group {
                                 last_group = g;
                                 let (h, _) = ui.allocate_exact_size(vec2(ui.available_width(), if n == 0 { 26.0 } else { 34.0 }), Sense::hover());

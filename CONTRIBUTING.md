@@ -89,8 +89,9 @@ src/
     grid.rs      thumbnail grid
     views.rs     viewer, comparison, statistics
     settings.rs  settings page
+    quick.rs     "Quick settings" page (opens first): tiles for the most used settings, a card per section
     ui_kit.rs    themes, palettes and interface components
-    palette.rs   command palette (Ctrl+K)
+    palette.rs   command palette (Ctrl+K): recent commands, every setting searchable
     hotkeys.rs   hotkey recorder
     form.rs      settings rows, switches, fields, buttons
     welcome.rs   welcome screen
@@ -214,8 +215,9 @@ src/
     grid.rs      grille de miniatures
     views.rs     visionneuse, comparateur, statistiques
     settings.rs  page des paramètres
+    quick.rs     page « Réglages rapides » (ouverte d'abord) : tuiles des réglages les plus utilisés, une carte par rubrique
     ui_kit.rs    thèmes, palettes et composants d'interface
-    palette.rs   palette de commandes (Ctrl+K)
+    palette.rs   palette de commandes (Ctrl+K) : dernières commandes, chaque réglage cherchable
     hotkeys.rs   enregistreur de raccourcis
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil

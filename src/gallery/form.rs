@@ -23,9 +23,58 @@ pub(crate) fn page_head(ui: &mut egui::Ui, icon: &str, title: &str, sub: &str) {
     ui.add_space(16.0);
 }
 
-/// Fonds des lignes d'un groupe, posés une fois le groupe terminé (on sait alors laquelle est la dernière).
+/// Fonds des lignes d'un groupe, posés une fois le groupe terminé (on sait alors laquelle est la
+/// dernière), avec la lueur d'une ligne cherchée dans la palette de commandes (0 à 1).
 pub(crate) struct Rows {
-    bgs: Vec<(egui::layers::ShapeIdx, Rect)>,
+    bgs: Vec<(egui::layers::ShapeIdx, Rect, f32)>,
+}
+
+/// Réglage cherché dans la palette de commandes : le titre de sa ligne, quand il a été choisi, et si
+/// la page a déjà défilé jusqu'à lui.
+#[derive(Clone)]
+struct Flash {
+    title: String,
+    t0: f64,
+    scrolled: bool,
+}
+
+fn flash_id() -> egui::Id {
+    egui::Id::new("settings_flash")
+}
+
+/// Fait ressortir la ligne de ce réglage (titre tel qu'affiché) : la page défile jusqu'à elle, et
+/// elle s'illumine deux fois de la couleur d'accent.
+pub(crate) fn flash_row(ctx: &egui::Context, title: &str) {
+    let t0 = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(flash_id(), Flash { title: title.to_string(), t0, scrolled: false }));
+}
+
+/// Lueur de la ligne `title` à cet instant (0 : aucune), et défilement jusqu'à elle la première fois.
+fn flash_of(ui: &egui::Ui, title: &str, rect: Rect) -> f32 {
+    const LONG: f32 = 2.4;
+    let Some(mut f) = ui.ctx().data(|d| d.get_temp::<Flash>(flash_id())) else { return 0.0 };
+    if f.title != title {
+        return 0.0;
+    }
+    let t = (ui.input(|i| i.time) - f.t0) as f32;
+    if t > LONG {
+        ui.ctx().data_mut(|d| d.remove::<Flash>(flash_id()));
+        return 0.0;
+    }
+    if !f.scrolled {
+        ui.scroll_to_rect(rect, Some(egui::Align::Center));
+        f.scrolled = true;
+        ui.ctx().data_mut(|d| d.insert_temp(flash_id(), f));
+    }
+    ui.ctx().request_repaint();
+    // deux pulsations, puis elle s'éteint doucement
+    let pulse = 0.5 - 0.5 * (t * std::f32::consts::TAU / 0.8).cos();
+    let fade = (1.0 - (t - 1.6).max(0.0) / (LONG - 1.6)).clamp(0.0, 1.0);
+    if t < 1.6 {
+        0.35 + 0.65 * pulse
+    } else {
+        0.35 * fade
+    }
 }
 
 /// Groupe de réglages : un titre discret, puis des lignes collées les unes aux autres, avec des coins
@@ -43,11 +92,19 @@ pub(crate) fn group(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::
         add(ui, &mut rows);
     });
     let fill = ui.visuals().faint_bg_color;
+    let acc = accent_of(ui.visuals());
     let n = rows.bgs.len();
-    for (i, (idx, rect)) in rows.bgs.into_iter().enumerate() {
+    for (i, (idx, rect, glow)) in rows.bgs.into_iter().enumerate() {
         let top = if i == 0 { R_OUT } else { R_IN };
         let bot = if i + 1 == n { R_OUT } else { R_IN };
-        ui.painter().set(idx, egui::epaint::RectShape::filled(rect, Rounding { nw: top, ne: top, sw: bot, se: bot }, fill));
+        let rounding = Rounding { nw: top, ne: top, sw: bot, se: bot };
+        let shape = if glow > 0.0 {
+            // la ligne cherchée : teintée de la couleur d'accent, avec un contour
+            egui::epaint::RectShape::new(rect, rounding, fill.lerp_to_gamma(acc, 0.22 * glow), Stroke::new(2.0_f32, acc.gamma_multiply(glow)))
+        } else {
+            egui::epaint::RectShape::filled(rect, rounding, fill)
+        };
+        ui.painter().set(idx, shape);
     }
     ui.add_space(18.0);
 }
@@ -95,7 +152,7 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str
         }
         inner
     });
-    rows.bgs.push((bg, res.response.rect));
+    rows.bgs.push((bg, res.response.rect, flash_of(ui, title, res.response.rect)));
     res.inner
 }
 
@@ -109,7 +166,7 @@ pub(crate) fn row_below<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc
         ui.add_space(4.0);
         content(ui)
     });
-    rows.bgs.push((bg, res.response.rect));
+    rows.bgs.push((bg, res.response.rect, flash_of(ui, title, res.response.rect)));
     res.inner
 }
 
@@ -126,7 +183,7 @@ pub(crate) fn row_info(ui: &mut egui::Ui, rows: &mut Rows, icon: &str, text: &st
             ui.add(egui::Label::new(egui::RichText::new(text).size(13.5)).wrap());
         });
     });
-    rows.bgs.push((bg, res.response.rect));
+    rows.bgs.push((bg, res.response.rect, 0.0));
 }
 
 /// Interrupteur : une piste qui se remplit de la couleur d'accent, avec une pastille qui glisse.
@@ -464,7 +521,7 @@ pub(crate) fn hotkey_row(ui: &mut egui::Ui, rows: &mut Rows, label: &str, val: &
             line(ui, icons::ALERT, tr("Touche seule : elle ne pourra plus être tapée dans les autres applications."), warn(ui));
         }
     });
-    rows.bgs.push((bg, res.response.rect));
+    rows.bgs.push((bg, res.response.rect, if label.is_empty() { 0.0 } else { flash_of(ui, label, res.response.rect) }));
 }
 
 /// Champ de recherche en pilule : loupe à gauche, croix pour effacer à droite.

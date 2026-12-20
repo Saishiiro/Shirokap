@@ -384,7 +384,7 @@ pub(crate) fn logo_mark(ui: &mut egui::Ui) {
 }
 
 /// Entrée de la barre latérale : une pilule qui se remplit de la couleur d'accent quand elle est active.
-pub(crate) fn nav_item<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, tab: T, icon: &str, label: &str) {
+pub(crate) fn nav_item<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, tab: T, icon: &str, label: &str) -> bool {
     let selected = *cur == tab;
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::click());
     if resp.hovered() {
@@ -414,6 +414,7 @@ pub(crate) fn nav_item<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, tab:
     if resp.clicked() {
         *cur = tab;
     }
+    resp.clicked()
 }
 
 /// Entrée « Galerie » du menu latéral, au-dessus de ses onglets. Elle se remplit de la couleur
@@ -497,6 +498,7 @@ pub(crate) fn cat_tint(i: usize) -> Color32 {
         3 => col(244, 114, 182), // apparence : rose
         4 => col(52, 211, 153),  // confidentialité : vert
         6 => col(248, 113, 113), // vidéo : rouge, comme le point d'enregistrement
+        7 => col(129, 140, 248), // réglages rapides : indigo
         _ => col(148, 163, 184), // système : ardoise
     }
 }
@@ -731,8 +733,26 @@ fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: i
     let acc = accent_of(ui.visuals());
     let btn = if active { egui::Button::new(text).fill(acc).stroke(Stroke::NONE) } else { egui::Button::new(text).stroke(Stroke::NONE) };
     let resp = ui.add(btn.min_size(vec2(0.0, 36.0)).rounding(18.0));
+    let open = dropdown_open(ui, &resp);
+    // flèche : vers le bas, ou vers le haut quand la liste est ouverte
+    let col = if active { on_accent(acc) } else { ui.visuals().text_color() };
+    dropdown_arrow(ui.painter(), pos2(resp.rect.right() - 20.0, resp.rect.center().y + 1.0), open, col);
+    dropdown_list(ui, &resp, open, add);
+    resp
+}
+
+/// Petite flèche d'une pastille-menu : vers le bas, ou vers le haut quand la liste est ouverte.
+pub(crate) fn dropdown_arrow(p: &egui::Painter, c: Pos2, open: bool, col: Color32) {
+    let st = Stroke::new(1.7_f32, col);
+    let d = if open { -1.0 } else { 1.0 };
+    p.line_segment([c + vec2(-4.0, -2.0 * d), c + vec2(0.0, 2.0 * d)], st);
+    p.line_segment([c + vec2(0.0, 2.0 * d), c + vec2(4.0, -2.0 * d)], st);
+}
+
+/// La liste d'un bouton à menu (`resp`) est-elle ouverte ? Un clic sur le bouton l'ouvre ou la ferme.
+pub(crate) fn dropdown_open(ui: &egui::Ui, resp: &egui::Response) -> bool {
     let id = resp.id.with("dropdown");
-    let ctx = ui.ctx().clone();
+    let ctx = ui.ctx();
     let mut open = ctx.memory(|m| m.is_popup_open(id));
     if resp.clicked() {
         ctx.memory_mut(|m| m.toggle_popup(id));
@@ -742,17 +762,18 @@ fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: i
     if resp.hovered() {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    // flèche : vers le bas, ou vers le haut quand la liste est ouverte
-    let rect = resp.rect;
-    let c = pos2(rect.right() - 20.0, rect.center().y + 1.0);
-    let col = if active { on_accent(acc) } else { ui.visuals().text_color() };
-    let st = Stroke::new(1.7_f32, col);
-    let d = if open { -1.0 } else { 1.0 };
-    ui.painter().line_segment([c + vec2(-4.0, -2.0 * d), c + vec2(0.0, 2.0 * d)], st);
-    ui.painter().line_segment([c + vec2(0.0, 2.0 * d), c + vec2(4.0, -2.0 * d)], st);
+    open
+}
+
+/// La liste ouverte sous un bouton à menu (`resp`, voir `dropdown_open`) : elle garde une marge avec les
+/// bords de la fenêtre, et se ferme après un choix (`close_dropdown`), un clic ailleurs ou Échap.
+pub(crate) fn dropdown_list(ui: &egui::Ui, resp: &egui::Response, open: bool, add: impl FnOnce(&mut egui::Ui)) {
     if !open {
-        return resp;
+        return;
     }
+    let id = resp.id.with("dropdown");
+    let ctx = ui.ctx().clone();
+    let rect = resp.rect;
     let screen = ctx.screen_rect();
     let margin = 10.0;
     let w = ctx.data(|d| d.get_temp::<f32>(id.with("w"))).unwrap_or(220.0);
@@ -781,7 +802,6 @@ fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: i
     if picked || outside || esc {
         ctx.memory_mut(|m| m.close_popup());
     }
-    resp
 }
 
 /// Ligne d'un menu : icône, libellé, et à droite une coche (option choisie) ou une touche.

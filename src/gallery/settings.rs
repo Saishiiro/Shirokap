@@ -14,6 +14,7 @@ impl App {
             .show_inside(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for (c, i, name) in [
+                    (SetCat::Quick, icons::SLIDERS, tr("Réglages rapides")),
                     (SetCat::Shortcuts, icons::KEYBOARD, tr("Raccourcis")),
                     (SetCat::Capture, icons::CAMERA, tr("Capture")),
                     (SetCat::Video, icons::VIDEO, tr("Vidéo")),
@@ -66,6 +67,7 @@ impl App {
                 // marge à droite pour la barre de défilement, qui flotte par-dessus le contenu
                 ui.set_max_width(ui.available_width() - 14.0);
                 match self.set_cat {
+                    SetCat::Quick => self.set_quick(ui),
                     SetCat::Shortcuts => self.set_shortcuts(ui),
                     SetCat::Capture => self.set_capture(ui),
                     SetCat::Video => self.set_video(ui),
@@ -162,6 +164,8 @@ impl App {
             }
             SetCat::Privacy => c.blocklist = d.blocklist,
             SetCat::System => c.language = d.language,
+            // (pas de bouton sur cette page : ses réglages sont ceux des autres rubriques)
+            SetCat::Quick => {}
         }
         self.status = ic(icons::RESET, tr("Rubrique réinitialisée : pense à enregistrer"));
     }
