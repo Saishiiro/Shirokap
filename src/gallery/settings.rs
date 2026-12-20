@@ -892,7 +892,7 @@ impl App {
 }
 
 /// Dépôt du code source.
-const REPO_URL: &str = "https://github.com/Saishiiro/Shirokap";
+pub(super) const REPO_URL: &str = "https://github.com/Saishiiro/Shirokap";
 
 /// Licence d'OBS (GPL-2.0), lue une fois dans le moteur vidéo installé (rien sans lui).
 fn obs_license() -> Option<&'static str> {

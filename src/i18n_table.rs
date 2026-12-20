@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 776] = [
+pub static TABLE: [[&str; 5]; 789] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -764,7 +764,7 @@ pub static TABLE: [[&str; 5]; 776] = [
     ["Écran, résolution, délai, loupe, GIF, ce qui suit une capture", "Screen, resolution, delay, magnifier, GIF, what happens after a capture", "Pantalla, resolución, retraso, lupa, GIF, lo que pasa tras una captura", "Bildschirm, Auflösung, Verzögerung, Lupe, GIF, was nach einer Aufnahme passiert", "屏幕、分辨率、延迟、放大镜、GIF、截图后的操作"],
     ["Replay, qualité, son et micro, moteur vidéo", "Replay, quality, sound and mic, video engine", "Repetición, calidad, sonido y micro, motor de vídeo", "Replay, Qualität, Ton und Mikrofon, Video-Engine", "回放、画质、声音与麦克风、视频引擎"],
     ["Dossier, noms des fichiers, format, rangement", "Folder, file names, format, tidying up", "Carpeta, nombres de archivo, formato, orden", "Ordner, Dateinamen, Format, Aufräumen", "文件夹、文件名、格式、整理"],
-    ["Thème, couleur d'accent, visionneuse, menu du tray", "Theme, accent colour, viewer, tray menu", "Tema, color de acento, visor, menú de la bandeja", "Design, Akzentfarbe, Betrachter, Tray-Menü", "主题、强调色、查看器、托盘菜单"],
+    ["Thème, couleur d'accent, visionneuse, menu du tray", "Theme, accent color, viewer, tray menu", "Tema, color de acento, visor, menú de la bandeja", "Design, Akzentfarbe, Betrachter, Tray-Menü", "主题、强调色、查看器、托盘菜单"],
     ["Les fenêtres à ne jamais capturer", "Windows never to capture", "Las ventanas que nunca se capturan", "Fenster, die nie aufgenommen werden", "永不截取的窗口"],
     ["Langue, démarrage, sauvegarde des réglages, journal", "Language, startup, settings backup, log", "Idioma, inicio, copia de los ajustes, registro", "Sprache, Start, Sicherung der Einstellungen, Protokoll", "语言、启动、设置备份、日志"],
     ["Commandes récentes dans la palette", "Recent commands in the palette", "Comandos recientes en la paleta", "Zuletzt verwendete Befehle in der Palette", "命令面板中的最近使用"],
@@ -779,4 +779,17 @@ pub static TABLE: [[&str; 5]; 776] = [
     ["Ouvrir le dossier des réglages de Shirokap", "Open Shirokap's settings folder", "Abrir la carpeta de ajustes de Shirokap", "Einstellungsordner von Shirokap öffnen", "打开 Shirokap 的设置文件夹"],
     ["Tout afficher (sans filtre)", "Show everything (no filter)", "Mostrar todo (sin filtro)", "Alles anzeigen (ohne Filter)", "显示全部（不筛选）"],
     ["Tout apparaît et change d'un coup, partout : pages, miniatures, thèmes, menus, notifications, logo de la page « Galerie ». Un peu moins de travail pour le processeur et la carte graphique.", "Everything appears and changes at once, everywhere: pages, thumbnails, themes, menus, notifications, the logo of the “Gallery” page. A little less work for the processor and the graphics card.", "Todo aparece y cambia de golpe, en todas partes: páginas, miniaturas, temas, menús, notificaciones, logotipo de la página «Galería». Un poco menos de trabajo para el procesador y la tarjeta gráfica.", "Alles erscheint und wechselt sofort, überall: Seiten, Vorschaubilder, Designs, Menüs, Benachrichtigungen, das Logo der Seite „Galerie“. Etwas weniger Arbeit für Prozessor und Grafikkarte.", "所有内容都会立即出现和切换：页面、缩略图、主题、菜单、通知、“图库”页的标志。可稍微减轻处理器和显卡的负担。"],
+    ["Activer / désactiver le replay buffer", "Turn the replay buffer on / off", "Activar / desactivar el replay buffer", "Replay-Puffer ein- / ausschalten", "开启 / 关闭回放缓冲"],
+    ["Ajouter la dernière capture aux favoris", "Add the latest capture to favorites", "Añadir la última captura a favoritos", "Letzte Aufnahme zu den Favoriten hinzufügen", "将最新截图加入收藏"],
+    ["Code source (GitHub)", "Source code (GitHub)", "Código fuente (GitHub)", "Quellcode (GitHub)", "源代码（GitHub）"],
+    ["Copier le chemin de la dernière capture", "Copy the path of the latest capture", "Copiar la ruta de la última captura", "Pfad der letzten Aufnahme kopieren", "复制最新截图的路径"],
+    ["Copier le dernier GIF", "Copy the latest GIF", "Copiar el último GIF", "Letztes GIF kopieren", "复制最新的 GIF"],
+    ["Exporter mes réglages…", "Export my settings…", "Exportar mis ajustes…", "Meine Einstellungen exportieren…", "导出我的设置……"],
+    ["Mettre la dernière capture à la corbeille", "Move the latest capture to the recycle bin", "Enviar la última captura a la papelera", "Letzte Aufnahme in den Papierkorb verschieben", "将最新截图移到回收站"],
+    ["Modifier le dernier GIF", "Edit the latest GIF", "Editar el último GIF", "Letztes GIF bearbeiten", "编辑最新的 GIF"],
+    ["Ouvrir le dernier GIF", "Open the latest GIF", "Abrir el último GIF", "Letztes GIF öffnen", "打开最新的 GIF"],
+    ["Quitter Shirokap", "Quit Shirokap", "Salir de Shirokap", "Shirokap beenden", "退出 Shirokap"],
+    ["Retirer la dernière capture des favoris", "Remove the latest capture from favorites", "Quitar la última captura de favoritos", "Letzte Aufnahme aus den Favoriten entfernen", "将最新截图移出收藏"],
+    ["Suspendre / reprendre les raccourcis", "Pause / resume shortcuts", "Pausar / reanudar los atajos", "Tastenkürzel pausieren / fortsetzen", "暂停 / 恢复快捷键"],
+    ["Épingler la dernière capture à l'écran", "Pin the latest capture to the screen", "Fijar la última captura en pantalla", "Letzte Aufnahme am Bildschirm anheften", "将最新截图固定在屏幕上"],
 ];
