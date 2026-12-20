@@ -83,6 +83,12 @@ fn recent_path() -> PathBuf {
     data_local_dir().join("palette_recent.txt")
 }
 
+/// Oublie les dernières commandes lancées (réglage désactivé), aussi sur le disque.
+pub(super) fn forget_recent(recent: &mut Vec<String>) {
+    recent.clear();
+    let _ = std::fs::remove_file(recent_path());
+}
+
 /// Les dernières commandes lancées (une clé par ligne), gardées d'une ouverture de la galerie à l'autre.
 pub(super) fn load_recent() -> Vec<String> {
     std::fs::read_to_string(recent_path()).map(|t| t.lines().filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
@@ -170,6 +176,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::Look, "Visionneuse", "Durée de chaque image du diaporama", ""),
     (SetCat::Look, "Visionneuse", "Laisser les GIF se finir", ""),
     (SetCat::Look, "Galerie", "Page « Galerie »", ""),
+    (SetCat::Look, "Galerie", "Commandes récentes dans la palette", "ctrl+k"),
     (SetCat::Look, "Menu de l'icône du tray", "Style du menu", ""),
     (SetCat::Privacy, "Fenêtres à ne jamais capturer", "Mots à surveiller", ""),
     (SetCat::System, "Langue", "Langue de l'interface", ""),
@@ -314,7 +321,9 @@ impl App {
             let all = self.all_commands();
             let mut out: Vec<Entry> = Vec::new();
             let mut taken: Vec<String> = Vec::new();
-            for k in &self.recent {
+            // (« Récents » désactivé dans les paramètres : la liste est vide)
+            let recent: &[String] = if self.cfg.palette_recent { &self.recent } else { &[] };
+            for k in recent {
                 if out.len() == RECENT_SHOWN {
                     break;
                 }
@@ -367,6 +376,9 @@ impl App {
 
     /// Note la commande lancée en tête des récentes (gardées sur le disque).
     fn remember(&mut self, c: &Cmd) {
+        if !self.cfg.palette_recent {
+            return;
+        }
         let Some(k) = cmd_key(c, &self.items) else { return };
         self.recent.retain(|r| *r != k);
         self.recent.insert(0, k);

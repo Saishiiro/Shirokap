@@ -76,6 +76,7 @@ pub struct Config {
     pub slide_secs: u32,        // durée d'affichage de chaque image du diaporama (secondes)
     pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
     pub gallery_home: String,   // page « Galerie » : "breathe" (logo qui respire) ou "still" (logo fixe)
+    pub palette_recent: bool,   // palette de commandes : montrer (et retenir) les dernières commandes lancées
     // ----- vidéo (moteur OBS téléchargé à part, voir obsrt.rs ; réglages traduits dans vidcfg.rs) -----
     pub video: bool,              // vidéo activée : raccourcis, replay
     pub video_buffer: bool,       // replay buffer : les dernières secondes restent en mémoire
@@ -235,6 +236,7 @@ impl Default for Config {
             slide_secs: 3,
             slide_gif_full: true,
             gallery_home: "breathe".into(),
+            palette_recent: true,
             video: false,
             video_buffer: true,
             video_buffer_secs: 30,

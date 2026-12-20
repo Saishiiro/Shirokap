@@ -630,6 +630,9 @@ impl App {
                             if ui.add_enabled(dirty && ok, save).clicked() {
                                 self.cfg.save(); // le démon relit la config tout seul
                                 self.saved = toml::to_string(&self.cfg).unwrap_or_default();
+                                if !self.cfg.palette_recent {
+                                    palette::forget_recent(&mut self.recent);
+                                }
                                 self.items = list_items(&self.cfg.save_dir);
                                 self.status = ic(icons::SUCCESS, tr("Enregistré ✔").trim_end_matches('✔').trim_end());
                             }

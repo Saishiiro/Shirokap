@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 766] = [
+pub static TABLE: [[&str; 5]; 768] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -769,4 +769,6 @@ pub static TABLE: [[&str; 5]; 766] = [
     ["Thème, couleur d'accent, visionneuse, menu du tray", "Theme, accent colour, viewer, tray menu", "Tema, color de acento, visor, menú de la bandeja", "Design, Akzentfarbe, Betrachter, Tray-Menü", "主题、强调色、查看器、托盘菜单"],
     ["Les fenêtres à ne jamais capturer", "Windows never to capture", "Las ventanas que nunca se capturan", "Fenster, die nie aufgenommen werden", "永不截取的窗口"],
     ["Langue, démarrage, sauvegarde des réglages, journal", "Language, startup, settings backup, log", "Idioma, inicio, copia de los ajustes, registro", "Sprache, Start, Sicherung der Einstellungen, Protokoll", "语言、启动、设置备份、日志"],
+    ["Commandes récentes dans la palette", "Recent commands in the palette", "Comandos recientes en la paleta", "Zuletzt verwendete Befehle in der Palette", "命令面板中的最近使用"],
+    ["La palette de commandes (Ctrl+K) montre d'abord les dernières commandes lancées. Désactivé : elles ne sont plus montrées ni retenues, et la liste est effacée en enregistrant.", "The command palette (Ctrl+K) shows the last commands you ran first. Off: they are no longer shown or remembered, and the list is erased when you save.", "La paleta de comandos (Ctrl+K) muestra primero los últimos comandos usados. Desactivado: ya no se muestran ni se recuerdan, y la lista se borra al guardar.", "Die Befehlspalette (Strg+K) zeigt zuerst die zuletzt ausgeführten Befehle. Aus: Sie werden weder angezeigt noch gemerkt, und die Liste wird beim Speichern gelöscht.", "命令面板（Ctrl+K）会先显示最近运行的命令。关闭后：不再显示也不再记录，保存时清除该列表。"],
 ];

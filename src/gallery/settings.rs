@@ -161,6 +161,7 @@ impl App {
                 c.slide_gif_full = d.slide_gif_full;
                 c.tray_menu = d.tray_menu;
                 c.gallery_home = d.gallery_home;
+                c.palette_recent = d.palette_recent;
             }
             SetCat::Privacy => c.blocklist = d.blocklist,
             SetCat::System => c.language = d.language,
@@ -568,6 +569,13 @@ impl App {
                 |ui| {
                     segmented(ui, &mut c.gallery_home, &[("breathe".to_string(), tr("Logo animé")), ("still".to_string(), tr("Logo fixe"))]);
                 },
+            );
+            toggle_row(
+                ui,
+                rows,
+                tr("Commandes récentes dans la palette"),
+                tr("La palette de commandes (Ctrl+K) montre d'abord les dernières commandes lancées. Désactivé : elles ne sont plus montrées ni retenues, et la liste est effacée en enregistrant."),
+                &mut c.palette_recent,
             );
         });
         group(ui, tr("Menu de l'icône du tray"), |ui, rows| {
