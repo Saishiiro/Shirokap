@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 729] = [
+pub static TABLE: [[&str; 5]; 740] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -732,4 +732,15 @@ pub static TABLE: [[&str; 5]; 729] = [
     ["Poids de la vidéo d'origine, et poids estimé de la vidéo modifiée", "Size of the original video, and estimated size of the edited video", "Peso del vídeo original y peso estimado del vídeo editado", "Größe des ursprünglichen Videos und geschätzte Größe des bearbeiteten Videos", "原视频的大小，以及编辑后视频的预计大小"],
     ["Couper la vidéo et en enlever des passages", "Cut the video and remove parts of it", "Cortar el vídeo y quitarle partes", "Video schneiden und Teile daraus entfernen", "剪辑视频并删除其中的片段"],
     ["Modifier la vidéo", "Edit the video", "Editar el vídeo", "Video bearbeiten", "编辑视频"],
+    ["La vidéo d'origine sera remplacée par la version modifiée.", "The original video will be replaced by the edited version.", "El vídeo original se sustituirá por la versión editada.", "Das ursprüngliche Video wird durch die bearbeitete Version ersetzt.", "原视频将被编辑后的版本替换。"],
+    ["Exporter la vidéo", "Export the video", "Exportar el vídeo", "Video exportieren", "导出视频"],
+    ["Exporter", "Export", "Exportar", "Exportieren", "导出"],
+    ["La vidéo d'origine est en {0}. Dans quel format l'enregistrer ?", "The original video is in {0}. Which format should it be saved in?", "El vídeo original está en {0}. ¿En qué formato guardarlo?", "Das ursprüngliche Video ist in {0}. In welchem Format soll es gespeichert werden?", "原视频为 {0} 格式。要以哪种格式保存？"],
+    ["Comme l'original : le plus léger", "Like the original: the smallest", "Como el original: el más ligero", "Wie das Original: am kleinsten", "与原视频相同：文件最小"],
+    ["Lisible partout (téléphones, sites, logiciels)", "Plays everywhere (phones, websites, software)", "Se reproduce en todas partes (móviles, webs, programas)", "Läuft überall (Handys, Websites, Programme)", "随处可播放（手机、网站、软件）"],
+    ["Export de la vidéo…", "Exporting the video…", "Exportando el vídeo…", "Video wird exportiert…", "正在导出视频…"],
+    ["environ {0} s restantes", "about {0} s left", "quedan unos {0} s", "noch etwa {0} s", "剩余约 {0} 秒"],
+    ["environ {0} min restantes", "about {0} min left", "quedan unos {0} min", "noch etwa {0} Min.", "剩余约 {0} 分钟"],
+    ["Échec de l'export de la vidéo (voir le journal)", "Could not export the video (see the log)", "No se pudo exportar el vídeo (ver el registro)", "Video konnte nicht exportiert werden (siehe Protokoll)", "无法导出视频（请查看日志）"],
+    ["Calcule le poids de la vidéo modifiée", "Calculates the size of the edited video", "Calcula el peso del vídeo editado", "Berechnet die Größe des bearbeiteten Videos", "计算编辑后视频的大小"],
 ];

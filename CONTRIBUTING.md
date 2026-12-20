@@ -71,7 +71,9 @@ src/
   vidctl.rs      tray side of the video: starts and stops the recorder, sends it the commands
   vidcfg.rs      video settings turned into OBS values (presets), size estimates, state shared with the menus
   vdec.rs        video decoding with the Windows decoders (Media Foundation): duration, thumbnail, player of the viewer and the video editor (picture and sound)
-  mp4tracks.rs   index of a saved MP4: only the first audio track (the mix) stays the one players play; duration of each video frame
+  vexport.rs     export of an edited video: kept frames re-encoded by Media Foundation (graphics card encoder if any), sound cut with fades, every audio track
+  mp4tracks.rs   index of a saved MP4: only the first audio track (the mix) stays the one players play; duration and bitrate of the video
+  mp4join.rs     adds the tracks of other MP4 files to an MP4 (Windows' MP4 writer only takes one audio track)
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
@@ -193,7 +195,9 @@ src/
   vidctl.rs      côté tray de la vidéo : lance et arrête l'enregistreur, lui passe les commandes
   vidcfg.rs      réglages vidéo traduits pour OBS (presets), estimations de poids, état partagé avec les menus
   vdec.rs        décodage des vidéos par les décodeurs de Windows (Media Foundation) : durée, vignette, lecteur de la visionneuse et de l'éditeur vidéo (image et son)
-  mp4tracks.rs   index d'un MP4 enregistré : seule la première piste audio (le mélange) reste celle que les lecteurs jouent ; durée de chaque image de la vidéo
+  vexport.rs     export d'une vidéo modifiée : images gardées réencodées par Media Foundation (encodeur de la carte graphique s'il y en a un), son coupé avec des fondus, toutes les pistes audio
+  mp4tracks.rs   index d'un MP4 enregistré : seule la première piste audio (le mélange) reste celle que les lecteurs jouent ; durée et débit de la vidéo
+  mp4join.rs     ajoute à un MP4 les pistes d'autres MP4 (celui de Windows n'accepte qu'une piste audio)
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations

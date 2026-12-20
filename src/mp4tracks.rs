@@ -174,6 +174,39 @@ fn video_in(moov: &[u8]) -> Option<(u32, Vec<u32>)> {
     None
 }
 
+/// Le poids de la vidéo seule (stbl > stsz : la taille de chaque image), en octets.
+fn video_bytes_in(moov: &[u8]) -> Option<u64> {
+    for trak in boxes(moov, 0, moov.len()).into_iter().filter(|b| &b.kind == b"trak") {
+        let Some(mdia) = boxes(moov, trak.body, trak.end).into_iter().find(|b| &b.kind == b"mdia") else { continue };
+        let mi = boxes(moov, mdia.body, mdia.end);
+        if !mi.iter().any(|h| &h.kind == b"hdlr" && h.body + 12 <= h.end && &moov[h.body + 8..h.body + 12] == b"vide") {
+            continue;
+        }
+        let minf = mi.iter().find(|b| &b.kind == b"minf")?;
+        let stbl = boxes(moov, minf.body, minf.end).into_iter().find(|b| &b.kind == b"stbl")?;
+        let stsz = boxes(moov, stbl.body, stbl.end).into_iter().find(|b| &b.kind == b"stsz")?;
+        // version et drapeaux, taille commune (0 : une taille par image), nombre d'images, tailles
+        let (same, n) = (be32(moov, stsz.body + 4)?, be32(moov, stsz.body + 8)? as usize);
+        if same != 0 {
+            return Some(same as u64 * n as u64);
+        }
+        let end = (stsz.body + 12 + 4 * n).min(stsz.end);
+        return Some((stsz.body + 12..end).step_by(4).filter_map(|at| be32(moov, at)).map(u64::from).sum());
+    }
+    None
+}
+
+/// Le débit moyen de la vidéo seule (bits par seconde), d'après l'index : son poids et sa durée.
+pub fn video_bitrate(path: &Path) -> Option<u64> {
+    let mut f = File::open(path).ok()?;
+    let all = moovs(&mut f).ok()?;
+    let m = all.iter().map(|(_, _, m)| m).max_by_key(|m| video_in(m).map_or(0, |(_, d)| d.len()))?;
+    let (scale, d) = video_in(m)?;
+    let secs = d.iter().map(|&x| x as f64).sum::<f64>() / scale as f64;
+    let bytes = video_bytes_in(m)?;
+    (secs > 0.0).then(|| (bytes as f64 * 8.0 / secs) as u64)
+}
+
 /// La durée de chaque image de la vidéo, dans l'unité de temps du fichier (par seconde), lue dans le
 /// dernier index complet. None pour un fichier qui n'est pas un MP4, ou en fragments.
 pub fn video_timing(path: &Path) -> Option<(u32, Vec<u32>)> {

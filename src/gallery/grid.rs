@@ -42,7 +42,14 @@ impl App {
                     self.view = self.items.iter().position(|i| i.path == p);
                     self.view_dir = 0.0;
                     self.editor = None;
-                    self.status = ic(icons::SUCCESS, if is_gif(&p) { tr("GIF enregistré") } else { tr("Image enregistrée") });
+                    let what = if is_gif(&p) {
+                        tr("GIF enregistré")
+                    } else if is_video(&p) {
+                        tr("Vidéo enregistrée")
+                    } else {
+                        tr("Image enregistrée")
+                    };
+                    self.status = ic(icons::SUCCESS, what);
                 }
             }
             return;

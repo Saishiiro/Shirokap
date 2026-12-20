@@ -23,7 +23,7 @@ const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 
 /// Media Foundation démarré pour ce processus, COM prêt pour ce fil. Toujours dans un fil à nous
 /// (jamais celui d'une fenêtre, qui a son propre mode COM).
-fn init() {
+pub(crate) fn init() {
     use std::sync::Once;
     static START: Once = Once::new();
     unsafe {
@@ -643,7 +643,7 @@ unsafe fn audio_streams(r: &IMFSourceReader) -> Vec<u32> {
 /// son premier flux audio était le micro et le dernier le mélange) : chaque flux est reconnu à la taille
 /// de ses premiers paquets, comparée à l'index du fichier ; à défaut à son identifiant (le numéro de
 /// piste) ; sinon l'ordre de Media Foundation est pris à l'envers (ce qu'on a constaté).
-unsafe fn audio_order(path: &Path) -> Vec<u32> {
+pub(crate) unsafe fn audio_order(path: &Path) -> Vec<u32> {
     let Ok(r) = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None) else { return Vec::new() };
     let mf = audio_streams(&r);
     if mf.len() <= 1 {

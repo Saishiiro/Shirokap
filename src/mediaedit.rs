@@ -14,6 +14,7 @@ use crate::icons;
 use crate::annot::ShapeKind;
 use crate::montage::{Edit, History, Note, OutFrame, SPEED_MAX, SPEED_MIN};
 use crate::vdec::Player;
+use crate::vexport::{self, Codec};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Pos2, Rect, Sense, Stroke};
 use std::{
     collections::HashMap,
@@ -45,8 +46,39 @@ struct Media {
 
 enum Kind {
     Gif(Anim),
+    Video(VInfo),
+}
+
+/// Ce qu'il faut savoir d'une vidéo pour la lire et l'exporter.
+#[derive(Clone, Copy)]
+struct VInfo {
     /// instant de la première image chez Media Foundation (secondes) : le 0 de l'éditeur
-    Video { t0: f64 },
+    t0: f64,
+    /// son format, et si ce PC sait l'encoder (sinon l'export se fait en H.264)
+    codec: Option<Codec>,
+    native: bool,
+    /// débit de l'export (bits par seconde) dans son format, et en H.264
+    rate: u32,
+    rate_h264: u32,
+}
+
+impl VInfo {
+    /// Le format proposé d'abord : celui de l'original si on sait l'encoder, sinon H.264.
+    fn default_codec(&self) -> Codec {
+        match self.codec {
+            Some(c) if self.native => c,
+            _ => Codec::H264,
+        }
+    }
+
+    /// Débit de l'export dans ce format.
+    fn rate_of(&self, c: Codec) -> u32 {
+        if c == Codec::H264 {
+            self.rate_h264
+        } else {
+            self.rate
+        }
+    }
 }
 
 impl Media {
@@ -57,12 +89,19 @@ impl Media {
     fn gif(&self) -> Option<&Anim> {
         match &self.kind {
             Kind::Gif(a) => Some(a),
-            Kind::Video { .. } => None,
+            Kind::Video(_) => None,
         }
     }
 
     fn is_video(&self) -> bool {
-        matches!(self.kind, Kind::Video { .. })
+        matches!(self.kind, Kind::Video(_))
+    }
+
+    fn vinfo(&self) -> Option<VInfo> {
+        match self.kind {
+            Kind::Video(v) => Some(v),
+            Kind::Gif(_) => None,
+        }
     }
 }
 
@@ -73,11 +112,16 @@ struct Loaded {
     player: Option<Player>,
 }
 
-/// Lit la chronologie de la vidéo et ouvre son lecteur (le son de la piste 1, le mélange).
+/// Lit la chronologie de la vidéo et ouvre son lecteur (le son de la piste 1, le mélange). Regarde aussi
+/// son format, si ce PC sait l'encoder, et les débits de l'export.
 fn load_video(path: &Path) -> Result<Loaded, String> {
     let t = video::timing(path)?;
     let player = Player::open(path, 0.0);
-    Ok(Loaded { media: Media { w: t.w, h: t.h, start: t.start, delay: t.delay, total: t.total, kind: Kind::Video { t0: t.t0 } }, player })
+    let codec = vexport::source_codec(path);
+    let native = codec.is_some_and(vexport::can_encode);
+    let info = VInfo { t0: t.t0, codec, native, rate: vexport::bitrate(path, codec, codec.unwrap_or(Codec::H264)), rate_h264: vexport::bitrate(path, codec, Codec::H264) };
+    log(&format!("video editor: {} (encoder here: {native})", codec.map_or("other format", Codec::name)));
+    Ok(Loaded { media: Media { w: t.w, h: t.h, start: t.start, delay: t.delay, total: t.total, kind: Kind::Video(info) }, player })
 }
 
 /// La vidéo ouverte : les fils qui décodent l'image à l'arrêt et les miniatures, et le lecteur (image et
@@ -172,6 +216,11 @@ pub struct MediaEdit {
     confirm: bool,
     close_ask: bool, // confirmation avant de fermer sans enregistrer
     saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
+    // export d'une vidéo : la fenêtre du format (remplacer l'original ?, format choisi), l'export en
+    // cours (et s'il remplace l'original), l'annulation demandée
+    export_ask: Option<(bool, Codec)>,
+    export: Option<(vexport::Job, bool)>,
+    export_cancel: bool,
     // son de la lecture d'une vidéo : volume (0 à 100) et muet, ceux de la visionneuse
     vol: u32,
     muted: bool,
@@ -240,6 +289,9 @@ impl MediaEdit {
             confirm: false,
             close_ask: false,
             saving: None,
+            export_ask: None,
+            export: None,
+            export_cancel: false,
             vol: 100,
             muted: false,
             vol_out: None,
@@ -264,9 +316,9 @@ impl MediaEdit {
         self.auto_est = on;
     }
 
-    /// Des changements pas encore enregistrés ? (Une vidéo ne s'enregistre pas encore : rien à perdre.)
+    /// Des changements pas encore enregistrés ?
     fn dirty(&self) -> bool {
-        !self.video && (self.typing.is_some() || self.anim.as_ref().is_some_and(|an| !self.edit.is_identity(an.total)))
+        self.typing.is_some() || self.anim.as_ref().is_some_and(|an| !self.edit.is_identity(an.total))
     }
 
     /// Change le montage (annulable). `kind` regroupe les petits changements qui se suivent.
@@ -316,7 +368,7 @@ impl MediaEdit {
     fn show(&mut self, ctx: &egui::Context, an: &Media, skip: Option<usize>) {
         match &an.kind {
             Kind::Gif(g) => self.show_gif(ctx, an, g, skip),
-            Kind::Video { .. } => self.show_video(ctx),
+            Kind::Video(_) => self.show_video(ctx),
         }
     }
 
@@ -436,16 +488,203 @@ impl MediaEdit {
     /// Chemin de la copie : « nom_edit.gif » (puis _edit2…), comme l'éditeur d'annotations.
     fn copy_path(&self) -> PathBuf {
         let stem = self.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let mut p = self.path.with_file_name(format!("{stem}_edit.gif"));
+        let ext = if self.video { "mp4" } else { "gif" };
+        let mut p = self.path.with_file_name(format!("{stem}_edit.{ext}"));
         let mut n = 2;
         while p.exists() {
-            p = self.path.with_file_name(format!("{stem}_edit{n}.gif"));
+            p = self.path.with_file_name(format!("{stem}_edit{n}.{ext}"));
             n += 1;
         }
         p
     }
 
+    /// Vidéo : « Enregistrer » ou « Remplacer l'original ». Le format se choisit seulement s'il y a un
+    /// choix (original en HEVC ou AV1, et un encodeur pour lui ici) ; sinon l'export part tout de suite.
+    fn save_video(&mut self, replace: bool) {
+        let Some(v) = self.anim.as_ref().and_then(|a| a.vinfo()) else { return };
+        self.playing = false;
+        self.error = None;
+        if v.native && v.codec.is_some_and(|c| c != Codec::H264) {
+            self.export_ask = Some((replace, v.default_codec()));
+        } else {
+            self.start_export(replace, v.default_codec());
+        }
+    }
+
+    fn start_export(&mut self, replace: bool, codec: Codec) {
+        let Some(an) = self.anim.clone() else { return };
+        let Some(v) = an.vinfo() else { return };
+        if replace {
+            // l'original sera remplacé : ses lecteurs ici le lâchent (rouverts si l'export n'aboutit pas)
+            self.live = None;
+        }
+        let plan = vexport::Plan {
+            src: self.path.clone(),
+            dst: if replace { self.path.clone() } else { self.copy_path() },
+            pieces: self.edit.pieces.clone(),
+            start: Arc::new(an.start.clone()),
+            total: an.total,
+            t0: v.t0,
+            codec,
+            bitrate: v.rate_of(codec),
+            h264_bitrate: v.rate_h264,
+            clip: is_clip(&self.path),
+        };
+        self.export = Some((vexport::start(plan), replace));
+        self.export_cancel = false;
+    }
+
+    /// Rouvre de quoi afficher et lire la vidéo (après un remplacement de l'original qui n'a pas abouti).
+    fn reopen_live(&mut self) {
+        let Some(an) = self.anim.clone() else { return };
+        let Some(v) = an.vinfo() else { return };
+        if self.live.is_some() {
+            return;
+        }
+        let start = Arc::new(an.start.clone());
+        let (stills, thumbs) = (video::Stills::open(&self.path, start.clone(), v.t0), video::Thumbs::open(&self.path, start, v.t0));
+        self.live = Some(Live { stills, thumbs, player: Player::open(&self.path, 0.0), shown: None, vol: None, t0: v.t0 });
+    }
+
+    /// Les fenêtres de l'export d'une vidéo : le choix du format, puis la progression (avec « Annuler »).
+    /// Renvoie le fichier écrit quand l'export est fini.
+    fn export_ui(&mut self, ctx: &egui::Context) -> Option<PathBuf> {
+        let acc = accent_of(&ctx.style().visuals);
+        if let Some((replace, mut codec)) = self.export_ask {
+            let v = self.anim.as_ref().and_then(|a| a.vinfo())?;
+            let est = self.est.unwrap_or_else(|| (self.orig as f64 * self.edit.len() as f64 / self.anim.as_ref().map_or(1, |a| a.total.max(1)) as f64) as u64);
+            let native = v.codec.unwrap_or(Codec::H264);
+            let (answer, dismissed) = crate::gallery::ui_kit::dialog(ctx, "video_export_format", icons::VIDEO, acc, tr("Exporter la vidéo"), true, |ui| {
+                ui.label(egui::RichText::new(trf("La vidéo d'origine est en {0}. Dans quel format l'enregistrer ?", &[&native.name()])).color(ui.visuals().weak_text_color()));
+                ui.add_space(10.0);
+                // une ligne par format : son nom, à quoi il sert, son poids estimé
+                for (c, what) in [(native, tr("Comme l'original : le plus léger")), (Codec::H264, tr("Lisible partout (téléphones, sites, logiciels)"))] {
+                    let w = (est as f64 * v.rate_of(c) as f64 / v.rate_of(v.default_codec()).max(1) as f64) as u64;
+                    let on = codec == c;
+                    let r = egui::Frame::none()
+                        .fill(if on { acc.gamma_multiply(0.16) } else { ui.visuals().widgets.inactive.weak_bg_fill })
+                        .stroke(Stroke::new(1.5_f32, if on { acc } else { Color32::TRANSPARENT }))
+                        .rounding(12.0)
+                        .inner_margin(egui::Margin::symmetric(14.0, 10.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                // bouton radio : un rond, plein de la couleur d'accent quand c'est le choix
+                                let (rr, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                                ui.painter().circle_stroke(rr.center(), 8.0, Stroke::new(1.5_f32, if on { acc } else { ui.visuals().weak_text_color() }));
+                                if on {
+                                    ui.painter().circle_filled(rr.center(), 4.5, acc);
+                                }
+                                ui.add_space(4.0);
+                                ui.vertical(|ui| {
+                                    // le nom et le poids estimé sur la première ligne, à quoi il sert dessous
+                                    ui.horizontal(|ui| {
+                                        ui.label(crate::gallery::ui_kit::bold_text(c.name(), 14.5));
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            ui.label(egui::RichText::new(format!("≈ {}", human(w))).color(ui.visuals().weak_text_color()));
+                                        });
+                                    });
+                                    ui.label(egui::RichText::new(what).color(ui.visuals().weak_text_color()));
+                                });
+                            });
+                        })
+                        .response
+                        .interact(Sense::click());
+                    if r.hovered() {
+                        ctx.set_cursor_icon(CursorIcon::PointingHand);
+                    }
+                    if r.clicked() {
+                        codec = c;
+                    }
+                    ui.add_space(6.0);
+                }
+                ui.add_space(8.0);
+                let mut answer = None;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if accent_pill(ui, icons::SAVE, tr("Exporter")).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                        answer = Some(true);
+                    }
+                    if ghost(ui, "", tr("Annuler")).clicked() {
+                        answer = Some(false);
+                    }
+                });
+                answer
+            });
+            match (answer, dismissed) {
+                (Some(true), _) => {
+                    self.export_ask = None;
+                    self.start_export(replace, codec);
+                }
+                (Some(false), _) | (None, true) => self.export_ask = None,
+                (None, false) => self.export_ask = Some((replace, codec)),
+            }
+        }
+        let (job, replace) = self.export.as_ref()?;
+        let replace = *replace;
+        match job.rx.try_recv() {
+            Ok(Ok(p)) => {
+                self.export = None;
+                return Some(p);
+            }
+            Ok(Err(e)) => {
+                if e != vexport::CANCELLED {
+                    self.error = Some(tr("Échec de l'export de la vidéo (voir le journal)").to_string());
+                }
+                self.export = None;
+                if replace {
+                    self.reopen_live();
+                }
+                return None;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.export = None;
+                self.error = Some(tr("Échec de l'export de la vidéo (voir le journal)").to_string());
+                if replace {
+                    self.reopen_live();
+                }
+                return None;
+            }
+            Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+        }
+        let k = job.progress.load(Ordering::Acquire) as f32 / 1000.0;
+        let secs = job.started.elapsed().as_secs_f32();
+        // temps restant : une fois l'export bien lancé
+        let left = (k > 0.03 && secs > 2.0).then(|| secs / k * (1.0 - k));
+        let cancelling = self.export_cancel;
+        let mut cancel = false;
+        let title = if cancelling { tr("Annulation…") } else { tr("Export de la vidéo…") };
+        crate::gallery::ui_kit::dialog(ctx, "video_export_progress", icons::VIDEO, acc, title, false, |ui| {
+            ui.add_space(6.0);
+            let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
+            ui.painter().rect_filled(bar, 4.0, ui.visuals().widgets.inactive.weak_bg_fill);
+            ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * k, bar.height())), 4.0, acc);
+            ui.add_space(8.0);
+            let mut line = format!("{} %", (k * 100.0) as u32);
+            if let Some(l) = left {
+                line += "  ·  ";
+                line += &if l < 60.0 { trf("environ {0} s restantes", &[&(l.ceil() as u32).max(1)]) } else { trf("environ {0} min restantes", &[&(l / 60.0).ceil()]) };
+            }
+            ui.label(egui::RichText::new(line).color(ui.visuals().weak_text_color()));
+            ui.add_space(10.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                cancel = ui.add_enabled_ui(!cancelling, |ui| ghost(ui, "", tr("Annuler"))).inner.clicked();
+            });
+            None::<()>
+        });
+        if cancel {
+            job.cancel();
+            self.export_cancel = true;
+        }
+        ctx.request_repaint_after(Duration::from_millis(250));
+        None
+    }
+
     fn save(&mut self, replace: bool) {
+        if self.video {
+            self.save_video(replace);
+            return;
+        }
+        self.error = None;
         let Some(an) = self.anim.clone().filter(|a| a.gif().is_some()) else { return };
         let edit = self.edit.clone();
         let target = if replace { self.path.clone() } else { self.copy_path() };
@@ -522,8 +761,10 @@ impl MediaEdit {
         self.est_due = None;
         self.est_for = Some(self.edit.clone());
         if an.is_video() {
-            // vidéo : à peu près en proportion de la durée gardée (rien à recalculer en arrière-plan)
-            self.est = Some((self.orig as f64 * self.edit.len() as f64 / an.total.max(1) as f64) as u64);
+            // vidéo : à peu près en proportion de la durée gardée (rien à recalculer en arrière-plan), au
+            // débit de l'export (plus fort en H.264 depuis HEVC ou AV1)
+            let k = an.vinfo().map_or(1.0, |v| v.rate_of(v.default_codec()) as f64 / v.rate.max(1) as f64);
+            self.est = Some((self.orig as f64 * self.edit.len() as f64 / an.total.max(1) as f64 * k) as u64);
             return;
         }
         let gen = self.est_gen.fetch_add(1, Ordering::AcqRel) + 1;
@@ -676,7 +917,7 @@ impl MediaEdit {
                     self.edit = Edit::new(an.total);
                     self.tsize = (an.w as f32 / 30.0).clamp(14.0, 90.0).round();
                     self.view = (0.0, an.total.max(1) as f32);
-                    if let Kind::Video { t0 } = an.kind {
+                    if let Kind::Video(VInfo { t0, .. }) = an.kind {
                         let start = Arc::new(an.start.clone());
                         let (stills, thumbs) = (video::Stills::open(&self.path, start.clone(), t0), video::Thumbs::open(&self.path, start, t0));
                         log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
@@ -710,7 +951,11 @@ impl MediaEdit {
                 Err(mpsc::TryRecvError::Disconnected) => self.saving = None,
             }
         }
-        let busy = self.saving.is_some();
+        // export d'une vidéo : ses fenêtres, et le fichier écrit quand il est fini
+        if let Some(p) = self.export_ui(&ctx) {
+            return Exit::Saved(p);
+        }
+        let busy = self.saving.is_some() || self.export.is_some();
         let ready = self.anim.is_some() && !busy;
         if let Some(an) = self.anim.clone() {
             self.refresh_frames(&an);
@@ -724,7 +969,6 @@ impl MediaEdit {
         let tools = ready && self.cropping.is_none();
         let (can_undo, can_redo) = (self.hist.can_undo(), self.hist.can_redo());
         let annot = self.annot;
-        let video = self.video;
         contained(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
             // une mémoire de largeur par mode : la barre du montage et celle des annotations n'ont pas la
@@ -750,7 +994,7 @@ impl MediaEdit {
                         let can_del = self.sel.is_some() && self.edit.pieces.len() > 1;
                         let tip = if can_del { tr("Enlever le morceau choisi : le reste se recolle (Suppr)") } else { tr("Choisis d'abord un morceau sur la frise") };
                         do_delete = ui.add_enabled_ui(can_del, |ui| pill(ui, icons::TRASH, tr("Supprimer"))).inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked();
-                        // vidéo : vitesse, recadrage, taille et annotations arrivent avec son enregistrement
+                        // vidéo : vitesse, recadrage, taille et annotations arrivent dans les étapes suivantes
                         if self.video {
                             return;
                         }
@@ -818,9 +1062,6 @@ impl MediaEdit {
                         // comme l'éditeur d'annotations : annuler et rétablir à droite, avant Enregistrer
                         do_undo = ui.add_enabled_ui(can_undo, |ui| pill(ui, "", icons::UNDO)).inner.on_hover_text(tr("Annuler (Ctrl+Z)")).clicked();
                         do_redo = ui.add_enabled_ui(can_redo, |ui| pill(ui, "", icons::REDO)).inner.on_hover_text(tr("Rétablir (Ctrl+Y)")).clicked();
-                        if video {
-                            return; // une vidéo ne s'enregistre pas encore
-                        }
                         if accent_pill(ui, icons::SAVE, tr("Enregistrer")).on_hover_text(tr("Enregistre une copie modifiée (l'original est conservé)")).clicked() {
                             save = Some(false);
                         }
@@ -850,7 +1091,8 @@ impl MediaEdit {
             }
         }
         if self.confirm {
-            let lines = [tr("Le GIF d'origine sera remplacé par la version modifiée."), tr("C'est définitif. Pour garder l'original, utilise plutôt « Enregistrer ».")];
+            let first = if self.video { tr("La vidéo d'origine sera remplacée par la version modifiée.") } else { tr("Le GIF d'origine sera remplacé par la version modifiée.") };
+            let lines = [first, tr("C'est définitif. Pour garder l'original, utilise plutôt « Enregistrer ».")];
             match confirm_dialog(&ctx, "gifedit_replace", icons::REPLACE, tr("Remplacer l'original ?"), &lines, tr("Remplacer"), false) {
                 Some(true) => {
                     self.confirm = false;
@@ -904,7 +1146,7 @@ impl MediaEdit {
         }
 
         // clavier, façon logiciel de montage
-        if ready && !ctx.wants_keyboard_input() && !self.confirm && !self.close_ask {
+        if ready && !ctx.wants_keyboard_input() && !self.confirm && !self.close_ask && self.export_ask.is_none() {
             let k = |key: Key| ui.input(|i| i.key_pressed(key));
             let (cmd, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
             if self.cropping.is_some() {
@@ -1011,7 +1253,7 @@ impl MediaEdit {
                 self.notes_ui(ui, &an, &aresp, area, r, s, pos2(x as f32, y as f32));
             }
         }
-        if busy {
+        if self.saving.is_some() {
             ui.painter().text(area.center_bottom() - vec2(0.0, 16.0), Align2::CENTER_CENTER, tr("Enregistrement du GIF…"), FontId::proportional(14.0), ui.visuals().text_color());
             ctx.request_repaint_after(Duration::from_millis(100));
         }
@@ -1042,6 +1284,10 @@ impl MediaEdit {
                 |ui| {
                     let info = trf("{0}  ·  {1} images  ·  {2} × {3}", &[&fmt(self.edit.out_ms(self.edit.len())), &n, &ow, &oh]);
                     ui.label(egui::RichText::new(info).color(ui.visuals().weak_text_color()));
+                    // l'enregistrement a échoué : dit ici (le détail est dans le journal)
+                    if let Some(e) = &self.error {
+                        ui.label(egui::RichText::new(format!("{}  {e}", icons::ALERT)).color(ui.visuals().error_fg_color));
+                    }
                 },
                 |ui| {
                     // à la demande et pas encore calculé : un bouton « Calculer » à la place du résultat
@@ -1054,7 +1300,8 @@ impl MediaEdit {
                     let txt = format!("{}  {} {} → {}", icons::WEIGHT, tr("Poids"), human(self.orig), after);
                     let tip = if self.video { tr("Poids de la vidéo d'origine, et poids estimé de la vidéo modifiée") } else { tr("Poids du GIF d'origine, et poids estimé du GIF modifié") };
                     ui.label(egui::RichText::new(txt).color(ui.visuals().weak_text_color())).on_hover_text(tip);
-                    if ask && ui.link(tr("Calculer")).on_hover_text(tr("Calcule le poids du GIF modifié")).clicked() {
+                    let calc_tip = if self.video { tr("Calcule le poids de la vidéo modifiée") } else { tr("Calcule le poids du GIF modifié") };
+                    if ask && ui.link(tr("Calculer")).on_hover_text(calc_tip).clicked() {
                         self.est_ask = true;
                     }
                 },
@@ -1537,7 +1784,7 @@ impl MediaEdit {
                 ctx.request_repaint_after(Duration::from_millis(40)); // on regarde si elles sont arrivées
             }
             live.thumbs.want(want);
-        } else if missing {
+        } else if missing && !self.video {
             ctx.request_repaint(); // les miniatures suivantes à la prochaine image
         }
         // passages enlevés : grisés et hachurés

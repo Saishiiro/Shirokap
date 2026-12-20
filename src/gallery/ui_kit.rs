@@ -616,11 +616,11 @@ pub(crate) fn pill_button(ui: &mut egui::Ui, icon: &str, label: &str, key: &str)
     resp
 }
 
-/// Fenêtre de confirmation par-dessus tout, sur un fond assombri : une icône rouge, un titre, une
-/// explication, puis « Annuler » et le bouton d'action en rouge. Renvoie `Some(true)` si l'action est
-/// confirmée (bouton, ou Entrée si `enter_ok`), `Some(false)` si elle est annulée (Annuler, Échap,
-/// clic à côté), `None` tant qu'on n'a pas choisi. `key` distingue les fenêtres (pour l'animation).
-pub(crate) fn confirm_dialog(ctx: &egui::Context, key: &str, icon: &str, title: &str, lines: &[&str], action: &str, enter_ok: bool) -> Option<bool> {
+/// Fenêtre par-dessus tout, sur un fond assombri, qui apparaît en glissant : une icône dans une pastille
+/// de la couleur `tint`, un titre, puis le contenu (`body`), qui renvoie la réponse quand il y en a une.
+/// `dismiss` : un clic à côté ou Échap l'écarte (renvoie `(None, true)`). `key` distingue les fenêtres
+/// (pour l'animation).
+pub(crate) fn dialog<R>(ctx: &egui::Context, key: &str, icon: &str, tint: Color32, title: &str, dismiss: bool, body: impl FnOnce(&mut egui::Ui) -> Option<R>) -> (Option<R>, bool) {
     let id = egui::Id::new(("confirm_dialog", key));
     let now = ctx.input(|i| i.time);
     let t0 = ctx.data_mut(|d| *d.get_temp_mut_or(id, now));
@@ -629,16 +629,16 @@ pub(crate) fn confirm_dialog(ctx: &egui::Context, key: &str, icon: &str, title: 
         ctx.request_repaint();
     }
     let screen = ctx.screen_rect();
-    let mut answer: Option<bool> = None;
-    // fond assombri (un cran sous la fenêtre) : il retient les clics, et un clic dessus annule
+    let mut out: Option<R> = None;
+    let mut dismissed = false;
+    // fond assombri (un cran sous la fenêtre) : il retient les clics, et un clic dessus écarte la fenêtre
     egui::Area::new(id.with("dim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
         let (_, r) = ui.allocate_exact_size(screen.size(), Sense::click());
         ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha((120.0 * k) as u8));
-        if r.clicked() {
-            answer = Some(false);
+        if r.clicked() && dismiss {
+            dismissed = true;
         }
     });
-    let red = Color32::from_rgb(220, 60, 60);
     egui::Area::new(id.with("card")).order(egui::Order::Foreground).anchor(Align2::CENTER_CENTER, vec2(0.0, 12.0 * (1.0 - k))).show(ctx, |ui| {
         ui.multiply_opacity(k);
         let dark = ui.visuals().dark_mode;
@@ -652,37 +652,54 @@ pub(crate) fn confirm_dialog(ctx: &egui::Context, key: &str, icon: &str, title: 
                 ui.set_width(400.0_f32.min(screen.width() - 80.0));
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 20.0, Color32::from_rgba_unmultiplied(220, 60, 60, if dark { 50 } else { 36 }));
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, icon, FontId::proportional(19.0), red);
+                    let [cr, cg, cb, _] = tint.to_array();
+                    ui.painter().circle_filled(r.center(), 20.0, Color32::from_rgba_unmultiplied(cr, cg, cb, if dark { 50 } else { 36 }));
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, icon, FontId::proportional(19.0), tint);
                     ui.add_space(4.0);
                     ui.label(bold_text(title, 18.0));
                 });
                 ui.add_space(6.0);
-                for l in lines {
-                    ui.label(egui::RichText::new(*l).color(ui.visuals().weak_text_color()));
-                }
-                ui.add_space(14.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let t = egui::RichText::new(format!("{icon}  {action}")).color(Color32::WHITE).family(egui::FontFamily::Name("bold".into()));
-                    if ui.add(egui::Button::new(t).fill(red).stroke(Stroke::NONE).rounding(18.0).min_size(vec2(0.0, 36.0))).clicked() {
-                        answer = Some(true);
-                    }
-                    if crate::gallery::form::ghost(ui, "", tr("Annuler")).clicked() {
-                        answer = Some(false);
-                    }
-                });
+                out = body(ui);
             });
     });
-    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-        answer = Some(false);
+    if dismiss && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        dismissed = true;
     }
-    if enter_ok && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
-        answer = Some(true);
-    }
-    if answer.is_some() {
+    if out.is_some() || dismissed {
         ctx.data_mut(|d| d.remove::<f64>(id)); // la prochaine ouverture rejouera l'animation
     }
-    answer
+    (out, dismissed)
+}
+
+/// Fenêtre de confirmation par-dessus tout, sur un fond assombri : une icône rouge, un titre, une
+/// explication, puis « Annuler » et le bouton d'action en rouge. Renvoie `Some(true)` si l'action est
+/// confirmée (bouton, ou Entrée si `enter_ok`), `Some(false)` si elle est annulée (Annuler, Échap,
+/// clic à côté), `None` tant qu'on n'a pas choisi. `key` distingue les fenêtres (pour l'animation).
+pub(crate) fn confirm_dialog(ctx: &egui::Context, key: &str, icon: &str, title: &str, lines: &[&str], action: &str, enter_ok: bool) -> Option<bool> {
+    let red = Color32::from_rgb(220, 60, 60);
+    let enter = enter_ok && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    let (answer, dismissed) = dialog(ctx, key, icon, red, title, true, |ui| {
+        for l in lines {
+            ui.label(egui::RichText::new(*l).color(ui.visuals().weak_text_color()));
+        }
+        ui.add_space(14.0);
+        let mut answer = enter.then_some(true);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let t = egui::RichText::new(format!("{icon}  {action}")).color(Color32::WHITE).family(egui::FontFamily::Name("bold".into()));
+            if ui.add(egui::Button::new(t).fill(red).stroke(Stroke::NONE).rounding(18.0).min_size(vec2(0.0, 36.0))).clicked() {
+                answer = Some(true);
+            }
+            if crate::gallery::form::ghost(ui, "", tr("Annuler")).clicked() {
+                answer = Some(false);
+            }
+        });
+        answer
+    });
+    if dismissed {
+        Some(false)
+    } else {
+        answer
+    }
 }
 
 /// Drapeau « fermer le menu déroulant ouvert », posé par `close_dropdown`.
