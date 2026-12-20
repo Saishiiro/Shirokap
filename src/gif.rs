@@ -329,14 +329,14 @@ impl eframe::App for Bar {
             let x = Rect::from_center_size(full.right_center() - vec2(24.0, 0.0), vec2(30.0, 30.0));
             let stop = Rect::from_min_max(pos2(x.min.x - 8.0 - 104.0, full.min.y + 7.0), pos2(x.min.x - 8.0, full.max.y - 7.0));
             let rs = ui.interact(stop, ui.id().with("stop"), Sense::click());
-            let hov = ui.ctx().animate_bool_with_time(rs.id.with("h"), rs.hovered(), 0.12);
+            let hov = ui.ctx().animate_bool_with_time(rs.id.with("h"), rs.hovered(), crate::motion::t(0.12));
             // bouton rouge plein, texte blanc : lisible sur tous les thèmes (contraste 4,8, 6,4 au survol)
             let fill = Color32::from_rgb(220, 38, 38).lerp_to_gamma(Color32::from_rgb(185, 28, 28), hov);
             p.rect_filled(stop, 8.0, fill);
             p.text(stop.left_center() + vec2(18.0, 0.0), Align2::CENTER_CENTER, icons::STOP, FontId::proportional(15.0), Color32::WHITE);
             p.text(stop.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, tr("Arrêter"), FontId::proportional(13.5), Color32::WHITE);
             let rx = ui.interact(x, ui.id().with("cancel"), Sense::click());
-            let hx = ui.ctx().animate_bool_with_time(rx.id.with("h"), rx.hovered(), 0.12);
+            let hx = ui.ctx().animate_bool_with_time(rx.id.with("h"), rx.hovered(), crate::motion::t(0.12));
             p.rect_filled(x, 8.0, pal.button.lerp_to_gamma(pal.hover, hx));
             p.text(x.center(), Align2::CENTER_CENTER, icons::CLOSE, FontId::proportional(14.0), pal.text);
             if rs.hovered() || rx.hovered() {
@@ -347,7 +347,7 @@ impl eframe::App for Bar {
             let mut toggle = false;
             if !waiting {
                 let rp = ui.interact(pz, ui.id().with("pause"), Sense::click());
-                let hp = ui.ctx().animate_bool_with_time(rp.id.with("h"), rp.hovered(), 0.12);
+                let hp = ui.ctx().animate_bool_with_time(rp.id.with("h"), rp.hovered(), crate::motion::t(0.12));
                 p.rect_filled(pz, 8.0, pal.button.lerp_to_gamma(pal.hover, hp));
                 p.text(pz.center(), Align2::CENTER_CENTER, if paused { icons::PLAY } else { icons::PAUSE }, FontId::proportional(14.0), pal.text);
                 if rp.hovered() {

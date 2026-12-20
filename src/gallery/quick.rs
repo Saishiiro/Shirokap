@@ -80,8 +80,8 @@ fn tile(ui: &mut egui::Ui, rect: Rect, salt: &str, icon: &str, t: &Tip, state: &
     let v = ui.visuals().clone();
     let acc = accent_of(&v);
     let on = matches!(kind, Kind::Toggle(true));
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered() || open, anim::HOVER);
-    let ok = ui.ctx().animate_bool_with_time(resp.id.with("on"), on, anim::HOVER);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered() || open, crate::motion::t(anim::HOVER));
+    let ok = ui.ctx().animate_bool_with_time(resp.id.with("on"), on, crate::motion::t(anim::HOVER));
     let p = ui.painter();
     let off_bg = v.faint_bg_color.lerp_to_gamma(v.widgets.hovered.weak_bg_fill, 0.6 * hk);
     let on_bg = acc.lerp_to_gamma(on_accent(acc), 0.08 * hk);
@@ -127,7 +127,7 @@ fn cat_card(ui: &mut egui::Ui, rect: Rect, icon: &str, name: &str, what: &str, t
     }
     let v = ui.visuals().clone();
     let acc = accent_of(&v);
-    let hk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), anim::HOVER, egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), crate::motion::t(anim::HOVER), egui::emath::easing::cubic_out);
     let r = rect.translate(vec2(0.0, -2.0 * hk));
     let p = ui.painter();
     p.rect_filled(r, 14.0, v.faint_bg_color.lerp_to_gamma(v.widgets.hovered.weak_bg_fill, 0.6 * hk));
@@ -254,12 +254,16 @@ impl App {
         ui.add_space(18.0);
         // ----- affichage -----
         heading(ui, tr("Affichage"));
-        let r = grid_rects(ui, 2, cols, TILE_H);
+        let r = grid_rects(ui, 3, cols, TILE_H);
         let themes: Vec<(String, String)> = THEMES.iter().map(|(k, n)| (k.to_string(), tr(n).to_string())).collect();
         menu_tile(ui, r[0], "theme", icons::PALETTE, tip(tr("Thème"), tr("Thème"), tr("Apparence"), tr("Thème")), &mut c.theme, &themes);
         // (les mêmes noms que sur la page Système)
         let langs: Vec<(String, String)> = LANGUAGES.iter().map(|(code, _, _)| (code.to_string(), lang_label(code))).collect();
         let lang_hot = menu_tile(ui, r[1], "lang", icons::LANGUAGE, tip(tr("Langue"), tr("Langue de l'interface"), tr("Système"), tr("Langue")), &mut c.language, &langs);
+        // (le réglage dit « Désactiver » : la tuile, elle, est allumée quand les animations sont là)
+        let mut anims = !c.no_anim;
+        toggle_tile(ui, r[2], icons::SPARKLES, tip(tr("Animations"), tr("Désactiver les animations"), tr("Apparence"), tr("Animations")), &mut anims);
+        c.no_anim = !anims;
         ui.add_space(26.0);
         if open_video {
             self.set_cat = SetCat::Video;

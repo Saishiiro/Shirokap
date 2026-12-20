@@ -77,6 +77,7 @@ pub struct Config {
     pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
     pub gallery_home: String,   // page « Galerie » : "breathe" (logo qui respire) ou "still" (logo fixe)
     pub palette_recent: bool,   // palette de commandes : montrer (et retenir) les dernières commandes lancées
+    pub no_anim: bool,          // animations désactivées partout (tout apparaît et change d'un coup)
     // ----- vidéo (moteur OBS téléchargé à part, voir obsrt.rs ; réglages traduits dans vidcfg.rs) -----
     pub video: bool,              // vidéo activée : raccourcis, replay
     pub video_buffer: bool,       // replay buffer : les dernières secondes restent en mémoire
@@ -235,8 +236,9 @@ impl Default for Config {
             language: "auto".into(),
             slide_secs: 3,
             slide_gif_full: true,
-            gallery_home: "breathe".into(),
+            gallery_home: "still".into(),
             palette_recent: true,
+            no_anim: false,
             video: false,
             video_buffer: true,
             video_buffer_secs: 30,
@@ -423,6 +425,8 @@ impl Config {
         match fs::read_to_string(config_path()) {
             Ok(s) => match toml::from_str::<Config>(&s) {
                 Ok(mut c) => {
+                    // chaque programme (galerie, menu, notifications…) lit ce réglage avec la config
+                    crate::motion::set_off(c.no_anim);
                     // la constellation des versions de test n'existe plus : le logo qui respire la remplace
                     if c.gallery_home != "still" {
                         c.gallery_home = "breathe".into();

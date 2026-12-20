@@ -70,7 +70,7 @@ fn kind_button(ui: &mut egui::Ui, rect: Rect, icon: &str, name: &str, count: usi
     }
     let v = ui.visuals().clone();
     let acc = accent_of(&v);
-    let hk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), anim::HOVER, egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), crate::motion::t(anim::HOVER), egui::emath::easing::cubic_out);
     let r = rect.translate(vec2(0.0, -2.0 * hk)); // se soulève un peu au survol
     let p = ui.painter();
     p.rect_filled(r, 14.0, v.widgets.inactive.bg_fill.lerp_to_gamma(v.widgets.hovered.bg_fill, hk));
@@ -131,7 +131,8 @@ impl App {
         let area = ui.available_rect_before_wrap();
         ui.allocate_rect(area, Sense::hover());
         let totals = self.vis_groups().totals;
-        if let Some(k) = home_page(ui, area, self.cfg.gallery_home == "still", &totals) {
+        // (animations désactivées : le logo ne respire pas)
+        if let Some(k) = home_page(ui, area, self.cfg.gallery_home == "still" || crate::motion::off(), &totals) {
             self.pick_kind(k);
         }
     }

@@ -219,7 +219,7 @@ impl App {
         if !self.sel.is_empty() {
             self.sel_shown = self.sel.len();
         }
-        let sel_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("selbar"), !self.sel.is_empty(), anim::ENTER, egui::emath::easing::cubic_out);
+        let sel_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("selbar"), !self.sel.is_empty(), crate::motion::t(anim::ENTER), egui::emath::easing::cubic_out);
         if sel_k > 0.01 && self.sheet_rect != Rect::NOTHING {
             let n_sel = self.sel_shown;
             let acc = self.shown_acc;
@@ -300,7 +300,7 @@ impl App {
         let ch = (cw * 9.0 / 16.0).floor();
         let mut loads = 0;
         let mut order = 0usize; // rang de la miniature parmi celles visibles (pour la cascade)
-        let since_grid = self.grid_at.elapsed().as_secs_f32();
+        let since_grid = crate::motion::since(self.grid_at);
         self.thumb_rects.clear();
         let closing_idx = self.fly.as_ref().filter(|f| f.closing && !f.fade).map(|f| f.idx);
         let now = ctx.input(|i| i.time) as f32;
@@ -354,13 +354,13 @@ impl App {
 
                         // --- animations : la carte se soulève au survol, la miniature apparaît en fondu ---
                         let id = ui.id();
-                        let lift = ctx.animate_bool_with_time_and_easing(id.with(("lift", i)), hov, anim::HOVER, egui::emath::easing::cubic_out);
-                        let show_btns = ctx.animate_bool_with_time_and_easing(id.with(("btns", i)), hov, anim::HOVER, egui::emath::easing::cubic_out);
-                        let show_pick = ctx.animate_bool_with_time_and_easing(id.with(("pickv", i)), hov || selecting, anim::HOVER, egui::emath::easing::cubic_out);
-                        let check = ctx.animate_bool_with_time_and_easing(id.with(("check", i)), picked, 0.3, egui::emath::easing::back_out);
-                        let fav_k = ctx.animate_bool_with_time_and_easing(id.with(("favk", i)), fav, 0.35, egui::emath::easing::back_out);
+                        let lift = ctx.animate_bool_with_time_and_easing(id.with(("lift", i)), hov, crate::motion::t(anim::HOVER), egui::emath::easing::cubic_out);
+                        let show_btns = ctx.animate_bool_with_time_and_easing(id.with(("btns", i)), hov, crate::motion::t(anim::HOVER), egui::emath::easing::cubic_out);
+                        let show_pick = ctx.animate_bool_with_time_and_easing(id.with(("pickv", i)), hov || selecting, crate::motion::t(anim::HOVER), egui::emath::easing::cubic_out);
+                        let check = ctx.animate_bool_with_time_and_easing(id.with(("check", i)), picked, crate::motion::t(0.3), egui::emath::easing::back_out);
+                        let fav_k = ctx.animate_bool_with_time_and_easing(id.with(("favk", i)), fav, crate::motion::t(0.35), egui::emath::easing::back_out);
                         let fav_pop = 1.0 + 0.45 * (1.0 - (2.0 * fav_k - 1.0).abs()).max(0.0); // l'étoile grossit puis revient
-                        let fade = self.thumb_born.get(&path).map(|t| ease_out((t.elapsed().as_secs_f32() / anim::ENTER).min(1.0))).unwrap_or(1.0);
+                        let fade = self.thumb_born.get(&path).map(|t| ease_out(crate::motion::k(*t, anim::ENTER))).unwrap_or(1.0);
                         // apparition en cascade : chaque carte arrive un peu après la précédente, en montant
                         let delay = order.min(24) as f32 * anim::STAGGER;
                         order += 1;
@@ -401,7 +401,9 @@ impl App {
                             }
                             // pas encore chargée : reflet qui balaie la carte en attendant
                             None => {
-                                shimmer(p, rect, now + i as f32 * 0.07, ui.visuals().dark_mode);
+                                // (animations désactivées : un reflet immobile)
+                                let t = if crate::motion::off() { 0.0 } else { now + i as f32 * 0.07 };
+                                shimmer(p, rect, t, ui.visuals().dark_mode);
                                 ctx.request_repaint();
                             }
                         }

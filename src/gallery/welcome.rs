@@ -9,7 +9,7 @@ impl App {
     pub(super) fn welcome_ui(&mut self, ctx: &egui::Context) {
         // pas par-dessus l'éditeur ; elle peut rester ouverte dans la galerie pendant qu'on est ailleurs
         let show = self.show_welcome && !(self.tab == Tab::Gallery && self.editor.is_some());
-        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("welcome_k"), show, 0.3, egui::emath::easing::cubic_out);
+        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("welcome_k"), show, crate::motion::t(0.3), egui::emath::easing::cubic_out);
         if k < 0.01 {
             return;
         }
@@ -254,8 +254,8 @@ fn mini_theme(ui: &mut egui::Ui, selected: bool, name: &str, pal: &Pal, acc: Col
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), anim::HOVER);
-    let sk = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.25);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(anim::HOVER));
+    let sk = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, crate::motion::t(0.25));
     let v = ui.visuals();
     let sel_acc = accent_of(v);
     let p = ui.painter();

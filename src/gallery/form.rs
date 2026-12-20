@@ -198,8 +198,8 @@ pub(crate) fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     }
     let value = *on;
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, value, ""));
-    let k = ui.ctx().animate_bool_with_time_and_easing(resp.id, value, 0.22, egui::emath::easing::cubic_out);
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
+    let k = ui.ctx().animate_bool_with_time_and_easing(resp.id, value, crate::motion::t(0.22), egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
     let v = ui.visuals();
     let acc = accent_of(v);
     let track = Rect::from_center_size(rect.center(), vec2(44.0, 26.0));
@@ -270,7 +270,7 @@ pub(crate) fn segmented<T: PartialEq + Clone>(ui: &mut egui::Ui, value: &mut T, 
             *value = opt.clone();
             changed = true;
         }
-        let hk = ui.ctx().animate_bool_with_time(cell.id.with("hov"), cell.hovered(), super::anim::HOVER);
+        let hk = ui.ctx().animate_bool_with_time(cell.id.with("hov"), cell.hovered(), crate::motion::t(super::anim::HOVER));
         cells.push((r, hk));
         x += widths[i] + 2.0;
     }

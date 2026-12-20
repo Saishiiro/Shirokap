@@ -182,7 +182,8 @@ impl Zoom {
 
         // animation : l'échelle et la position rejoignent en douceur la cible
         let dt = ui.input(|i| i.stable_dt).min(0.1);
-        let k = 1.0 - (-dt * 14.0).exp();
+        // (animations désactivées : d'un coup)
+        let k = if crate::motion::off() { 1.0 } else { 1.0 - (-dt * 14.0).exp() };
         self.shown_scale += (self.scale - self.shown_scale) * k;
         match self.anchor {
             // le point sous le curseur reste immobile pendant tout le zoom
@@ -249,7 +250,7 @@ impl Zoom {
         if !awake && extra_w > 0.0 && ui.rect_contains_pointer(area) {
             ctx.set_cursor_icon(egui::CursorIcon::None);
         }
-        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("zoom_bar").with(area.min.x as i32), awake, 0.3, egui::emath::easing::cubic_out);
+        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("zoom_bar").with(area.min.x as i32), awake, crate::motion::t(0.3), egui::emath::easing::cubic_out);
         if moved && !always {
             ctx.request_repaint_after(std::time::Duration::from_millis(400)); // pour la cacher à temps
         }

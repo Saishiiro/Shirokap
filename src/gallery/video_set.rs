@@ -94,8 +94,8 @@ fn preset_tile(ui: &mut egui::Ui, rect: Rect, on: bool, icon: &str, name: &str, 
     }
     let v = ui.visuals().clone();
     let acc = accent_of(&v);
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), anim::HOVER);
-    let k = ui.ctx().animate_bool_with_time(resp.id.with("on"), on, 0.2);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::motion::t(anim::HOVER));
+    let k = ui.ctx().animate_bool_with_time(resp.id.with("on"), on, crate::motion::t(0.2));
     let p = ui.painter();
     p.rect_filled(rect, 14.0, well(&v).lerp_to_gamma(acc, 0.13 * k));
     let stroke = v.widgets.inactive.bg_stroke.color.lerp_to_gamma(v.widgets.hovered.bg_stroke.color, hk).lerp_to_gamma(acc, k);

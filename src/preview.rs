@@ -149,7 +149,7 @@ fn place(hwnd: isize, w: f32, h: f32) {
 /// Bouton de l'aperçu : icône au-dessus, libellé dessous. `danger` : rouge (suppression).
 fn action(ui: &mut egui::Ui, rect: Rect, icon: &str, label: &str, danger: bool, pal: &Pal) -> egui::Response {
     let resp = ui.interact(rect, ui.id().with(("act", label)), Sense::click());
-    let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
+    let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::motion::t(0.12));
     let red = if pal.dark { Color32::from_rgb(248, 113, 113) } else { Color32::from_rgb(185, 28, 28) };
     let fg = if danger { red } else { pal.text };
     let p = ui.painter();

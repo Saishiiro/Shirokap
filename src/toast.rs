@@ -168,16 +168,17 @@ impl eframe::App for Toast {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         }
-        ctx.request_repaint_after(Duration::from_millis(16));
-        // entrée : glisse vers le bas en apparaissant ; sortie : remonte en s'effaçant
-        let k_in = crate::gallery::ease_out((t / IN).min(1.0));
-        let k_out = ((SHOW - t) / OUT).clamp(0.0, 1.0);
+        // entrée : glisse vers le bas en apparaissant ; sortie : remonte en s'effaçant (animations
+        // désactivées : là d'un coup, fixe, et l'image n'est refaite que pour surveiller la suivante)
+        let off = crate::motion::off();
+        ctx.request_repaint_after(Duration::from_millis(if off { 200 } else { 16 }));
+        let (k_in, k_out) = if off { (1.0, 1.0) } else { (crate::gallery::ease_out((t / IN).min(1.0)), ((SHOW - t) / OUT).clamp(0.0, 1.0)) };
         let alpha = k_in.min(k_out);
         let dy = -12.0 * (1.0 - k_in) - 8.0 * (1.0 - k_out);
         let (kind, title, sub, pal, acc) = (self.kind.clone(), self.title.clone(), self.sub.clone(), self.pal, self.acc);
         egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| {
             let r = ui.max_rect().shrink(MARGIN).translate(vec2(0.0, dy));
-            paint(ui.painter(), r, &kind, &title, &sub, &pal, acc, t, alpha);
+            paint(ui.painter(), r, &kind, &title, &sub, &pal, acc, if off { 0.0 } else { t }, alpha);
         });
     }
 }

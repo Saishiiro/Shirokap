@@ -19,7 +19,7 @@ impl App {
         order[(p + 1) % order.len()]
     }
 
-    fn slide_label(&self) -> &'static str {
+    pub(super) fn slide_label(&self) -> &'static str {
         if self.slide_new_first {
             tr("du plus récent au plus ancien")
         } else {
@@ -39,7 +39,7 @@ impl App {
             return;
         }
         let acc = self.shown_acc;
-        let since = self.tab_at.elapsed().as_secs_f32();
+        let since = crate::motion::since(self.tab_at);
         // hauteur visible de la page : les panneaux se partagent la place laissée sous les tuiles
         let full_h = ui.available_height();
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
@@ -599,7 +599,7 @@ impl App {
                 _ => false,
             };
             // ouverture sans miniature : l'image grandit en fondu ; précédente / suivante : elle glisse depuis le côté
-            let k = ease_out((self.view_at.elapsed().as_secs_f32() / anim::ENTER).min(1.0));
+            let k = ease_out(crate::motion::k(self.view_at, anim::ENTER));
             if k < 1.0 {
                 ctx.request_repaint();
             }
@@ -634,7 +634,7 @@ impl App {
             }
             let paused = video && self.vplay.as_ref().is_some_and(|(_, pl)| !pl.playing());
             let near = ui.rect_contains_pointer(area) && (!self.fullscreen || self.zoom.awake(ui) || paused);
-            let nk = ctx.animate_bool_with_time(egui::Id::new("viewer_nav"), near, 0.2);
+            let nk = ctx.animate_bool_with_time(egui::Id::new("viewer_nav"), near, crate::motion::t(0.2));
             let mut go: Option<i32> = None;
             if nk > 0.01 {
                 for (d, icon, ok, x, tip) in [
@@ -654,7 +654,7 @@ impl App {
                 let size = slide_pill_size(ui);
                 let clicked = match bar_gap.filter(|g| g.width() >= size.x) {
                     Some(g) => {
-                        let k = ctx.animate_bool_with_time(egui::Id::new("slide_pill_bar"), true, 0.25);
+                        let k = ctx.animate_bool_with_time(egui::Id::new("slide_pill_bar"), true, crate::motion::t(0.25));
                         slide_pill(ui, g.center(), frac, k, ui.clip_rect()).clicked()
                     }
                     None => {
@@ -662,7 +662,7 @@ impl App {
                         if ui.rect_contains_pointer(home.expand(12.0)) {
                             self.zoom.wake(ui); // tant que la souris est dessus, elle reste là
                         }
-                        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("slide_pill_k"), self.zoom.awake(ui), 0.3, egui::emath::easing::cubic_out);
+                        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("slide_pill_k"), self.zoom.awake(ui), crate::motion::t(0.3), egui::emath::easing::cubic_out);
                         // elle remonte en s'effaçant (la barre de zoom, elle, descend)
                         k > 0.02 && slide_pill(ui, home.center() - vec2(0.0, 12.0 * (1.0 - k)), frac, k, area).clicked()
                     }
@@ -671,7 +671,7 @@ impl App {
                     self.slideshow = false;
                 }
             } else {
-                ctx.animate_bool_with_time(egui::Id::new("slide_pill_bar"), false, 0.0);
+                ctx.animate_bool_with_time(egui::Id::new("slide_pill_bar"), false, crate::motion::t(0.0));
             }
             let mut full = false;
             if let (true, Some((_, pl))) = (video, self.vplay.as_mut()) {
@@ -744,7 +744,7 @@ fn nav_button(ui: &mut egui::Ui, id: egui::Id, center: Pos2, icon: &str, k: f32)
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(id.with("hov"), resp.hovered(), anim::HOVER);
+    let hk = ui.ctx().animate_bool_with_time(id.with("hov"), resp.hovered(), crate::motion::t(anim::HOVER));
     let v = ui.visuals();
     let mut p = ui.painter().clone();
     p.multiply_opacity(k);

@@ -1546,7 +1546,7 @@ impl MediaEdit {
             let r = Rect::from_center_size(pos2(x + size / 2.0, bar.center().y), vec2(size, size));
             x += size + gap;
             let resp = ui.interact(r, ui.id().with(("gif_transport", go as u8)), if ready { Sense::click() } else { Sense::hover() });
-            let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), 0.12);
+            let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), crate::motion::t(0.12));
             let p = ui.painter();
             if go == Go::Play {
                 // lecture : rond plein de la couleur d'accent (bordé du texte si l'accent se voit mal ici)
@@ -1573,7 +1573,7 @@ impl MediaEdit {
         // la sienne, réglée dans « Annoter »)
         let rr = Rect::from_center_size(pos2(x + tw + 12.0 + rate_w / 2.0, bar.center().y), vec2(rate_w, 30.0));
         let resp = ui.interact(rr, ui.id().with("gif_rate"), if ready { Sense::click() } else { Sense::hover() });
-        let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), 0.12);
+        let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), crate::motion::t(0.12));
         let changed = self.rate != 1.0;
         let p = ui.painter();
         if changed {
@@ -1696,7 +1696,7 @@ impl MediaEdit {
             let cx = if xh + 14.0 + bw <= full.right() + 8.0 { xh + 14.0 + bw / 2.0 } else { xh - 14.0 - bw / 2.0 };
             let br = Rect::from_center_size(pos2(cx, knob.center().y), vec2(bw, 24.0));
             let r = ui.interact(br, ui.id().with("gif_split_here"), Sense::click());
-            let hov = ctx.animate_bool_with_time(r.id.with("h"), r.hovered(), 0.12);
+            let hov = ctx.animate_bool_with_time(r.id.with("h"), r.hovered(), crate::motion::t(0.12));
             if r.hovered() {
                 ctx.set_cursor_icon(CursorIcon::PointingHand);
             }

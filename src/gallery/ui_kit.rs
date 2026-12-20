@@ -165,12 +165,12 @@ pub(crate) fn theme_card(ui: &mut egui::Ui, selected: bool, name: &str, pal: &Pa
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let ctx = ui.ctx().clone();
-    let hk = ctx.animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), super::anim::HOVER, egui::emath::easing::cubic_out);
-    let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), selected, 0.45, egui::emath::easing::back_out);
+    let hk = ctx.animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER), egui::emath::easing::cubic_out);
+    let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), selected, crate::motion::t(0.45), egui::emath::easing::back_out);
     // onde au clic, qui part du point cliqué
     let rip_id = resp.id.with("ripple");
     let now = ctx.input(|i| i.time);
-    if resp.clicked() {
+    if resp.clicked() && !crate::motion::off() {
         if let Some(pos) = resp.interact_pointer_pos() {
             ctx.data_mut(|d| d.insert_temp(rip_id, (pos, now)));
         }
@@ -306,7 +306,10 @@ pub(crate) fn apply_style_with(ctx: &egui::Context, pal: &Pal, acc: Color32) {
     v.widgets.noninteractive.rounding = round;
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
-        s.animation_time = 0.2; // transitions intégrées d'egui (sections repliables, défilement…)
+        // transitions intégrées d'egui (sections repliables, défilement…), sauf animations désactivées
+        let off = crate::motion::off();
+        s.animation_time = if off { 0.0 } else { 0.2 };
+        s.scroll_animation = if off { egui::style::ScrollAnimation::none() } else { egui::style::ScrollAnimation::default() };
         // barre de défilement aux couleurs du thème (au lieu du blanc) : teinte des boutons au repos,
         // plus claire au survol, couleur d'accent quand on la fait glisser
         s.spacing.scroll.foreground_color = false;
@@ -343,8 +346,8 @@ pub(crate) fn icon_button(ui: &mut egui::Ui, icon: &str, on: bool) -> egui::Resp
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
-    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("on"), on, super::anim::PAGE, egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
+    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("on"), on, crate::motion::t(super::anim::PAGE), egui::emath::easing::cubic_out);
     let v = ui.visuals();
     let acc = accent_of(v);
     let p = ui.painter();
@@ -367,7 +370,7 @@ pub(crate) fn sidebar_icon_button(ui: &mut egui::Ui) -> egui::Response {
     }
     let hover = ui.visuals().widgets.hovered.weak_bg_fill;
     let color = ui.visuals().weak_text_color().lerp_to_gamma(ui.visuals().text_color(), 0.5);
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
     let p = ui.painter();
     if hk > 0.01 {
         p.rect_filled(rect, 16.0, hover.gamma_multiply(hk));
@@ -401,8 +404,8 @@ pub(crate) fn nav_item<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, tab:
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     // survol en fondu ; la pilule active se remplit en s'élargissant depuis la gauche
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
-    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, super::anim::PAGE, egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
+    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, crate::motion::t(super::anim::PAGE), egui::emath::easing::cubic_out);
     let v = ui.visuals();
     let acc = accent_of(v);
     let p = ui.painter();
@@ -439,10 +442,10 @@ pub(crate) fn nav_head(ui: &mut egui::Ui, selected: bool, open: bool, unfolded: 
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let ctx = ui.ctx().clone();
-    let hk = ctx.animate_bool_with_time(resp.id.with("hov"), resp.hovered() && !fresp.hovered(), super::anim::HOVER);
-    let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), selected, super::anim::PAGE, egui::emath::easing::cubic_out);
-    let fk = ctx.animate_bool_with_time(fresp.id.with("hov"), fresp.hovered(), super::anim::HOVER);
-    let uk = ctx.animate_bool_with_time_and_easing(resp.id.with("unfold"), unfolded, 0.22, egui::emath::easing::cubic_out);
+    let hk = ctx.animate_bool_with_time(resp.id.with("hov"), resp.hovered() && !fresp.hovered(), crate::motion::t(super::anim::HOVER));
+    let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), selected, crate::motion::t(super::anim::PAGE), egui::emath::easing::cubic_out);
+    let fk = ctx.animate_bool_with_time(fresp.id.with("hov"), fresp.hovered(), crate::motion::t(super::anim::HOVER));
+    let uk = ctx.animate_bool_with_time_and_easing(resp.id.with("unfold"), unfolded, crate::motion::t(0.22), egui::emath::easing::cubic_out);
     let v = ui.visuals();
     let acc = accent_of(v);
     let p = ui.painter();
@@ -477,8 +480,8 @@ pub(crate) fn nav_sub(ui: &mut egui::Ui, selected: bool, icon: &str, label: &str
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
-    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, super::anim::PAGE, egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
+    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, crate::motion::t(super::anim::PAGE), egui::emath::easing::cubic_out);
     let v = ui.visuals();
     let acc = accent_of(v);
     let p = ui.painter();
@@ -521,8 +524,8 @@ pub(crate) fn cat_item<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, cat:
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
-    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, super::anim::PAGE, egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
+    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, crate::motion::t(super::anim::PAGE), egui::emath::easing::cubic_out);
     let v = ui.visuals();
     let acc = accent_of(v);
     let dark = v.dark_mode;
@@ -561,8 +564,8 @@ pub(crate) fn cat_tile<T: PartialEq + Copy>(ui: &mut egui::Ui, cur: &mut T, cat:
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
-    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, super::anim::PAGE, egui::emath::easing::cubic_out);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
+    let sk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sel"), selected, crate::motion::t(super::anim::PAGE), egui::emath::easing::cubic_out);
     let v = ui.visuals();
     let acc = accent_of(v);
     let dark = v.dark_mode;
@@ -615,7 +618,7 @@ pub(crate) fn pill_button(ui: &mut egui::Ui, icon: &str, label: &str, key: &str)
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
     let v = ui.visuals();
     let fill = v.faint_bg_color.lerp_to_gamma(v.widgets.hovered.weak_bg_fill, hk);
     let txt = v.text_color();
@@ -636,7 +639,7 @@ pub(crate) fn dialog<R>(ctx: &egui::Context, key: &str, icon: &str, tint: Color3
     let id = egui::Id::new(("confirm_dialog", key));
     let now = ctx.input(|i| i.time);
     let t0 = ctx.data_mut(|d| *d.get_temp_mut_or(id, now));
-    let k = crate::gallery::ease_out((((now - t0) as f32) / 0.2).min(1.0));
+    let k = if crate::motion::off() { 1.0 } else { crate::gallery::ease_out((((now - t0) as f32) / 0.2).min(1.0)) };
     if k < 1.0 {
         ctx.request_repaint();
     }
@@ -830,7 +833,7 @@ pub(crate) fn menu_item_colored(ui: &mut egui::Ui, icon: &str, label: &str, sele
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.12);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(0.12));
     let v = ui.visuals();
     let acc = accent_of(v);
     let p = ui.painter();
@@ -866,7 +869,7 @@ pub(crate) fn command_bar(ui: &mut egui::Ui, width: f32) -> egui::Response {
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), super::anim::HOVER);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(super::anim::HOVER));
     let v = ui.visuals();
     let fill = v.extreme_bg_color.lerp_to_gamma(v.widgets.hovered.weak_bg_fill, 0.4 * hk);
     let weak = v.weak_text_color();
@@ -937,7 +940,7 @@ pub(crate) fn lone_typing_key(s: &str) -> bool {
 /// Écran vide : grande icône dans un halo de la couleur d'accent, titre, explication et un bouton.
 /// L'ensemble apparaît en montant en fondu (à partir de `since`). Renvoie vrai si on clique sur le bouton.
 pub(crate) fn empty_view(ui: &mut egui::Ui, since: Instant, acc: Color32, icon: &str, title: &str, text: &str, button: &str) -> bool {
-    let k = ease_out((since.elapsed().as_secs_f32() / super::anim::ENTER).min(1.0));
+    let k = ease_out(crate::motion::k(since, super::anim::ENTER));
     if k < 1.0 {
         ui.ctx().request_repaint();
     }
@@ -975,11 +978,12 @@ pub(crate) fn slide(ctx: &egui::Context, id: egui::Id, target: Rect, alpha: f32)
         ctx.data_mut(|d| d.insert_temp(id, (target, target, now - DUR)));
         return target;
     };
-    let k = crate::gallery::ease_out((((now - t0) / DUR) as f32).clamp(0.0, 1.0));
+    // (animations désactivées : directement à sa place)
+    let k = if crate::motion::off() { 1.0 } else { crate::gallery::ease_out((((now - t0) / DUR) as f32).clamp(0.0, 1.0)) };
     let cur = from.lerp_towards(&to, k);
     if to != target {
         // nouveau choix : on repart de là où la pastille se trouve
-        let start = if alpha < 1.0 { target } else { cur };
+        let start = if alpha < 1.0 || crate::motion::off() { target } else { cur };
         ctx.data_mut(|d| d.insert_temp(id, (start, target, now)));
         ctx.request_repaint();
         return start;

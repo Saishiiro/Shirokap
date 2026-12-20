@@ -1,7 +1,7 @@
 use crate::common::*;
 use crate::i18n::*;
 use crate::editor;
-use crate::picker::{color_button, on_accent};
+use crate::picker::on_accent;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, FontId, Key, Pos2, Rect, Rounding, Sense, Stroke, TextStyle, TextureHandle,
@@ -584,7 +584,7 @@ impl App {
     fn save_pill(&mut self, ctx: &egui::Context) {
         let ok = hotkeys_ok(&self.cfg);
         let dirty = toml::to_string(&self.cfg).unwrap_or_default() != self.saved;
-        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("save_pill"), dirty || !ok, anim::ENTER, egui::emath::easing::cubic_out);
+        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("save_pill"), dirty || !ok, crate::motion::t(anim::ENTER), egui::emath::easing::cubic_out);
         if k < 0.01 || self.sheet_rect == Rect::NOTHING {
             return;
         }
@@ -768,7 +768,7 @@ impl App {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             // croix : rouge plein au survol, croix blanche (lisible sur tous les thèmes)
                             let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
-                            let h = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
+                            let h = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::motion::t(0.12));
                             let red = Color32::from_rgb(220, 38, 38);
                             ui.painter().rect_filled(r, 13.0, red.gamma_multiply(h));
                             ui.painter().text(r.center(), Align2::CENTER_CENTER, icons::CLOSE, FontId::proportional(14.0), text.lerp_to_gamma(Color32::WHITE, h));
@@ -922,8 +922,12 @@ impl eframe::App for App {
             Some((msg, age, has_undo)) => {
                 // la notification glisse vers le haut en apparaissant, puis s'efface en fondu
                 let total = life(has_undo);
-                let enter = ease_out((age / anim::ENTER).min(1.0));
-                let leave = ((total - age) / 0.45).clamp(0.0, 1.0);
+                // (animations désactivées : elle est là d'un coup, et disparaît d'un coup)
+                let (enter, leave) = if crate::motion::off() {
+                    (1.0, if age < total { 1.0 } else { 0.0 })
+                } else {
+                    (ease_out((age / anim::ENTER).min(1.0)), ((total - age) / 0.45).clamp(0.0, 1.0))
+                };
                 if age < anim::ENTER || age > total - 0.45 {
                     ctx.request_repaint();
                 } else {
@@ -1075,6 +1079,11 @@ impl eframe::App for App {
                 }
             }
         }
+        // animations désactivées (aperçu en direct, comme la langue) : aussi celles d'egui
+        if self.cfg.no_anim != crate::motion::off() {
+            crate::motion::set_off(self.cfg.no_anim);
+            apply_style_with(ctx, &self.shown_pal, self.shown_acc);
+        }
         if self.cfg.language != self.applied_lang {
             set_lang(&self.cfg.language); // aperçu en direct de la langue
             self.applied_lang = self.cfg.language.clone();
@@ -1098,7 +1107,15 @@ impl eframe::App for App {
         // Changement de la seule couleur d'accent : fondu des couleurs.
         let cur = (self.cfg.theme.clone(), self.cfg.accent_rgb());
         if cur != self.applied && self.reveal_req.is_none() {
-            if cur.0 != self.applied.0 {
+            if crate::motion::off() {
+                // animations désactivées : le nouveau thème, tout de suite
+                self.reveal = None;
+                self.theme_anim = None;
+                self.shown_pal = palette(&self.cfg.theme);
+                self.shown_acc = accent(&self.cfg);
+                apply_style_with(ctx, &self.shown_pal, self.shown_acc);
+                self.applied = cur;
+            } else if cur.0 != self.applied.0 {
                 let origin = ctx.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos())).unwrap_or(ctx.screen_rect().center());
                 // un cercle était encore en cours (clics rapides) : on le termine d'un coup pour que la photo
                 // montre le thème précédent en entier, sans frontière ni liseré figés
@@ -1136,7 +1153,7 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         if let Some((from_pal, from_acc, t0)) = self.theme_anim {
-            let t = egui::emath::easing::cubic_in_out((t0.elapsed().as_secs_f32() / anim::THEME).min(1.0));
+            let t = egui::emath::easing::cubic_in_out(crate::motion::k(t0, anim::THEME));
             self.shown_pal = lerp_pal(&from_pal, &palette(&self.cfg.theme), t);
             self.shown_acc = from_acc.lerp_to_gamma(accent(&self.cfg), t);
             apply_style_with(ctx, &self.shown_pal, self.shown_acc);
@@ -1182,7 +1199,7 @@ impl eframe::App for App {
         if !immersive {
         // menu latéral : un panneau arrondi posé sur le fond de la fenêtre. Il s'ouvre et se replie
         // en glissant (une colonne d'icônes une fois replié)
-        let open_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("nav_open"), self.sidebar_open, anim::SIDEBAR, egui::emath::easing::cubic_in_out);
+        let open_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("nav_open"), self.sidebar_open, crate::motion::t(anim::SIDEBAR), egui::emath::easing::cubic_in_out);
         let nav_w = 76.0 + (236.0 - 76.0) * open_k;
         let wide = nav_w > 196.0;
         egui::SidePanel::left("nav")
@@ -1217,7 +1234,7 @@ impl eframe::App for App {
                     } else if head.clicked() {
                         self.open_home();
                     }
-                    let fold_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("gal_fold"), self.gal_open, 0.22, egui::emath::easing::cubic_in_out);
+                    let fold_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("gal_fold"), self.gal_open, crate::motion::t(0.22), egui::emath::easing::cubic_in_out);
                     if fold_k > 0.001 {
                         // les onglets glissent sous « Galerie » en se dépliant
                         let full_h = 5.0 * 34.0 + 4.0 * 4.0;
@@ -1350,7 +1367,7 @@ impl eframe::App for App {
             }
             self.shown_view = self.view;
         }
-        let tab_k = ease_out((self.tab_at.elapsed().as_secs_f32() / anim::PAGE).min(1.0));
+        let tab_k = ease_out(crate::motion::k(self.tab_at, anim::PAGE));
         if tab_k < 1.0 {
             ctx.request_repaint();
         }
@@ -1402,7 +1419,7 @@ impl eframe::App for App {
 
         // l'image qui vole entre la miniature et la visionneuse
         if let Some(f) = &self.fly {
-            let t = (f.t0.elapsed().as_secs_f32() / anim::FLY).min(1.0);
+            let t = crate::motion::k(f.t0, anim::FLY);
             let e = egui::emath::easing::cubic_in_out(t);
             let rect = f.from.lerp_towards(&f.to, e);
             let round = if f.closing { 10.0 * e } else { 10.0 * (1.0 - e) };
@@ -1426,7 +1443,7 @@ impl eframe::App for App {
 
         // par-dessus tout : l'ancien thème, percé d'un cercle qui grandit depuis le clic
         if let Some((tex, origin, t0)) = &self.reveal {
-            let t = (t0.elapsed().as_secs_f32() / anim::REVEAL).min(1.0);
+            let t = crate::motion::k(*t0, anim::REVEAL);
             let e = egui::emath::easing::cubic_in_out(t);
             let screen = ctx.screen_rect();
             let far = [screen.left_top(), screen.right_top(), screen.left_bottom(), screen.right_bottom()]

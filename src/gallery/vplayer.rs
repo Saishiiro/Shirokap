@@ -30,7 +30,7 @@ fn round_btn(ui: &mut egui::Ui, p: &egui::Painter, c: Pos2, id: &str, icon: &str
     let r = Rect::from_center_size(c, vec2(30.0, 30.0));
     let resp = ui.interact(r, egui::Id::new(id), Sense::click());
     let v = ui.visuals();
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), anim::HOVER);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::motion::t(anim::HOVER));
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -85,7 +85,7 @@ pub(crate) fn volume_control(ui: &mut egui::Ui, p: &egui::Painter, cy: f32, righ
     if rs.drag_stopped() || rs.clicked() {
         commit = true;
     }
-    let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), anim::HOVER);
+    let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), crate::motion::t(anim::HOVER));
     let track_v = slider.expand2(vec2(0.0, 1.0 * sk));
     p.rect_filled(track_v, track_v.height() / 2.0, track);
     let fv = if *muted { 0.0 } else { *vol as f32 / 100.0 };
@@ -118,7 +118,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     if !shown && ui.rect_contains_pointer(area) {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
-    let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("video_bar"), shown, 0.3, egui::emath::easing::cubic_out);
+    let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("video_bar"), shown, crate::motion::t(0.3), egui::emath::easing::cubic_out);
     if k < 0.02 {
         return out;
     }
@@ -135,7 +135,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     // lecture / pause
     let btn = Rect::from_center_size(pos2(bar.min.x + 25.0, bar.center().y), vec2(34.0, 34.0));
     let rb = ui.interact(btn, egui::Id::new("video_play"), Sense::click());
-    let hk = ctx.animate_bool_with_time(rb.id.with("h"), rb.hovered(), anim::HOVER);
+    let hk = ctx.animate_bool_with_time(rb.id.with("h"), rb.hovered(), crate::motion::t(anim::HOVER));
     if rb.hovered() {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -214,7 +214,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
         }
         *scrub = None;
     }
-    let tk = ctx.animate_bool_with_time(rt.id.with("h"), rt.hovered() || rt.dragged(), anim::HOVER);
+    let tk = ctx.animate_bool_with_time(rt.id.with("h"), rt.hovered() || rt.dragged(), crate::motion::t(anim::HOVER));
     let track = track.expand2(vec2(0.0, 1.5 * tk));
     p.rect_filled(track, track.height() / 2.0, v.widgets.inactive.weak_bg_fill);
     let frac = (pl.pos() / dur).clamp(0.0, 1.0) as f32;
@@ -328,7 +328,7 @@ fn track_menu(ui: &mut egui::Ui, p: &egui::Painter, v: &egui::Visuals, acc: Colo
         let col = if on { v.text_color() } else { v.weak_text_color() };
         p.text(pos2(lab.min.x + 15.0, row.center().y), Align2::CENTER_CENTER, if on { icon } else { icons::VOLUME_X }, FontId::proportional(15.0), if on { acc } else { col });
         p.text(pos2(lab.min.x + 34.0, row.center().y), Align2::LEFT_CENTER, name, FontId::proportional(13.5), col);
-        let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), anim::HOVER);
+        let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), crate::motion::t(anim::HOVER));
         let tr_v = slider.expand2(vec2(0.0, 1.0 * sk));
         p.rect_filled(tr_v, tr_v.height() / 2.0, v.widgets.inactive.weak_bg_fill);
         let done = Rect::from_min_max(tr_v.min, pos2(tr_v.min.x + tr_v.width() * vol, tr_v.max.y));
@@ -342,7 +342,7 @@ fn track_menu(ui: &mut egui::Ui, p: &egui::Painter, v: &egui::Visuals, acc: Colo
 
 /// Gros bouton de lecture au centre de l'image, quand la vidéo est en pause. Vrai si on clique dessus.
 pub(super) fn play_overlay(ui: &mut egui::Ui, center: Pos2, paused: bool) -> bool {
-    let k = ui.ctx().animate_bool_with_time(egui::Id::new("video_big_play"), paused, 0.2);
+    let k = ui.ctx().animate_bool_with_time(egui::Id::new("video_big_play"), paused, crate::motion::t(0.2));
     if k < 0.02 {
         return false;
     }
@@ -351,7 +351,7 @@ pub(super) fn play_overlay(ui: &mut egui::Ui, center: Pos2, paused: bool) -> boo
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), anim::HOVER);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::motion::t(anim::HOVER));
     let mut p = ui.painter().clone();
     p.multiply_opacity(k);
     let rad = 34.0 * (0.85 + 0.15 * k) + 3.0 * hk;

@@ -23,6 +23,15 @@ pub(super) enum Cmd {
     Fullscreen,
     Sidebar,
     Open(usize),
+    /// la capture la plus récente : l'ouvrir (0), la modifier (1), la copier (2), l'afficher dans son
+    /// dossier (3)
+    Latest(u8),
+    /// diaporama des captures affichées, depuis la première
+    Slideshow,
+    /// enlever les filtres (type, favoris, dossier, recherche)
+    ShowAll,
+    OpenLog,
+    ConfigFolder,
 }
 
 pub(super) struct CmdPalette {
@@ -63,6 +72,7 @@ const SETTING: usize = 2;
 const GALLERY: usize = 3;
 const DISPLAY: usize = 4;
 const FILES: usize = 5;
+const SYSTEM: usize = 6;
 
 fn group_title(g: usize) -> &'static str {
     match g {
@@ -71,7 +81,8 @@ fn group_title(g: usize) -> &'static str {
         SETTING => tr("Réglages"),
         GALLERY => tr("Galerie"),
         DISPLAY => tr("Affichage"),
-        _ => tr("Captures"),
+        FILES => tr("Captures"),
+        _ => tr("Système"),
     }
 }
 
@@ -173,6 +184,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::Files, "Éditeur externe", "Programme d'édition", ""),
     (SetCat::Look, "Thème", "Thème", ""),
     (SetCat::Look, "Thème", "Couleur d'accent", ""),
+    (SetCat::Look, "Animations", "Désactiver les animations", "animation perf"),
     (SetCat::Look, "Visionneuse", "Durée de chaque image du diaporama", ""),
     (SetCat::Look, "Visionneuse", "Laisser les GIF se finir", ""),
     (SetCat::Look, "Galerie", "Page « Galerie »", ""),
@@ -210,6 +222,11 @@ fn cmd_key(c: &Cmd, items: &[Item]) -> Option<String> {
         Cmd::Fullscreen => "fullscreen".into(),
         Cmd::Sidebar => "sidebar".into(),
         Cmd::Open(i) => format!("open:{}", items.get(*i)?.path.display()),
+        Cmd::Latest(a) => format!("latest:{a}"),
+        Cmd::Slideshow => "slideshow".into(),
+        Cmd::ShowAll => "show_all".into(),
+        Cmd::OpenLog => "open_log".into(),
+        Cmd::ConfigFolder => "config_folder".into(),
     })
 }
 
@@ -223,7 +240,8 @@ fn tint(c: &Cmd) -> Color32 {
         Cmd::FavsOnly => col(251, 191, 36),
         Cmd::AccentAuto => cat_tint(3),
         Cmd::Folder(_) => cat_tint(2),
-        Cmd::Open(_) => cat_tint(1),
+        Cmd::Open(_) | Cmd::Latest(_) | Cmd::Slideshow => cat_tint(1),
+        Cmd::OpenLog | Cmd::ConfigFolder => cat_tint(5),
         _ => cat_tint(0),
     }
 }
@@ -269,6 +287,8 @@ impl App {
             v.push(entry(icon, format!("{} › {name}", tr("Paramètres")), "", Cmd::Cat(c), GO));
         }
         // ----- galerie : ce qu'on y montre -----
+        v.push(entry(icons::PLAY, tr("Lancer le diaporama"), "", Cmd::Slideshow, GALLERY));
+        v.push(entry(icons::LAYERS, tr("Tout afficher (sans filtre)"), "", Cmd::ShowAll, GALLERY));
         v.push(entry(icons::REFRESH, tr("Actualiser"), "", Cmd::Refresh, GALLERY));
         v.push(entry(icons::SELECT_ALL, tr("Tout sélectionner"), "Ctrl+A", Cmd::SelectAll, GALLERY));
         v.push(entry(icons::STAR, tr("Afficher seulement les favoris"), "", Cmd::FavsOnly, GALLERY));
@@ -290,7 +310,22 @@ impl App {
         v.push(entry(icons::SPARKLES, format!("{} : {}", tr("Couleur d'accent"), tr("Auto|accent")), "", Cmd::AccentAuto, DISPLAY));
         v.push(entry(icons::FULLSCREEN, tr("Plein écran"), "F11", Cmd::Fullscreen, DISPLAY));
         v.push(entry(icons::SIDEBAR, tr("Afficher / réduire le menu"), "Ctrl+B", Cmd::Sidebar, DISPLAY));
+        // ----- la dernière capture -----
+        if self.latest().is_some() {
+            v.push(entry(icons::IMAGE, tr("Ouvrir la dernière capture"), "", Cmd::Latest(0), FILES));
+            v.push(entry(icons::ANNOTATE, tr("Modifier la dernière capture"), "", Cmd::Latest(1), FILES));
+            v.push(entry(icons::COPY, tr("Copier la dernière capture"), "", Cmd::Latest(2), FILES));
+            v.push(entry(icons::FOLDER_OPEN, tr("Afficher la dernière capture dans son dossier"), "", Cmd::Latest(3), FILES));
+        }
+        // ----- système -----
+        v.push(entry(icons::BUG, tr("Ouvrir le journal"), "", Cmd::OpenLog, SYSTEM));
+        v.push(entry(icons::FOLDER_OPEN, tr("Ouvrir le dossier des réglages de Shirokap"), "", Cmd::ConfigFolder, SYSTEM));
         v
+    }
+
+    /// La capture la plus récente (indice dans `items`), quel que soit le tri choisi.
+    fn latest(&self) -> Option<usize> {
+        self.items.iter().enumerate().max_by_key(|(_, it)| it.modified).map(|(i, _)| i)
     }
 
     /// Chaque réglage des paramètres : « Rubrique › Groupe › Réglage ».
@@ -462,6 +497,60 @@ impl App {
                 self.view = Some(i);
                 self.view_dir = 0.0;
             }
+            Cmd::Latest(a) => {
+                let Some(i) = self.latest() else { return };
+                let path = self.items[i].path.clone();
+                match a {
+                    0 => self.run_cmd(ctx, Cmd::Open(i)),
+                    1 => {
+                        self.tab = Tab::Gallery;
+                        self.vplay = None; // la vidéo de la visionneuse s'arrête (l'éditeur a son lecteur)
+                        self.editor = editor::Bench::open(ctx, &path);
+                    }
+                    2 => {
+                        // comme « Copier » dans la visionneuse : l'image, ou le fichier d'un GIF ou d'une vidéo
+                        if is_video(&path) || is_gif(&path) {
+                            copy_files(std::slice::from_ref(&path));
+                            self.status = ic(icons::COPY, tr("Fichier copié"));
+                        } else if let Ok(img) = image::open(&path) {
+                            copy_to_clipboard(&img.to_rgba8());
+                            self.status = ic(icons::COPY, tr("Image copiée dans le presse-papiers"));
+                        }
+                    }
+                    _ => {
+                        let _ = Command::new("explorer").arg("/select,").arg(&path).spawn();
+                    }
+                }
+            }
+            Cmd::Slideshow => {
+                self.tab = Tab::Gallery;
+                self.home = false;
+                if let Some(&first) = self.visible().first() {
+                    self.view = Some(first);
+                    self.view_dir = 0.0;
+                    self.slideshow = true;
+                    self.slide_at = Instant::now();
+                    self.status = ic(icons::PLAY, &trf("Diaporama : {0}", &[&self.slide_label()]));
+                }
+            }
+            Cmd::ShowAll => {
+                self.favs_only = false;
+                self.folder.clear();
+                self.search.clear();
+                self.pick_kind(0);
+            }
+            Cmd::OpenLog => {
+                // journal absent (vidé ou sauvegardé) : on le crée vide, sinon le Bloc-notes demande
+                let _ = std::fs::create_dir_all(log_dir());
+                let _ = std::fs::OpenOptions::new().create(true).append(true).open(log_path());
+                let _ = Command::new("notepad").arg(log_path()).spawn();
+            }
+            Cmd::ConfigFolder => {
+                if let Some(d) = config_path().parent() {
+                    let _ = std::fs::create_dir_all(d);
+                    let _ = Command::new("explorer").arg(d).spawn();
+                }
+            }
         }
     }
 
@@ -509,7 +598,7 @@ impl App {
             Some(p) => p.opened,
             None => return,
         };
-        let k = ease_out((opened.elapsed().as_secs_f32() / 0.22).min(1.0));
+        let k = ease_out(crate::motion::k(opened, 0.22));
         if k < 1.0 {
             ctx.request_repaint();
         }
@@ -601,6 +690,8 @@ impl App {
                             let tile = Rect::from_center_size(row.left_center() + vec2(24.0, 0.0), vec2(28.0, 28.0));
                             let thumb = match &c {
                                 Cmd::Open(i) => self.items.get(*i).and_then(|it| self.thumbs.get(&it.path).cloned().flatten()),
+                                // la dernière capture : sa miniature
+                                Cmd::Latest(_) => self.latest().and_then(|i| self.thumbs.get(&self.items[i].path).cloned().flatten()),
                                 _ => None,
                             };
                             if let Cmd::Theme(key) = &c {

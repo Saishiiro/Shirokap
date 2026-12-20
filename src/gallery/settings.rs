@@ -56,7 +56,7 @@ impl App {
             self.shown_cat = self.set_cat;
             self.cat_at = Instant::now();
         }
-        let k = ease_out((self.cat_at.elapsed().as_secs_f32() / anim::PAGE).min(1.0));
+        let k = ease_out(crate::motion::k(self.cat_at, anim::PAGE));
         if k < 1.0 {
             ui.ctx().request_repaint();
         }
@@ -162,6 +162,7 @@ impl App {
                 c.tray_menu = d.tray_menu;
                 c.gallery_home = d.gallery_home;
                 c.palette_recent = d.palette_recent;
+                c.no_anim = d.no_anim;
             }
             SetCat::Privacy => c.blocklist = d.blocklist,
             SetCat::System => c.language = d.language,
@@ -420,7 +421,7 @@ impl App {
     pub(super) fn set_look(&mut self, ui: &mut egui::Ui) {
         page_head(ui, icons::PALETTE, tr("Apparence"), tr("Le thème et la couleur de l'interface. Les changements sont visibles tout de suite."));
         // les cartes de thème puis les pastilles d'accent apparaissent en cascade à l'arrivée sur la page
-        let since = self.tab_at.elapsed().min(self.cat_at.elapsed()).as_secs_f32();
+        let since = crate::motion::since(self.tab_at).min(crate::motion::since(self.cat_at));
         let appear = |n: usize| ease_out(((since - 0.1 - n as f32 * 0.035) / 0.45).clamp(0.0, 1.0));
         if appear(THEMES.len() + ACCENTS.len() + 1) < 1.0 {
             ui.ctx().request_repaint();
@@ -458,8 +459,8 @@ impl App {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
                         let on = c.accent_auto;
-                        let hk = ctx.animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), anim::HOVER, egui::emath::easing::cubic_out);
-                        let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), on, 0.4, egui::emath::easing::back_out);
+                        let hk = ctx.animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), crate::motion::t(anim::HOVER), egui::emath::easing::cubic_out);
+                        let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), on, crate::motion::t(0.4), egui::emath::easing::back_out);
                         let k = appear(THEMES.len());
                         let mut p = ui.painter().clone();
                         p.multiply_opacity(k);
@@ -470,7 +471,7 @@ impl App {
                         p.rect_stroke(r, 14.0, Stroke::new(1.0 + 1.0 * sk.clamp(0.0, 1.0), v.widgets.inactive.bg_stroke.color.lerp_to_gamma(tcol, sk.clamp(0.0, 1.0))));
                         // pastille en dégradé circulaire de quelques couleurs de thèmes, centre = couleur du thème actuel
                         let cc = pos2(r.min.x + 15.0, r.center().y);
-                        let spin = if resp.hovered() { ctx.input(|i| i.time) as f32 * 1.2 } else { 0.0 }; // tourne au survol
+                        let spin = if resp.hovered() && !crate::motion::off() { ctx.input(|i| i.time) as f32 * 1.2 } else { 0.0 }; // tourne au survol
                         let segs = [theme_accent("ocean"), theme_accent("neon"), theme_accent("ruby"), theme_accent("mocha"), theme_accent("forest"), theme_accent("midnight")];
                         for (j, sc) in segs.iter().enumerate() {
                             let a0 = j as f32 / segs.len() as f32 * std::f32::consts::TAU;
@@ -498,7 +499,9 @@ impl App {
                         }
                         if resp.clicked() {
                             c.accent_auto = true;
-                            ctx.data_mut(|d| d.insert_temp(rip_id, (usize::MAX, now)));
+                            if !crate::motion::off() {
+                                ctx.data_mut(|d| d.insert_temp(rip_id, (usize::MAX, now)));
+                            }
                         }
                         ui.add_space(10.0);
                     }
@@ -509,8 +512,8 @@ impl App {
                         }
                         let chosen = !c.accent_auto && c.accent == *a;
                         // survol : la pastille grossit ; choix : l'anneau se referme autour en rebondissant
-                        let hk = ctx.animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), anim::HOVER, egui::emath::easing::back_out);
-                        let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), chosen, 0.4, egui::emath::easing::back_out);
+                        let hk = ctx.animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), crate::motion::t(anim::HOVER), egui::emath::easing::back_out);
+                        let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), chosen, crate::motion::t(0.4), egui::emath::easing::back_out);
                         let k = appear(THEMES.len() + 1 + n);
                         let ring = ui.visuals().text_color();
                         let color = col(a[0], a[1], a[2]);
@@ -534,19 +537,32 @@ impl App {
                         if resp.clicked() {
                             c.accent = *a;
                             c.accent_auto = false;
-                            ctx.data_mut(|d| d.insert_temp(rip_id, (n, now)));
+                            if !crate::motion::off() {
+                                ctx.data_mut(|d| d.insert_temp(rip_id, (n, now)));
+                            }
                         }
                     }
                     ui.add_space(8.0);
                     // couleur libre : elle montre la couleur affichée ; la modifier repasse en couleur fixe
+                    // (dans la cascade, après les pastilles ; entourée quand c'est elle qui est choisie)
                     let mut free = c.accent_rgb();
-                    color_button(ui, "accent", &mut free);
+                    let chosen = !c.accent_auto && !ACCENTS.contains(&c.accent);
+                    crate::picker::color_button_anim(ui, "accent", &mut free, appear(THEMES.len() + 1 + ACCENTS.len()), chosen);
                     if free != c.accent_rgb() {
                         c.accent = free;
                         c.accent_auto = false;
                     }
                 });
             });
+        });
+        group(ui, tr("Animations"), |ui, rows| {
+            toggle_row(
+                ui,
+                rows,
+                tr("Désactiver les animations"),
+                tr("Tout apparaît et change d'un coup, partout : pages, miniatures, thèmes, menus, notifications, logo de la page « Galerie ». Un peu moins de travail pour le processeur et la carte graphique."),
+                &mut c.no_anim,
+            );
         });
         group(ui, tr("Visionneuse"), |ui, rows| {
             row(
@@ -567,7 +583,7 @@ impl App {
                 tr("Page « Galerie »"),
                 tr("En cliquant sur « Galerie » dans le menu : le logo de Shirokap, qui respire doucement ou reste fixe, et un bouton pour chaque onglet. L'animation s'arrête quand la fenêtre n'est pas au premier plan."),
                 |ui| {
-                    segmented(ui, &mut c.gallery_home, &[("breathe".to_string(), tr("Logo animé")), ("still".to_string(), tr("Logo fixe"))]);
+                    segmented(ui, &mut c.gallery_home, &[("still".to_string(), tr("Logo fixe")), ("breathe".to_string(), tr("Logo animé"))]);
                 },
             );
             toggle_row(
@@ -795,7 +811,7 @@ impl App {
     /// Fenêtre « Licences » : le texte complet de la licence de Shirokap (GPL-3.0) et de celles de la
     /// police Inter et des icônes Lucide, intégrés à l'exe (la version portable n'a pas d'autres fichiers).
     pub(super) fn licenses_ui(&mut self, ctx: &egui::Context) {
-        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("licenses_k"), self.show_licenses, 0.25, egui::emath::easing::cubic_out);
+        let k = ctx.animate_bool_with_time_and_easing(egui::Id::new("licenses_k"), self.show_licenses, crate::motion::t(0.25), egui::emath::easing::cubic_out);
         if k < 0.01 {
             return;
         }

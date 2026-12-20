@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 766] = [
+pub static TABLE: [[&str; 5]; 776] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -769,4 +769,14 @@ pub static TABLE: [[&str; 5]; 766] = [
     ["Langue, démarrage, sauvegarde des réglages, journal", "Language, startup, settings backup, log", "Idioma, inicio, copia de los ajustes, registro", "Sprache, Start, Sicherung der Einstellungen, Protokoll", "语言、启动、设置备份、日志"],
     ["Commandes récentes dans la palette", "Recent commands in the palette", "Comandos recientes en la paleta", "Zuletzt verwendete Befehle in der Palette", "命令面板中的最近使用"],
     ["La palette de commandes (Ctrl+K) montre d'abord les dernières commandes lancées. Désactivé : elles ne sont plus montrées ni retenues, et la liste est effacée en enregistrant.", "The command palette (Ctrl+K) shows the last commands you ran first. Off: they are no longer shown or remembered, and the list is erased when you save.", "La paleta de comandos (Ctrl+K) muestra primero los últimos comandos usados. Desactivado: ya no se muestran ni se recuerdan, y la lista se borra al guardar.", "Die Befehlspalette (Strg+K) zeigt zuerst die zuletzt ausgeführten Befehle. Aus: Sie werden weder angezeigt noch gemerkt, und die Liste wird beim Speichern gelöscht.", "命令面板（Ctrl+K）会先显示最近运行的命令。关闭后：不再显示也不再记录，保存时清除该列表。"],
+    ["Afficher la dernière capture dans son dossier", "Show the latest capture in its folder", "Mostrar la última captura en su carpeta", "Letzte Aufnahme in ihrem Ordner zeigen", "在文件夹中显示最新截图"],
+    ["Animations", "Animations", "Animaciones", "Animationen", "动画"],
+    ["Copier la dernière capture", "Copy the latest capture", "Copiar la última captura", "Letzte Aufnahme kopieren", "复制最新截图"],
+    ["Désactiver les animations", "Turn off animations", "Desactivar las animaciones", "Animationen ausschalten", "关闭动画"],
+    ["Lancer le diaporama", "Start the slideshow", "Iniciar la presentación", "Diashow starten", "开始幻灯片放映"],
+    ["Modifier la dernière capture", "Edit the latest capture", "Editar la última captura", "Letzte Aufnahme bearbeiten", "编辑最新截图"],
+    ["Ouvrir la dernière capture", "Open the latest capture", "Abrir la última captura", "Letzte Aufnahme öffnen", "打开最新截图"],
+    ["Ouvrir le dossier des réglages de Shirokap", "Open Shirokap's settings folder", "Abrir la carpeta de ajustes de Shirokap", "Einstellungsordner von Shirokap öffnen", "打开 Shirokap 的设置文件夹"],
+    ["Tout afficher (sans filtre)", "Show everything (no filter)", "Mostrar todo (sin filtro)", "Alles anzeigen (ohne Filter)", "显示全部（不筛选）"],
+    ["Tout apparaît et change d'un coup, partout : pages, miniatures, thèmes, menus, notifications, logo de la page « Galerie ». Un peu moins de travail pour le processeur et la carte graphique.", "Everything appears and changes at once, everywhere: pages, thumbnails, themes, menus, notifications, the logo of the “Gallery” page. A little less work for the processor and the graphics card.", "Todo aparece y cambia de golpe, en todas partes: páginas, miniaturas, temas, menús, notificaciones, logotipo de la página «Galería». Un poco menos de trabajo para el procesador y la tarjeta gráfica.", "Alles erscheint und wechselt sofort, überall: Seiten, Vorschaubilder, Designs, Menüs, Benachrichtigungen, das Logo der Seite „Galerie“. Etwas weniger Arbeit für Prozessor und Grafikkarte.", "所有内容都会立即出现和切换：页面、缩略图、主题、菜单、通知、“图库”页的标志。可稍微减轻处理器和显卡的负担。"],
 ];

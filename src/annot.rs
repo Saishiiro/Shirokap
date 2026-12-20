@@ -427,8 +427,8 @@ pub(crate) fn tool_btn(ui: &mut egui::Ui, selected: bool, icon: &str, label: &st
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.2);
-    let sk = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.2);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(0.2));
+    let sk = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, crate::motion::t(0.2));
     let v = ui.visuals();
     let acc = crate::gallery::ui_kit::accent_of(v);
     let p = ui.painter();
@@ -495,7 +495,7 @@ pub(crate) fn shape_row(ui: &mut egui::Ui, w: f32, selected: bool, kind: ShapeKi
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.15);
+    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(0.15));
     let v = ui.visuals();
     let p = ui.painter();
     let fg = if selected { v.selection.stroke.color } else { v.text_color() };

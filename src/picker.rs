@@ -81,6 +81,13 @@ fn grad(p: &egui::Painter, rect: Rect, tl: Color32, tr: Color32, br: Color32, bl
 /// Sélecteur de couleur entièrement en français : une pastille qui ouvre un petit panneau
 /// (carré saturation / luminosité, barre de teinte, code hexadécimal, valeurs R V B, bouton Copier).
 pub fn color_button(ui: &mut egui::Ui, id: &str, rgb: &mut [u8; 3]) -> bool {
+    color_button_anim(ui, id, rgb, 1.0, false)
+}
+
+/// Le même, animé comme les pastilles de couleur à côté (page Apparence) : il arrive en montant
+/// (`appear`, de 0 à 1), grossit au survol, et un anneau l'entoure quand sa couleur est celle choisie
+/// (`chosen`).
+pub fn color_button_anim(ui: &mut egui::Ui, id: &str, rgb: &mut [u8; 3], appear: f32, chosen: bool) -> bool {
     let sid = egui::Id::new(("couleur", id));
     let mut st: PickState = ui.ctx().data_mut(|d| d.get_temp(sid)).unwrap_or_default();
     let mut changed = false;
@@ -90,9 +97,21 @@ pub fn color_button(ui: &mut egui::Ui, id: &str, rgb: &mut [u8; 3]) -> bool {
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+    let ctx = ui.ctx().clone();
+    let hk = ctx.animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered() || st.open, crate::motion::t(crate::gallery::anim::HOVER), egui::emath::easing::back_out);
+    let sk = ctx.animate_bool_with_time_and_easing(resp.id.with("sel"), chosen, crate::motion::t(0.4), egui::emath::easing::back_out);
     let line = ui.visuals().widgets.inactive.bg_stroke.color;
-    ui.painter().rect_filled(rect, 8.0, rgb_color(*rgb));
-    ui.painter().rect_stroke(rect, 8.0, Stroke::new(1.5_f32, line));
+    let ring = ui.visuals().text_color();
+    let mut p = ui.painter().clone();
+    p.multiply_opacity(appear);
+    let shown = Rect::from_center_size(rect.center() + vec2(0.0, 10.0 * (1.0 - appear)), rect.size() * (0.6 + 0.4 * appear)).expand(2.0 * hk);
+    p.rect_filled(shown, 8.0, rgb_color(*rgb));
+    p.rect_stroke(shown, 8.0, Stroke::new(1.5_f32, line));
+    if sk > 0.01 {
+        p.rect_stroke(shown.expand(3.5 * sk), 10.0, Stroke::new(2.0 * sk.min(1.0), ring));
+    } else if hk > 0.01 {
+        p.rect_stroke(shown.expand(2.5), 10.0, Stroke::new(1.2_f32, ring.gamma_multiply(hk.min(1.0))));
+    }
     if resp.clicked() {
         st.open = !st.open;
         if st.open {

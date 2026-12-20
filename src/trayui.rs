@@ -480,7 +480,7 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                 for (k, (id, icon, label)) in tiles.iter().enumerate() {
                     let r = Rect::from_min_size(pos2(row.min.x + k as f32 * (tw + TILE_GAP), row.min.y + 4.0), vec2(tw, h - 8.0));
                     let resp = ui.interact(r, egui::Id::new((salt, n, k)), Sense::click());
-                    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.12);
+                    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(0.12));
                     if resp.hovered() {
                         out.hover_plain = true;
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -503,7 +503,7 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
             }
             It::Act { id, icon, label, hint, checked } => {
                 let resp = ui.interact(row, egui::Id::new((salt, n)), Sense::click());
-                let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), 0.12);
+                let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered(), crate::motion::t(0.12));
                 if hk > 0.01 {
                     p.rect_filled(row, 10.0, pal.hover.gamma_multiply(hk));
                 }
@@ -548,7 +548,7 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                     p.galley(chip.center() - g.size() / 2.0, g, hc);
                     right = chip.min.x - 12.0;
                 } else if checked.is_some() && !radio {
-                    let k = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sw"), on, 0.2, egui::emath::easing::cubic_out);
+                    let k = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("sw"), on, crate::motion::t(0.2), egui::emath::easing::cubic_out);
                     switch(p, pos2(row.max.x - 26.0, row.center().y), k, pal, acc);
                     right = row.max.x - 52.0;
                 } else if radio && !icon.is_empty() {
@@ -589,7 +589,7 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
                 }
                 for (k, ((id, text, on), r)) in opts.iter().zip(&rects).enumerate() {
                     let resp = ui.interact(*r, egui::Id::new((salt, n, "opt", k)), Sense::click());
-                    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered() && !*on, 0.12);
+                    let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), resp.hovered() && !*on, crate::motion::t(0.12));
                     if resp.hovered() {
                         out.hover_plain = true;
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -611,7 +611,7 @@ fn draw_card(ui: &mut egui::Ui, pal: &Pal, acc: Color32, logo: Option<&TextureHa
             It::Sub { icon, label, .. } => {
                 let resp = ui.interact(row, egui::Id::new((salt, n)), Sense::click());
                 let open = resp.hovered() || active_sub == Some(n);
-                let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), open, 0.12);
+                let hk = ui.ctx().animate_bool_with_time(resp.id.with("hov"), open, crate::motion::t(0.12));
                 if hk > 0.01 {
                     p.rect_filled(row, 10.0, pal.hover.gamma_multiply(hk));
                 }
@@ -832,8 +832,8 @@ impl eframe::App for Popup {
         }
         let age = self.start.elapsed().as_millis();
         // le menu apparaît en fondu, le sous-menu aussi à chaque ouverture
-        let k = ease_out((self.start.elapsed().as_secs_f32() / 0.14).min(1.0));
-        let sk = ease_out((self.sub_at.elapsed().as_secs_f32() / 0.12).min(1.0));
+        let k = ease_out(crate::motion::k(self.start, 0.14));
+        let sk = ease_out(crate::motion::k(self.sub_at, 0.12));
         if k < 1.0 || sk < 1.0 {
             ctx.request_repaint();
         }
