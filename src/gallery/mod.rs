@@ -118,6 +118,7 @@ struct App {
     reveal: Option<(TextureHandle, Pos2, Instant)>, // ancien thème en image, qu'un cercle grandissant découvre
     applied_lang: String,
     fonts_cjk: bool, // police chinoise actuellement chargée
+    lang_hot: bool,  // réglages rapides : liste des langues survolée ou ouverte (police chinoise)
     tab: Tab,
     items: Vec<Item>,
     favs: HashSet<PathBuf>,
@@ -271,6 +272,7 @@ impl App {
             reveal: None,
             applied_lang: cfg.language.clone(),
             fonts_cjk: lang() == ZH,
+            lang_hot: false,
             cfg,
             tab: if settings { Tab::Settings } else { Tab::Gallery },
             favs: load_favs(),
@@ -1079,8 +1081,12 @@ impl eframe::App for App {
         }
         // police chinoise : pour l'interface en chinois, la page où l'on choisit la langue
         // (le nom « 中文 » doit s'afficher dans toutes les langues) et l'éditeur (texte saisi)
+        // (réglages rapides : seulement quand la liste des langues va s'ouvrir, survolée, ou est ouverte ;
+        // page de bienvenue : elle a aussi la liste)
         let need_cjk = lang() == ZH
             || (self.tab == Tab::Settings && self.set_cat == SetCat::System)
+            || (self.tab == Tab::Settings && self.set_cat == SetCat::Quick && self.lang_hot)
+            || self.show_welcome
             || self.editor.is_some();
         if need_cjk != self.fonts_cjk {
             install_fonts_with(ctx, need_cjk);

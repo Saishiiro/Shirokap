@@ -618,13 +618,7 @@ impl App {
                 tr("Langue de l'interface"),
                 tr("« Automatique » suit la langue de Windows (anglais si elle n'est pas disponible). Le changement est visible tout de suite."),
                 |ui| {
-                    let name = |code: &str| -> String {
-                        match LANGUAGES.iter().find(|l| l.0 == code) {
-                            Some(("auto", _, _)) | None => tr("Automatique (langue de Windows)").to_string(),
-                            Some((_, n, true)) => n.to_string(),
-                            Some((_, n, false)) => format!("{n} · {}", tr("traduction non vérifiée")),
-                        }
-                    };
+                    let name = lang_label;
                     egui::ComboBox::new("lang", "").width(260.0).selected_text(name(&self.cfg.language)).show_ui(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         for (code, _, _) in LANGUAGES {

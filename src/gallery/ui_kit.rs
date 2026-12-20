@@ -56,6 +56,16 @@ pub(crate) fn install_fonts_with(ctx: &egui::Context, cjk: bool) {
     ctx.set_fonts(fonts);
 }
 
+/// Nom d'une langue dans les listes (bienvenue, Système, réglages rapides) : « Automatique… » pour
+/// « auto », et la mention des traductions pas encore vérifiées.
+pub(crate) fn lang_label(code: &str) -> String {
+    match LANGUAGES.iter().find(|l| l.0 == code) {
+        Some(("auto", _, _)) | None => tr("Automatique (langue de Windows)").to_string(),
+        Some((_, n, true)) => n.to_string(),
+        Some((_, n, false)) => format!("{n} · {}", tr("traduction non vérifiée")),
+    }
+}
+
 /// Palette d'un thème (l'accent reste choisi séparément).
 #[derive(Clone, Copy)]
 pub(crate) struct Pal {

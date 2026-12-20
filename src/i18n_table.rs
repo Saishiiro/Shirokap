@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 768] = [
+pub static TABLE: [[&str; 5]; 766] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -756,8 +756,6 @@ pub static TABLE: [[&str; 5]; 768] = [
     ["Presse-papiers", "Clipboard", "Portapapeles", "Zwischenablage", "剪贴板"],
     ["Clignotement", "Icon flash", "Parpadeo", "Blinken", "图标闪烁"],
     ["Loupe", "Magnifier", "Lupa", "Lupe", "放大镜"],
-    ["Format des captures", "Capture format", "Formato de las capturas", "Format der Aufnahmen", "截图格式"],
-    ["Ranger les captures dans des sous-dossiers", "Sort captures into subfolders", "Ordenar las capturas en subcarpetas", "Aufnahmen in Unterordner einsortieren", "将截图归入子文件夹"],
     ["Aperçu des vidéos", "Video preview", "Vista previa de vídeos", "Videovorschau", "视频预览"],
     ["Notification", "Notification", "Notificación", "Benachrichtigung", "通知"],
     ["Désactivée : l'activer dans la rubrique Vidéo", "Off: turn it on in the Video section", "Desactivada: actívala en la sección Vídeo", "Aus: im Bereich Video aktivieren", "已关闭：在“视频”分类中开启"],

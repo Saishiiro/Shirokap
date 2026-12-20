@@ -49,10 +49,24 @@ fn one_line(p: &egui::Painter, pos: Pos2, text: &str, font: FontId, color: Color
     p.galley(pos2(pos.x, pos.y - g.size().y / 2.0), g, color);
 }
 
+/// Textes d'une tuile : son nom court, et pour la bulle du survol le nom du réglage en entier et où il
+/// se trouve dans les paramètres.
+struct Tip<'a> {
+    name: &'a str,
+    title: &'a str,
+    place: String,
+}
+
+/// Textes d'une tuile ; `cat` et `group` : rubrique et groupe de la ligne du réglage.
+fn tip<'a>(name: &'a str, title: &'a str, cat: &str, group: &str) -> Tip<'a> {
+    Tip { name, title, place: format!("{cat} › {group}") }
+}
+
 /// Une tuile : icône dans une pastille, nom court, et dessous l'état (« Activé », la valeur
-/// choisie…) ; au survol, le nom du réglage en entier (`tip`). Activée, elle est pleine de la couleur
-/// d'accent. Une tuile à liste a une flèche à droite.
-fn tile(ui: &mut egui::Ui, rect: Rect, salt: &str, icon: &str, (name, tip): (&str, &str), state: &str, kind: &Kind) -> (egui::Response, bool) {
+/// choisie…) ; au survol, une bulle avec le nom du réglage en entier et où il se trouve. Activée, elle
+/// est pleine de la couleur d'accent. Une tuile à liste a une flèche à droite.
+fn tile(ui: &mut egui::Ui, rect: Rect, salt: &str, icon: &str, t: &Tip, state: &str, kind: &Kind) -> (egui::Response, bool) {
+    let name = t.name;
     let resp = ui.interact(rect, ui.id().with(("quick_tile", salt)), Sense::click());
     let open = match kind {
         Kind::Menu => dropdown_open(ui, &resp),
@@ -93,7 +107,15 @@ fn tile(ui: &mut egui::Ui, rect: Rect, salt: &str, icon: &str, (name, tip): (&st
         }
         Kind::Toggle(_) => {}
     }
-    let resp = if open || tip.is_empty() || tip == name { resp } else { resp.on_hover_text(tip) };
+    // (pas pendant que sa liste est ouverte)
+    let resp = if open {
+        resp
+    } else {
+        resp.on_hover_ui(|ui| {
+            ui.label(egui::RichText::new(t.title).family(egui::FontFamily::Name("bold".into())).color(ui.visuals().text_color()));
+            ui.label(egui::RichText::new(&t.place).size(12.5).color(ui.visuals().weak_text_color()));
+        })
+    };
     (resp, open)
 }
 
@@ -139,9 +161,11 @@ fn on_off(on: bool) -> &'static str {
 }
 
 /// Une tuile à liste : la valeur choisie dessous, et la liste des valeurs sous la tuile.
-fn menu_tile<T: PartialEq + Clone>(ui: &mut egui::Ui, rect: Rect, salt: &str, icon: &str, text: (&str, &str), value: &mut T, options: &[(T, String)]) {
+/// Renvoie si la tuile est survolée ou sa liste ouverte.
+fn menu_tile<T: PartialEq + Clone>(ui: &mut egui::Ui, rect: Rect, salt: &str, icon: &str, t: Tip, value: &mut T, options: &[(T, String)]) -> bool {
     let state = options.iter().find(|o| o.0 == *value).map(|o| o.1.clone()).unwrap_or_default();
-    let (resp, open) = tile(ui, rect, salt, icon, text, &state, &Kind::Menu);
+    let (resp, open) = tile(ui, rect, salt, icon, &t, &state, &Kind::Menu);
+    let hot = open || resp.hovered();
     dropdown_list(ui, &resp, open, |ui| {
         for (v, label) in options {
             if menu_item(ui, "", label, *v == *value, "").clicked() {
@@ -150,11 +174,14 @@ fn menu_tile<T: PartialEq + Clone>(ui: &mut egui::Ui, rect: Rect, salt: &str, ic
             }
         }
     });
+    hot
 }
 
 /// Une tuile qui active ou désactive un réglage.
-fn toggle_tile(ui: &mut egui::Ui, rect: Rect, icon: &str, name: &str, tip: &str, on: &mut bool) {
-    if tile(ui, rect, tip, icon, (name, tip), on_off(*on), &Kind::Toggle(*on)).0.clicked() {
+fn toggle_tile(ui: &mut egui::Ui, rect: Rect, icon: &str, t: Tip, on: &mut bool) {
+    // (identifiant : le réglage et sa place, « Aperçu flottant » existe pour les captures et les vidéos)
+    let salt = format!("{} {}", t.place, t.title);
+    if tile(ui, rect, &salt, icon, &t, on_off(*on), &Kind::Toggle(*on)).0.clicked() {
         *on = !*on;
     }
 }
@@ -173,31 +200,34 @@ impl App {
         // ----- capture -----
         heading(ui, tr("Capture"));
         let r = grid_rects(ui, 9, cols, TILE_H);
-        toggle_tile(ui, r[0], icons::CLIPBOARD, tr("Presse-papiers"), tr("Copier dans le presse-papiers"), &mut c.clipboard);
-        toggle_tile(ui, r[1], icons::PREVIEW, tr("Aperçu flottant"), tr("Aperçu flottant"), &mut c.preview);
-        toggle_tile(ui, r[2], icons::SOUND, tr("Bip sonore"), tr("Bip sonore"), &mut c.sound);
-        toggle_tile(ui, r[3], icons::FLASH, tr("Clignotement"), tr("Clignotement de l'icône"), &mut c.flash);
-        toggle_tile(ui, r[4], icons::ZOOM_IN, tr("Loupe"), tr("Loupe pendant la sélection"), &mut c.loupe);
-        menu_tile(ui, r[5], "format", icons::IMAGE, (tr("Format"), tr("Format des captures")), &mut c.format, &[("png".to_string(), "PNG".to_string()), ("jpg".to_string(), "JPEG".to_string())]);
+        // où se trouvent ces réglages dans leurs rubriques (bulle du survol)
+        let (cap, after, source) = (tr("Capture"), tr("Après la capture"), tr("Source"));
+        let (files, saving) = (tr("Fichiers"), tr("Enregistrement"));
+        toggle_tile(ui, r[0], icons::CLIPBOARD, tip(tr("Presse-papiers"), tr("Copier dans le presse-papiers"), cap, after), &mut c.clipboard);
+        toggle_tile(ui, r[1], icons::PREVIEW, tip(tr("Aperçu flottant"), tr("Aperçu flottant"), cap, after), &mut c.preview);
+        toggle_tile(ui, r[2], icons::SOUND, tip(tr("Bip sonore"), tr("Bip sonore"), cap, after), &mut c.sound);
+        toggle_tile(ui, r[3], icons::FLASH, tip(tr("Clignotement"), tr("Clignotement de l'icône"), cap, after), &mut c.flash);
+        toggle_tile(ui, r[4], icons::ZOOM_IN, tip(tr("Loupe"), tr("Loupe pendant la sélection"), cap, source), &mut c.loupe);
+        menu_tile(ui, r[5], "format", icons::IMAGE, tip(tr("Format"), tr("Format"), files, saving), &mut c.format, &[("png".to_string(), "PNG".to_string()), ("jpg".to_string(), "JPEG".to_string())]);
         // délai : les valeurs du menu du tray, plus celle réglée ailleurs si elle n'y est pas
         let mut delays: Vec<(u32, String)> = [0u32, 3, 5, 10].iter().map(|&d| (d, if d == 0 { tr("Aucun").to_string() } else { format!("{d} s") })).collect();
         if !delays.iter().any(|d| d.0 == c.delay_secs) {
             delays.push((c.delay_secs, format!("{} s", c.delay_secs)));
         }
-        menu_tile(ui, r[6], "delay", icons::TIMER, (tr("Délai"), tr("Délai avant capture")), &mut c.delay_secs, &delays);
+        menu_tile(ui, r[6], "delay", icons::TIMER, tip(tr("Délai"), tr("Délai avant capture"), cap, source), &mut c.delay_secs, &delays);
         menu_tile(
             ui,
             r[7],
             "monitor",
             icons::MONITOR,
-            (tr("Écran"), tr("Écran à capturer")),
+            tip(tr("Écran"), tr("Écran à capturer"), cap, source),
             &mut c.monitor_mode,
             &[("primary".to_string(), tr("Principal").to_string()), ("cursor".to_string(), tr("Sous la souris").to_string()), ("all".to_string(), tr("Tous les écrans").to_string())],
         );
         // sous-dossiers : deux réglages, une seule tuile (comme dans le menu du tray)
         let mut folders = if c.folder_per_window { 1u8 } else if c.folder_per_month { 2 } else { 0 };
         let before = folders;
-        menu_tile(ui, r[8], "folders", icons::FOLDER, (tr("Sous-dossiers"), tr("Ranger les captures dans des sous-dossiers")), &mut folders, &[(0, tr("Aucun").to_string()), (1, tr("Par fenêtre").to_string()), (2, tr("Par mois").to_string())]);
+        menu_tile(ui, r[8], "folders", icons::FOLDER, tip(tr("Sous-dossiers"), tr("Sous-dossiers"), files, saving), &mut folders, &[(0, tr("Aucun").to_string()), (1, tr("Par fenêtre").to_string()), (2, tr("Par mois").to_string())]);
         if folders != before {
             c.folder_per_window = folders == 1;
             c.folder_per_month = folders == 2;
@@ -208,32 +238,34 @@ impl App {
         let mut open_video = false;
         if c.video && crate::obsrt::installed() {
             let r = grid_rects(ui, 5, cols, TILE_H);
-            toggle_tile(ui, r[0], icons::MEMORY, tr("Replay buffer"), tr("Replay buffer"), &mut c.video_buffer);
-            toggle_tile(ui, r[1], icons::SOUND, tr("Son du PC"), tr("Son du PC"), &mut c.video_audio);
-            toggle_tile(ui, r[2], icons::MIC, tr("Micro"), tr("Micro"), &mut c.video_mic);
-            toggle_tile(ui, r[3], icons::PREVIEW, tr("Aperçu des vidéos"), tr("Aperçu flottant des vidéos"), &mut c.video_preview);
-            toggle_tile(ui, r[4], icons::BELL, tr("Notification"), tr("Notification discrète"), &mut c.video_notify);
+            let (vid, sound, after) = (tr("Vidéo"), tr("Son"), tr("Après un clip ou un enregistrement"));
+            toggle_tile(ui, r[0], icons::MEMORY, tip(tr("Replay buffer"), tr("Replay buffer"), vid, tr("Replay buffer")), &mut c.video_buffer);
+            toggle_tile(ui, r[1], icons::SOUND, tip(tr("Son du PC"), tr("Son du PC"), vid, sound), &mut c.video_audio);
+            toggle_tile(ui, r[2], icons::MIC, tip(tr("Micro"), tr("Micro"), vid, sound), &mut c.video_mic);
+            toggle_tile(ui, r[3], icons::PREVIEW, tip(tr("Aperçu des vidéos"), tr("Aperçu flottant"), vid, after), &mut c.video_preview);
+            toggle_tile(ui, r[4], icons::BELL, tip(tr("Notification"), tr("Notification discrète"), vid, after), &mut c.video_notify);
         } else {
             // la largeur de deux tuiles
             let r = grid_rects(ui, 1, cols, TILE_H);
             let r = Rect::from_min_size(r[0].min, vec2(r[0].width() * 2.0 + GAP, TILE_H).min(vec2(ui.available_width(), TILE_H)));
-            open_video = tile(ui, r, "video_off", icons::VIDEO, (tr("Capture vidéo"), ""), tr("Désactivée : l'activer dans la rubrique Vidéo"), &Kind::Link).0.clicked();
+            let t = tip(tr("Capture vidéo"), tr("Vidéo activée"), tr("Vidéo"), tr("Moteur"));
+            open_video = tile(ui, r, "video_off", icons::VIDEO, &t, tr("Désactivée : l'activer dans la rubrique Vidéo"), &Kind::Link).0.clicked();
         }
         ui.add_space(18.0);
         // ----- affichage -----
         heading(ui, tr("Affichage"));
         let r = grid_rects(ui, 2, cols, TILE_H);
         let themes: Vec<(String, String)> = THEMES.iter().map(|(k, n)| (k.to_string(), tr(n).to_string())).collect();
-        menu_tile(ui, r[0], "theme", icons::PALETTE, (tr("Thème"), tr("Thème")), &mut c.theme, &themes);
-        let langs: Vec<(String, String)> = LANGUAGES
-            .iter()
-            .map(|(code, name, _)| (code.to_string(), if *code == "auto" { tr("Automatique (langue de Windows)").to_string() } else { name.to_string() }))
-            .collect();
-        menu_tile(ui, r[1], "lang", icons::LANGUAGE, (tr("Langue"), tr("Langue de l'interface")), &mut c.language, &langs);
+        menu_tile(ui, r[0], "theme", icons::PALETTE, tip(tr("Thème"), tr("Thème"), tr("Apparence"), tr("Thème")), &mut c.theme, &themes);
+        // (les mêmes noms que sur la page Système)
+        let langs: Vec<(String, String)> = LANGUAGES.iter().map(|(code, _, _)| (code.to_string(), lang_label(code))).collect();
+        let lang_hot = menu_tile(ui, r[1], "lang", icons::LANGUAGE, tip(tr("Langue"), tr("Langue de l'interface"), tr("Système"), tr("Langue")), &mut c.language, &langs);
         ui.add_space(26.0);
         if open_video {
             self.set_cat = SetCat::Video;
         }
+        // la liste des langues va s'ouvrir, ou est ouverte : la police chinoise est chargée pour « 中文 »
+        self.lang_hot = lang_hot;
         // ----- toutes les rubriques -----
         heading(ui, tr("Toutes les rubriques"));
         let cats = [

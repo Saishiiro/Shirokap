@@ -117,13 +117,7 @@ impl App {
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(ic(icons::LANGUAGE, tr("Langue"))).color(weak));
-            let name = |code: &str| -> String {
-                match LANGUAGES.iter().find(|l| l.0 == code) {
-                    Some(("auto", _, _)) | None => tr("Automatique (langue de Windows)").to_string(),
-                    Some((_, n, true)) => n.to_string(),
-                    Some((_, n, false)) => format!("{n} · {}", tr("traduction non vérifiée")),
-                }
-            };
+            let name = lang_label;
             egui::ComboBox::new("welcome_lang", "").width(260.0).selected_text(name(&self.cfg.language)).show_ui(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for (code, _, _) in LANGUAGES {
