@@ -289,6 +289,8 @@ pub struct Player {
     tracks: Vec<Track>,
     /// volume général (0 à 1), appliqué à chaque piste par-dessus le sien
     volume: f32,
+    /// vitesse de lecture (1 = normale) ; le son garde sa hauteur
+    rate: f64,
     path: std::path::PathBuf,
 }
 
@@ -378,7 +380,7 @@ impl Player {
         let (duration, order) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
         let n = order.len();
         let tracks = order.into_iter().map(|stream| Track { stream, on: false, volume: 1.0, sound: None }).collect();
-        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, path: path.clone() };
+        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone() };
         if n > 0 {
             p.set_track(0, true);
         }
@@ -391,7 +393,7 @@ impl Player {
 
     /// Position de lecture (secondes).
     pub fn pos(&self) -> f64 {
-        let p = self.base + self.since.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
+        let p = self.base + self.since.map(|t| t.elapsed().as_secs_f64() * self.rate).unwrap_or(0.0);
         if self.duration > 0.0 {
             p.min(self.duration)
         } else {
@@ -438,7 +440,7 @@ impl Player {
         }
         t.on = on;
         if on {
-            let s = Sound::open(&self.path, t.stream, volume * t.volume);
+            let s = Sound::open(&self.path, t.stream, volume * t.volume, self.rate);
             if playing {
                 s.send(ACmd::Play(pos, Instant::now()));
             }
@@ -472,6 +474,26 @@ impl Player {
             if let Some(s) = &t.sound {
                 s.send(ACmd::Volume(self.volume * t.volume));
             }
+        }
+    }
+
+    /// Vitesse de lecture (1 = normale, 2 = deux fois plus vite…) : l'image suit, le son aussi, sans
+    /// devenir plus aigu ni plus grave.
+    pub fn set_rate(&mut self, rate: f64) {
+        let rate = rate.clamp(0.1, 4.0);
+        if (rate - self.rate).abs() < 1e-9 {
+            return;
+        }
+        let playing = self.playing();
+        if playing {
+            self.base = self.pos();
+            self.since = Some(Instant::now());
+        }
+        self.rate = rate;
+        let base = self.base;
+        self.to_sound(|| ACmd::Rate(rate));
+        if playing {
+            self.to_sound(|| ACmd::Play(base, Instant::now()));
         }
     }
 
@@ -574,6 +596,8 @@ enum ACmd {
     Pause,
     /// volume (0 = muet, 1 = tel quel)
     Volume(f32),
+    /// vitesse (prise en compte à la prochaine lecture)
+    Rate(f64),
 }
 
 /// Son d'une piste audio de la vidéo : un fil la décode et la joue par le système (WASAPI, sortie par
@@ -585,12 +609,12 @@ struct Sound {
 
 impl Sound {
     /// Ne bloque pas : le fil ouvre la piste et la sortie, les demandes faites entre-temps attendent.
-    fn open(path: &Path, stream: u32, volume: f32) -> Sound {
+    fn open(path: &Path, stream: u32, volume: f32, rate: f64) -> Sound {
         let (cmd, rx) = mpsc::channel::<ACmd>();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
             crate::common::thread_role("video sound");
-            if let Some(mut out) = AudioOut::open(&path, stream, volume) {
+            if let Some(mut out) = AudioOut::open(&path, stream, volume, rate) {
                 out.run(rx);
             }
         });
@@ -744,14 +768,18 @@ struct AudioOut {
     client: windows::Win32::Media::Audio::IAudioClient,
     render: windows::Win32::Media::Audio::IAudioRenderClient,
     frames: u32,
-    /// échantillons décodés pas encore joués (entrelacés)
+    /// échantillons décodés pas encore joués (entrelacés), déjà à la vitesse de lecture
     queue: std::collections::VecDeque<f32>,
+    /// la vitesse de lecture, sans changer la hauteur du son
+    stretch: crate::stretch::Stretch,
+    /// morceau décodé, avant le changement de vitesse
+    raw: Vec<f32>,
     volume: f32,
     ended: bool,
 }
 
 impl AudioOut {
-    fn open(path: &Path, stream: u32, volume: f32) -> Option<AudioOut> {
+    fn open(path: &Path, stream: u32, volume: f32, speed: f64) -> Option<AudioOut> {
         use windows::Win32::{
             Media::Audio::{eConsole, eRender, IAudioClient, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX},
             System::Com::{CoCreateInstance, CLSCTX_ALL},
@@ -785,7 +813,8 @@ impl AudioOut {
             client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 2_000_000, 0, &wfx, None).ok()?;
             let frames = client.GetBufferSize().ok()?;
             let render: IAudioRenderClient = client.GetService().ok()?;
-            Some(AudioOut { r, stream, rate, ch: ch as usize, client, render, frames, queue: Default::default(), volume, ended: false })
+            let stretch = crate::stretch::Stretch::new(ch as usize, rate, speed);
+            Some(AudioOut { r, stream, rate, ch: ch as usize, client, render, frames, queue: Default::default(), stretch, raw: Vec::new(), volume, ended: false })
         }
     }
 
@@ -798,6 +827,7 @@ impl AudioOut {
             let _ = self.r.SetCurrentPosition(&windows::core::GUID::zeroed(), &pos);
         }
         self.queue.clear();
+        self.stretch.reset(self.stretch.speed());
         self.ended = false;
         // les premiers morceaux peuvent commencer avant `t` : leur début est sauté
         while !self.ended && self.queue.is_empty() {
@@ -826,7 +856,11 @@ impl AudioOut {
             let all = std::slice::from_raw_parts(p as *const f32, len as usize / 4);
             let skip = from.map(|t| ((t - ts as f64 / 1e7) * self.rate as f64).max(0.0) as usize * self.ch).unwrap_or(0);
             if skip < all.len() {
-                self.queue.extend(&all[skip..]);
+                // à la vitesse de lecture (tel quel à ×1)
+                self.stretch.push(&all[skip..]);
+                self.raw.clear();
+                self.stretch.pull(&mut self.raw);
+                self.queue.extend(&self.raw);
             }
             let _ = buf.Unlock();
         }
@@ -871,9 +905,10 @@ impl AudioOut {
             };
             match c {
                 Some(ACmd::Play(t, at)) => {
-                    self.restart(t + at.elapsed().as_secs_f64());
+                    self.restart(t + at.elapsed().as_secs_f64() * self.stretch.speed());
                     playing = true;
                 }
+                Some(ACmd::Rate(r)) => self.stretch.reset(r),
                 Some(ACmd::Pause) => {
                     unsafe {
                         let _ = self.client.Stop();

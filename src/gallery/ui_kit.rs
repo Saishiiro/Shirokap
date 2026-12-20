@@ -716,18 +716,18 @@ pub(crate) fn close_dropdown(ui: &mut egui::Ui) {
 /// Bouton pilule avec une petite flèche, qui ouvre une liste en dessous. La liste garde une marge
 /// avec les bords de la fenêtre : si elle dépasserait à droite, elle se cale sous le bord droit du bouton.
 /// Les lignes appellent `close_dropdown` pour la refermer (un clic ailleurs ou Échap la ferment aussi).
-pub(crate) fn dropdown(ui: &mut egui::Ui, label: &str, active: bool, add: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn dropdown(ui: &mut egui::Ui, label: &str, active: bool, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let acc = accent_of(ui.visuals());
     // espaces insécables en fin de libellé : ils réservent la place de la flèche dessinée ensuite
     let txt = format!("{label}{ARROW_ROOM}");
     let text: egui::WidgetText = if active { egui::RichText::new(txt).color(on_accent(acc)).into() } else { txt.into() };
-    dropdown_text(ui, text, active, add);
+    dropdown_text(ui, text, active, add)
 }
 
 /// Place réservée à la flèche d'une pastille-menu (espaces insécables).
 const ARROW_ROOM: &str = "\u{00A0}\u{00A0}\u{00A0}\u{00A0}\u{00A0}";
 
-fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: impl FnOnce(&mut egui::Ui)) {
+fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let acc = accent_of(ui.visuals());
     let btn = if active { egui::Button::new(text).fill(acc).stroke(Stroke::NONE) } else { egui::Button::new(text).stroke(Stroke::NONE) };
     let resp = ui.add(btn.min_size(vec2(0.0, 36.0)).rounding(18.0));
@@ -751,7 +751,7 @@ fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: i
     ui.painter().line_segment([c + vec2(-4.0, -2.0 * d), c + vec2(0.0, 2.0 * d)], st);
     ui.painter().line_segment([c + vec2(0.0, 2.0 * d), c + vec2(4.0, -2.0 * d)], st);
     if !open {
-        return;
+        return resp;
     }
     let screen = ctx.screen_rect();
     let margin = 10.0;
@@ -781,6 +781,7 @@ fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: i
     if picked || outside || esc {
         ctx.memory_mut(|m| m.close_popup());
     }
+    resp
 }
 
 /// Ligne d'un menu : icône, libellé, et à droite une coche (option choisie) ou une touche.

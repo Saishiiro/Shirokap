@@ -59,7 +59,7 @@ src/
   mediaedit/
     gifanim.rs   the GIF in the editor: read once, any frame recomposed on demand, the result written as a GIF
     video.rs     the video in the editor: timing of each frame, still frame and timeline thumbnails decoded on demand
-    notes.rs     "Annotate" mode of the editor: drawing tools, editable annotations, their bars under the timeline
+    notes.rs     "Annotate" mode of the editor: drawing tools, editable annotations, their bars under the timeline (rows you move them between), final speed
   montage.rs     edit of an animation or a video, independent of its format: kept pieces, speed, crop, size, annotations, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture (or a clip, a video)
@@ -74,6 +74,7 @@ src/
   vexport.rs     export of an edited video: kept frames re-encoded by Media Foundation (graphics card encoder if any), sound cut with fades, every audio track
   mp4tracks.rs   index of a saved MP4: only the first audio track (the mix) stays the one players play; duration and bitrate of the video
   mp4join.rs     adds the tracks of other MP4 files to an MP4 (Windows' MP4 writer only takes one audio track)
+  stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
@@ -183,7 +184,7 @@ src/
   mediaedit/
     gifanim.rs   le GIF dans l'éditeur : lu une fois, n'importe quelle image recomposée à la demande, le résultat écrit en GIF
     video.rs     la vidéo dans l'éditeur : moment de chaque image, image à l'arrêt et miniatures de la frise décodées à la demande
-    notes.rs     mode « Annoter » de l'éditeur : outils de dessin, annotations modifiables, leurs barres sous la frise
+    notes.rs     mode « Annoter » de l'éditeur : outils de dessin, annotations modifiables, leurs barres sous la frise (des lignes entre lesquelles on les déplace), vitesse finale
   montage.rs     montage d'une animation ou d'une vidéo, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture (ou un clip, une vidéo)
@@ -198,6 +199,7 @@ src/
   vexport.rs     export d'une vidéo modifiée : images gardées réencodées par Media Foundation (encodeur de la carte graphique s'il y en a un), son coupé avec des fondus, toutes les pistes audio
   mp4tracks.rs   index d'un MP4 enregistré : seule la première piste audio (le mélange) reste celle que les lecteurs jouent ; durée et débit de la vidéo
   mp4join.rs     ajoute à un MP4 les pistes d'autres MP4 (celui de Windows n'accepte qu'une piste audio)
+  stretch.rs     change la vitesse d'un son sans changer sa hauteur (WSOLA) : vitesse de lecture de l'éditeur vidéo
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations

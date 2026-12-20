@@ -15,17 +15,29 @@ pub struct Edit {
     pub crop: Option<[u32; 4]>,
     /// taille de sortie par rapport à l'image recadrée (1 = identique)
     pub scale: f32,
-    /// annotations (texte, flèches, flou…), dans l'ordre où elles se superposent
+    /// annotations (texte, flèches, flou…) ; chacune sur sa ligne sous la frise, celles du haut
+    /// dessinées devant
     pub notes: Vec<Note>,
 }
 
 /// Une annotation : ce qu'on dessine, en pixels de la source (avant recadrage et redimensionnement),
-/// et le passage où on la voit : [début, fin) en ms de la source.
+/// le passage où on la voit : [début, fin) en ms de la source, et la ligne de sa barre sous la frise.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Note {
     pub op: crate::annot::Op,
     pub from: u32,
     pub to: u32,
+    /// 0 : la ligne du haut, dessinée devant les autres (comme des calques). Deux annotations d'une même
+    /// ligne ne se chevauchent pas dans le temps ; les lignes ne bougent que si on les déplace.
+    pub lane: u32,
+}
+
+/// Où va la barre d'une annotation qu'on lâche : sur une ligne, ou sur une nouvelle ligne insérée à
+/// cette place (celles d'en dessous descendent d'un cran).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum LaneDrop {
+    On(u32),
+    Insert(u32),
 }
 
 /// Une image de la sortie : quelle image de la source, quand elle commence (ms de montage, avant la
@@ -170,9 +182,94 @@ impl Edit {
         *self == Edit::new(total)
     }
 
-    /// Les annotations visibles au temps `t` de la source (dans l'ordre où elles se superposent).
-    pub fn notes_at(&self, t: u32) -> impl Iterator<Item = &Note> {
-        self.notes.iter().filter(move |n| n.from <= t && t < n.to)
+    /// Les annotations visibles au temps `t` de la source, dans l'ordre où les dessiner : de la ligne
+    /// du bas (derrière) à celle du haut (devant).
+    pub fn notes_at(&self, t: u32) -> Vec<&Note> {
+        let mut v: Vec<&Note> = self.notes.iter().filter(|n| n.from <= t && t < n.to).collect();
+        v.sort_by_key(|n| std::cmp::Reverse(n.lane));
+        v
+    }
+
+    /// Nombre de lignes de barres d'annotations.
+    pub fn lane_count(&self) -> u32 {
+        self.notes.iter().map(|n| n.lane + 1).max().unwrap_or(0)
+    }
+
+    /// Le passage [from, to) tient sur la ligne `lane` sans chevaucher une autre annotation (que
+    /// `skip`) ?
+    pub fn lane_fits(&self, lane: u32, from: u32, to: u32, skip: Option<usize>) -> bool {
+        self.notes.iter().enumerate().all(|(i, n)| Some(i) == skip || n.lane != lane || n.to <= from || n.from >= to)
+    }
+
+    /// Ajoute une annotation devant les autres : sur la ligne du haut si elle y a la place, sinon sur
+    /// une nouvelle ligne ajoutée en haut. Renvoie son numéro.
+    pub fn add_note(&mut self, op: crate::annot::Op, from: u32, to: u32) -> usize {
+        if !self.lane_fits(0, from, to, None) {
+            for n in &mut self.notes {
+                n.lane += 1;
+            }
+        }
+        self.notes.push(Note { op, from, to, lane: 0 });
+        self.notes.len() - 1
+    }
+
+    /// Où irait l'annotation `i`, avec le passage [from, to), lâchée à la hauteur `f` (en lignes depuis
+    /// le haut : 1,5 = au milieu de la deuxième) : sur cette ligne si elle y tient ; sinon sur une
+    /// nouvelle ligne juste au-dessus (moitié haute) ou juste en dessous (moitié basse). Sous la
+    /// dernière ligne : une nouvelle ligne en bas.
+    pub fn drop_at(&self, i: usize, f: f32, from: u32, to: u32) -> LaneDrop {
+        let count = self.lane_count();
+        let f = f.max(0.0);
+        let l = f.floor() as u32;
+        if l >= count {
+            LaneDrop::Insert(count)
+        } else if self.lane_fits(l, from, to, Some(i)) {
+            LaneDrop::On(l)
+        } else if f.fract() < 0.5 {
+            LaneDrop::Insert(l)
+        } else {
+            LaneDrop::Insert(l + 1)
+        }
+    }
+
+    /// Pose l'annotation `i` (son passage déjà changé) selon `d`, puis enlève les lignes restées vides.
+    pub fn place_note(&mut self, i: usize, d: LaneDrop) {
+        match d {
+            LaneDrop::On(l) => self.notes[i].lane = l,
+            LaneDrop::Insert(l) => {
+                for (k, n) in self.notes.iter_mut().enumerate() {
+                    if k != i && n.lane >= l {
+                        n.lane += 1;
+                    }
+                }
+                self.notes[i].lane = l;
+            }
+        }
+        self.compact_lanes();
+    }
+
+    /// La ligne de l'annotation `i` après avoir changé son passage (en tirant un de ses bouts) : la
+    /// sienne si elle y tient encore, sinon une nouvelle ligne à sa place (les autres descendent).
+    pub fn keep_lane(&mut self, i: usize) {
+        let n = &self.notes[i];
+        let d = if self.lane_fits(n.lane, n.from, n.to, Some(i)) { LaneDrop::On(n.lane) } else { LaneDrop::Insert(n.lane) };
+        self.place_note(i, d);
+    }
+
+    /// Enlève l'annotation `i` (sa ligne disparaît si elle y était seule).
+    pub fn remove_note(&mut self, i: usize) {
+        self.notes.remove(i);
+        self.compact_lanes();
+    }
+
+    /// Enlève les lignes vides : celles d'en dessous remontent, sans changer d'ordre.
+    pub fn compact_lanes(&mut self) {
+        let mut used: Vec<u32> = self.notes.iter().map(|n| n.lane).collect();
+        used.sort_unstable();
+        used.dedup();
+        for n in &mut self.notes {
+            n.lane = used.partition_point(|&u| u < n.lane) as u32;
+        }
     }
 }
 
@@ -222,5 +319,84 @@ impl History {
 
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(n: u32) -> crate::annot::Op {
+        crate::annot::Op::Step { pos: eframe::egui::pos2(0.0, 0.0), n, col: [0, 0, 0], size: 1.0 }
+    }
+
+    fn lanes(e: &Edit) -> Vec<u32> {
+        e.notes.iter().map(|n| n.lane).collect()
+    }
+
+    #[test]
+    fn new_notes_go_in_front() {
+        let mut e = Edit::new(10_000);
+        e.add_note(step(1), 0, 10_000);
+        e.add_note(step(2), 0, 10_000);
+        e.add_note(step(3), 0, 10_000);
+        // la plus récente en haut, donc devant ; aucune ligne cachée
+        assert_eq!(lanes(&e), [2, 1, 0]);
+        assert_eq!(e.lane_count(), 3);
+        let order: Vec<_> = e.notes_at(500).iter().map(|n| n.op.clone()).collect();
+        assert_eq!(order, [step(1), step(2), step(3)]);
+        // une courte qui a la place sur la ligne du haut y va
+        let mut e = Edit::new(10_000);
+        e.add_note(step(1), 0, 2_000);
+        e.add_note(step(2), 5_000, 8_000);
+        assert_eq!(lanes(&e), [0, 0]);
+    }
+
+    #[test]
+    fn dropping_a_bar() {
+        let mut e = Edit::new(10_000);
+        e.add_note(step(1), 0, 4_000); // 2
+        e.add_note(step(2), 0, 4_000); // 1
+        e.add_note(step(3), 0, 4_000); // 0
+        assert_eq!(lanes(&e), [2, 1, 0]);
+        // la 3 (ligne 0) passe après la 1 (ligne 2) dans le temps : elle y tient
+        e.notes[2].from = 5_000;
+        e.notes[2].to = 9_000;
+        assert_eq!(e.drop_at(2, 2.4, 5_000, 9_000), LaneDrop::On(2));
+        e.place_note(2, LaneDrop::On(2));
+        // la ligne du haut, vide, disparaît : les autres remontent sans changer d'ordre
+        assert_eq!(lanes(&e), [1, 0, 1]);
+        // lâchée sur une ligne où elle chevauche : une nouvelle ligne au-dessus (moitié haute)…
+        let mut f = e.clone();
+        assert_eq!(f.drop_at(1, 1.2, 0, 4_000), LaneDrop::Insert(1));
+        f.place_note(1, LaneDrop::Insert(1));
+        assert_eq!(lanes(&f), [1, 0, 1]); // seule sur sa ligne : rien ne change
+        // …ou en dessous (moitié basse)
+        let mut f = e.clone();
+        f.notes[2].from = 1_000; // chevauche la 1 sur la ligne 1
+        assert_eq!(f.drop_at(2, 1.7, 1_000, 9_000), LaneDrop::Insert(2));
+        f.place_note(2, LaneDrop::Insert(2));
+        assert_eq!(lanes(&f), [1, 0, 2]);
+        // sous la dernière ligne : une nouvelle ligne en bas
+        assert_eq!(e.drop_at(1, 5.0, 0, 4_000), LaneDrop::Insert(2));
+        let mut f = e.clone();
+        f.place_note(1, LaneDrop::Insert(2));
+        assert_eq!(lanes(&f), [0, 1, 0]);
+    }
+
+    #[test]
+    fn stretching_a_bar_over_another() {
+        let mut e = Edit::new(10_000);
+        e.add_note(step(1), 0, 3_000);
+        e.add_note(step(2), 5_000, 9_000);
+        e.add_note(step(3), 0, 10_000);
+        assert_eq!(lanes(&e), [1, 1, 0]);
+        // la 1 s'allonge jusque sous la 2 : elle garde sa place, une ligne s'insère, les autres descendent
+        e.notes[0].to = 6_000;
+        e.keep_lane(0);
+        assert_eq!(lanes(&e), [1, 2, 0]);
+        // enlever la 2 : sa ligne disparaît
+        e.remove_note(1);
+        assert_eq!(lanes(&e), [1, 0]);
     }
 }

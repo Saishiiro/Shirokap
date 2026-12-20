@@ -33,6 +33,7 @@ mod picker;
 mod pin;
 mod preview;
 mod region;
+mod stretch;
 mod toast;
 mod trayui;
 mod vaudio;

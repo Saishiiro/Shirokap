@@ -30,7 +30,7 @@ mod gifanim;
 mod notes;
 mod video;
 use gifanim::{Anim, Count, State};
-use notes::{ATool, NDrag, Typing, LANES_SHOWN};
+use notes::{ATool, NDrag, Typing, LANES_SHOWN, LANE_H};
 
 /// Ce qu'on modifie : un GIF (tout en mémoire) ou une vidéo (décodée à la demande). La taille et le
 /// début et la durée de chaque image (ms) sont communs : le montage, la frise et les annotations ne
@@ -134,6 +134,8 @@ struct Live {
     shown: Option<usize>,
     /// volume appliqué au lecteur
     vol: Option<f32>,
+    /// vitesse de lecture appliquée au lecteur
+    rate: Option<f32>,
     t0: f64,
 }
 
@@ -159,11 +161,16 @@ struct Cropping {
 enum Drag {
     /// déplacer la tête de lecture
     Seek,
-    /// tirer un bord du morceau (le gauche si vrai) ; le montage d'avant, pour annuler le glisser en une fois
-    Edge(usize, bool, Edit),
-    /// la barre d'une annotation sous la frise : la déplacer (0), tirer son début (1) ou sa fin (2) ;
-    /// où on l'a attrapée (ms depuis son début) et le montage d'avant
-    Bar(usize, u8, f32, Edit),
+    /// tirer un bord du morceau (le gauche si vrai) ; le montage d'avant, pour annuler le glisser en une
+    /// fois ; où était la tête de lecture au début (le bord s'y aimante : pas à la tête de lecture qui le
+    /// suit pendant le glisser, sinon le bord droit, qui la met une image avant lui, recule sans fin)
+    Edge(usize, bool, Edit, u32),
+    /// la barre d'une annotation sous la frise : la déplacer (0, dans le temps et d'une ligne à
+    /// l'autre), tirer son début (1) ou sa fin (2) ; où on l'a attrapée (ms depuis son début, pixels
+    /// depuis son haut) et le montage d'avant
+    Bar(usize, u8, f32, f32, Edit),
+    /// le curseur de la barre de défilement des lignes d'annotations (où on l'a attrapé, depuis son haut)
+    Scroll(f32),
 }
 
 pub struct MediaEdit {
@@ -204,6 +211,13 @@ pub struct MediaEdit {
     ndrag: Option<NDrag>,
     typing: Option<Typing>,
     lane_scroll: usize, // première ligne visible des barres d'annotations
+    /// barre d'annotation qu'on déplace : laquelle, où elle ira, et le haut de la barre qui suit la souris
+    bar_drop: Option<(usize, crate::montage::LaneDrop, f32)>,
+    /// dernier défilement automatique des lignes (en tirant une barre au-delà du haut ou du bas)
+    lane_tick: f64,
+    /// vitesse de lecture dans l'éditeur (pour regarder plus vite ou plus lentement ; ne change pas le
+    /// fichier)
+    rate: f32,
     // poids
     orig: u64,
     est: Option<u64>,
@@ -279,6 +293,9 @@ impl MediaEdit {
             ndrag: None,
             typing: None,
             lane_scroll: 0,
+            bar_drop: None,
+            lane_tick: 0.0,
+            rate: 1.0,
             cropping: None,
             orig: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             est: None,
@@ -415,7 +432,9 @@ impl MediaEdit {
         }
         // les annotations visibles à cette image, dessinées sur les pixels comme dans le fichier final
         let t = an.start[src];
-        let active: Vec<Note> = self.edit.notes.iter().enumerate().filter(|(i, n)| Some(*i) != skip && n.from <= t && t < n.to).map(|(_, n)| n.clone()).collect();
+        // (de la ligne du bas, derrière, à celle du haut, devant)
+        let mut active: Vec<Note> = self.edit.notes.iter().enumerate().filter(|(i, n)| Some(*i) != skip && n.from <= t && t < n.to).map(|(_, n)| n.clone()).collect();
+        active.sort_by_key(|n| std::cmp::Reverse(n.lane));
         let key = (src, active);
         if self.tex.is_some() && self.tex_key.as_ref() == Some(&key) {
             return;
@@ -545,7 +564,7 @@ impl MediaEdit {
         }
         let start = Arc::new(an.start.clone());
         let (stills, thumbs) = (video::Stills::open(&self.path, start.clone(), v.t0), video::Thumbs::open(&self.path, start, v.t0));
-        self.live = Some(Live { stills, thumbs, player: Player::open(&self.path, 0.0), shown: None, vol: None, t0: v.t0 });
+        self.live = Some(Live { stills, thumbs, player: Player::open(&self.path, 0.0), shown: None, vol: None, rate: None, t0: v.t0 });
     }
 
     /// Les fenêtres de l'export d'une vidéo : le choix du format, puis la progression (avec « Annuler »).
@@ -817,6 +836,10 @@ impl MediaEdit {
             pl.set_volume(v);
             live.vol = Some(v);
         }
+        if live.rate != Some(self.rate) {
+            pl.set_rate(self.rate as f64);
+            live.rate = Some(self.rate);
+        }
         if !self.playing {
             if pl.playing() {
                 pl.pause();
@@ -848,9 +871,10 @@ impl MediaEdit {
         self.next_at = Instant::now() + self.dur(p);
     }
 
-    /// Durée d'affichage d'une image du montage, vitesse comprise.
+    /// Durée d'affichage d'une image du montage : vitesse du fichier, et celle de la lecture dans
+    /// l'éditeur.
     fn dur(&self, i: usize) -> Duration {
-        let ms = self.frames.get(i).map(|f| f.dur).unwrap_or(100) as f32 / self.edit.speed;
+        let ms = self.frames.get(i).map(|f| f.dur).unwrap_or(100) as f32 / (self.edit.speed * self.rate);
         Duration::from_millis(ms.max(10.0) as u64)
     }
 
@@ -933,7 +957,7 @@ impl MediaEdit {
                         let start = Arc::new(an.start.clone());
                         let (stills, thumbs) = (video::Stills::open(&self.path, start.clone(), t0), video::Thumbs::open(&self.path, start, t0));
                         log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
-                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, t0 });
+                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, t0 });
                     }
                     self.anim = Some(Arc::new(an));
                     self.loading = None;
@@ -1006,28 +1030,10 @@ impl MediaEdit {
                         let can_del = self.sel.is_some() && self.edit.pieces.len() > 1;
                         let tip = if can_del { tr("Enlever le morceau choisi : le reste se recolle (Suppr)") } else { tr("Choisis d'abord un morceau sur la frise") };
                         do_delete = ui.add_enabled_ui(can_del, |ui| pill(ui, icons::TRASH, tr("Supprimer"))).inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked();
-                        // vidéo : vitesse, recadrage, taille et annotations arrivent dans les étapes suivantes
+                        // vidéo : recadrage, taille et annotations arrivent dans les étapes suivantes
                         if self.video {
                             return;
                         }
-                        // vitesse : curseur et valeur précise
-                        let sp = format!("{}  {} ×{}", icons::SPEED, tr("Vitesse"), trim_num(self.edit.speed));
-                        dropdown(ui, &sp, self.edit.speed != 1.0, |ui| {
-                            ui.set_min_width(260.0);
-                            let mut v = self.edit.speed;
-                            ui.horizontal(|ui| {
-                                ui.add(egui::Slider::new(&mut v, SPEED_MIN..=SPEED_MAX).logarithmic(true).show_value(false));
-                                ui.add(egui::DragValue::new(&mut v).range(SPEED_MIN..=SPEED_MAX).speed(0.01).fixed_decimals(2).prefix("×"));
-                            });
-                            if ui.add_enabled(v != 1.0, egui::Button::new("×1")).on_hover_text(tr("Vitesse normale")).clicked() {
-                                v = 1.0;
-                            }
-                            if (v - self.edit.speed).abs() > 1e-4 {
-                                let mut e = self.edit.clone();
-                                e.speed = (v * 100.0).round() / 100.0;
-                                self.change(e, "speed");
-                            }
-                        });
                         do_crop = pill(ui, icons::CROP, tr("Recadrer")).on_hover_text(tr("Garder seulement une partie de l'image")).clicked();
                         // taille : pourcentages ou largeur en pixels (jamais plus grand que l'image recadrée)
                         let (ow, oh) = self.edit.out_size(w, h);
@@ -1063,7 +1069,7 @@ impl MediaEdit {
                                 self.change(e, "scale");
                             }
                         });
-                        if pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Texte, flèches, formes, flou… sur tout le GIF ou un passage")).clicked() {
+                        if pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale")).clicked() {
                             self.annot = true;
                             self.playing = false;
                         }
@@ -1473,7 +1479,9 @@ impl MediaEdit {
         let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
         // vidéo : le bouton muet et le curseur de volume après le temps
         let sound = if an.is_video() { 16.0 + 35.0 + crate::gallery::vplayer::VOLUME_W + 8.0 } else { 0.0 };
-        let w = pad * 2.0 + b * 6.0 + play + gap * 7.0 + tw + 8.0 + sound;
+        // la vitesse de lecture, après le temps
+        let rate_w = 52.0;
+        let w = pad * 2.0 + b * 6.0 + play + gap * 7.0 + tw + 14.0 + rate_w + sound;
         let bar = Rect::from_center_size(row.center(), vec2(w, 52.0));
         let p = ui.painter();
         p.rect_filled(bar, 26.0, fill);
@@ -1517,6 +1525,38 @@ impl MediaEdit {
             }
         }
         ui.painter().text(pos2(x + 2.0, bar.center().y), Align2::LEFT_CENTER, time, FontId::monospace(13.0), text);
+        // vitesse de lecture dans l'éditeur : pour regarder plus vite ou plus lentement (le fichier garde
+        // la sienne, réglée dans « Annoter »)
+        let rr = Rect::from_center_size(pos2(x + tw + 12.0 + rate_w / 2.0, bar.center().y), vec2(rate_w, 30.0));
+        let resp = ui.interact(rr, ui.id().with("gif_rate"), if ready { Sense::click() } else { Sense::hover() });
+        let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), 0.12);
+        let changed = self.rate != 1.0;
+        let p = ui.painter();
+        if changed {
+            p.rect_filled(rr, 15.0, acc.lerp_to_gamma(crate::picker::on_accent(acc), 0.12 * hov));
+        } else {
+            p.rect_filled(rr, 15.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(0.35 + 0.65 * hov));
+            p.rect_stroke(rr, 15.0, Stroke::new(1.0_f32, text.gamma_multiply(0.35)));
+        }
+        let fg = if changed { crate::picker::on_accent(acc) } else if ready { text } else { v.weak_text_color() };
+        p.text(rr.center(), Align2::CENTER_CENTER, format!("×{}", trim_num(self.rate)), FontId::proportional(13.5), fg);
+        if ready && resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let pop = ui.make_persistent_id("gif_rate_pop");
+        if resp.clicked() {
+            ui.memory_mut(|m| m.toggle_popup(pop));
+        }
+        let resp = if ui.memory(|m| m.is_popup_open(pop)) { resp } else { resp.on_hover_text(tr("Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)")) };
+        egui::popup::popup_above_or_below_widget(ui, pop, &resp, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+            ui.set_min_width(170.0);
+            ui.label(egui::RichText::new(tr("Lecture dans l'éditeur")).size(12.0).color(ui.visuals().weak_text_color()));
+            for r in [0.25, 0.5, 0.75, 1.0, 1.5, 2.0] {
+                if menu_item(ui, "", &format!("×{}", trim_num(r)), self.rate == r, "").clicked() {
+                    self.rate = r;
+                }
+            }
+        });
         if sound > 0.0 {
             // le fond du curseur se voit sur la pilule, quel que soit le thème
             let p = ui.painter().clone();
@@ -1556,10 +1596,11 @@ impl MediaEdit {
                     self.zoom_view(an, zoom, self.view.0 + frac * self.view.1, frac);
                 }
                 let d = if scroll.x.abs() > scroll.y.abs() { scroll.x } else { scroll.y };
-                if lanes.contains(p) && self.lanes().1 > LANES_SHOWN {
+                let n_lanes = self.lane_view().0;
+                if lanes.expand2(vec2(16.0, 0.0)).contains(p) && n_lanes > LANES_SHOWN {
                     // au-dessus des barres d'annotations (plus de lignes qu'il n'en tient) : faire défiler les lignes
                     if scroll.y.abs() > 0.5 {
-                        let max = self.lanes().1 - LANES_SHOWN;
+                        let max = n_lanes - LANES_SHOWN;
                         self.lane_scroll = if scroll.y < 0.0 { (self.lane_scroll + 1).min(max) } else { self.lane_scroll.saturating_sub(1) };
                     }
                 } else if d != 0.0 && self.view.1 < total {
@@ -1643,6 +1684,7 @@ impl MediaEdit {
                     Some(Drag::Seek) => CursorIcon::Grabbing,
                     Some(Drag::Edge(..)) | Some(Drag::Bar(_, 1 | 2, ..)) => CursorIcon::ResizeHorizontal,
                     Some(Drag::Bar(..)) => CursorIcon::Grabbing,
+                    Some(Drag::Scroll(_)) => CursorIcon::Default,
                     None if on_bar == Some(true) => CursorIcon::ResizeHorizontal,
                     None if on_bar == Some(false) => CursorIcon::Grab,
                     None if lanes.contains(p) => CursorIcon::Default,
@@ -1660,7 +1702,12 @@ impl MediaEdit {
                     // la lecture s'arrête le temps du glisser ; pour la tête de lecture, elle reprend après
                     let was = self.playing;
                     self.playing = false;
-                    if lanes.contains(p) {
+                    if let Some(thumb) = self.lane_scrollbar(lanes).filter(|(rail, _)| rail.expand2(vec2(3.0, 0.0)).contains(p)).map(|(_, t)| t) {
+                        // la barre de défilement des lignes : on attrape le curseur (ailleurs sur le rail,
+                        // il y saute)
+                        let grab = if thumb.contains(p) { p.y - thumb.top() } else { thumb.height() / 2.0 };
+                        self.drag = Some(Drag::Scroll(grab));
+                    } else if lanes.contains(p) {
                         // une barre d'annotation : la choisir (mode Annoter), puis la déplacer ou tirer un bout
                         if let Some(&(i, r)) = bars.iter().find(|(_, r)| r.contains(p)) {
                             let part = if Some(i) != self.nsel {
@@ -1673,14 +1720,14 @@ impl MediaEdit {
                                 0
                             };
                             let from = self.edit.notes[i].from;
-                            self.drag = Some(Drag::Bar(i, part, t_of(p.x) - from as f32, self.edit.clone()));
+                            self.drag = Some(Drag::Bar(i, part, t_of(p.x) - from as f32, p.y - r.top(), self.edit.clone()));
                             self.select_note(i, an);
                         } else {
                             self.nsel = None; // clic dans le vide : plus rien de choisi
                         }
                     } else {
                         self.drag = Some(match grip_at(&self.edit, self.sel, p) {
-                            Some((i, left)) if !on_knob(p) => Drag::Edge(i, left, self.edit.clone()),
+                            Some((i, left)) if !on_knob(p) => Drag::Edge(i, left, self.edit.clone(), head),
                             _ => {
                                 self.resume = was;
                                 Drag::Seek
@@ -1699,11 +1746,12 @@ impl MediaEdit {
                     }
                     self.cur = frame_of(an, t as u32);
                 }
-                (Some(Drag::Edge(i, left, _)), Some(p)) if down => {
-                    let (i, left) = (*i, *left);
+                (Some(Drag::Edge(i, left, _, head0)), Some(p)) if down => {
+                    let (i, left, head0) = (*i, *left, *head0);
                     let (lo, hi) = self.edit.edge_range(i, left, an.total);
-                    // sur le bord d'image le plus proche, ou sur la tête de lecture si elle est tout près
-                    let mut t = if (x_of(head as f32) - p.x).abs() <= 8.0 { head } else { boundary(an, t_of(p.x)) };
+                    // sur le bord d'image le plus proche, ou sur la tête de lecture (là où elle était avant
+                    // le glisser) si elle est tout près
+                    let mut t = if (x_of(head0 as f32) - p.x).abs() <= 8.0 { head0 } else { boundary(an, t_of(p.x)) };
                     t = t.clamp(lo, hi);
                     if left {
                         t = an.start[frame_of(an, t)].max(lo);
@@ -1717,8 +1765,15 @@ impl MediaEdit {
                     // l'image montrée est celle du bord : la première gardée, ou la dernière
                     self.cur = if left { frame_of(an, t) } else { frame_of(an, t - 1) };
                 }
-                (Some(Drag::Bar(i, part, grab, _)), Some(p)) if down => {
-                    let (i, part, grab) = (*i, *part, *grab);
+                (Some(Drag::Scroll(grab)), Some(p)) if down => {
+                    if let Some((rail, thumb)) = self.lane_scrollbar(lanes) {
+                        let max = self.lane_view().0 - LANES_SHOWN;
+                        let f = (p.y - grab - rail.top()) / (rail.height() - thumb.height()).max(1.0);
+                        self.lane_scroll = (f.clamp(0.0, 1.0) * max as f32).round() as usize;
+                    }
+                }
+                (Some(Drag::Bar(i, part, grab, dy, _)), Some(p)) if down => {
+                    let (i, part, grab, dy) = (*i, *part, *grab, *dy);
                     // aimantée à la tête de lecture et aux bords des morceaux, sinon au bord d'image le plus proche
                     let snap = |x: f32, t: f32| -> u32 {
                         let near = std::iter::once(head).chain(self.edit.pieces.iter().flat_map(|&(a, b)| [a, b])).find(|&e| (x_of(e as f32) - x).abs() <= 8.0);
@@ -1738,14 +1793,45 @@ impl MediaEdit {
                     };
                     let n = &mut self.edit.notes[i];
                     (n.from, n.to) = (nf, nt);
+                    if part == 0 {
+                        // d'une ligne à l'autre : là où est le milieu de la barre qui suit la souris ; tirée
+                        // au-delà du haut ou du bas, les lignes défilent
+                        let top = p.y - dy;
+                        let (n_lanes, scroll) = self.lane_view();
+                        let mid = top + (LANE_H - 2.0) / 2.0;
+                        let now = ui.input(|i| i.time);
+                        if n_lanes > LANES_SHOWN && now - self.lane_tick > 0.15 {
+                            if mid < lanes.top() && scroll > 0 {
+                                self.lane_scroll = scroll - 1;
+                                self.lane_tick = now;
+                            } else if mid > lanes.bottom() && scroll + LANES_SHOWN < n_lanes {
+                                self.lane_scroll = scroll + 1;
+                                self.lane_tick = now;
+                            }
+                            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+                        }
+                        let f = (mid - lanes.top()) / LANE_H + self.lane_view().1 as f32;
+                        self.bar_drop = Some((i, self.edit.drop_at(i, f, nf, nt), top));
+                    }
                 }
                 _ => {}
             }
             if !down {
                 // poignée ou barre relâchée : une seule étape à annuler pour tout le glisser
                 match self.drag.take() {
-                    Some(Drag::Edge(_, _, before)) if before != self.edit => self.hist.commit(&before, "trim"),
-                    Some(Drag::Bar(_, _, _, before)) if before != self.edit => self.hist.commit(&before, "range"),
+                    Some(Drag::Edge(_, _, before, _)) if before != self.edit => self.hist.commit(&before, "trim"),
+                    Some(Drag::Bar(i, part, _, _, before)) => {
+                        // sa ligne : là où on l'a lâchée, ou la sienne si elle y tient encore (sinon une
+                        // nouvelle à sa place)
+                        match self.bar_drop.take() {
+                            Some((_, d, _)) if part == 0 => self.edit.place_note(i, d),
+                            _ => self.edit.keep_lane(i),
+                        }
+                        self.show_lane(i);
+                        if before != self.edit {
+                            self.hist.commit(&before, "range");
+                        }
+                    }
                     // tête de lecture lâchée pendant une lecture : elle reprend de là
                     Some(Drag::Seek) if std::mem::take(&mut self.resume) => self.toggle_play(),
                     _ => {}
@@ -1899,7 +1985,7 @@ impl MediaEdit {
         }
 
         // barres des annotations
-        self.draw_bars(ui, &p, lanes, &self.bar_rects(lanes, &x_of));
+        self.draw_bars(ui, &p, lanes, &self.bar_rects(lanes, &x_of), &x_of);
 
         // tête de lecture : trait blanc bordé de noir, lisible sur n'importe quel fond, et sa poignée en
         // haut (onglet pointé vers la frise, deux traits pour dire qu'on peut l'attraper)

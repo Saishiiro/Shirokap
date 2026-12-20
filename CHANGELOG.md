@@ -11,6 +11,9 @@
 - **Same duration everywhere for a video**: the viewer's playback bar rounds it like the thumbnail and the header (1:24, not 1:23 on one side and 1:24 on the other).
 - **Undo and redo easier to see** in the editor: a larger icon that stands out on every theme, still visible when there is nothing to undo.
 - **"Cut" above the timeline cuts at the playhead**: clicking the bubble also moved the playhead under it first, so the cut landed a little further (GIF editor too).
+- **Annotation bars you place yourself** (GIF editor, and the video editor when it gets annotations): each annotation keeps its own row under the timeline. Drag a bar left or right to change when it shows, up or down to change its row; dropped on a row where it would overlap another one, a new row is inserted there and the others move down. Rows never rearrange themselves, an empty row disappears, and all the rows are shown (past five, a scroll bar on the right, or the wheel). The rows are layers: the top one is drawn in front. A new annotation goes on top, in front of the others. Until now the rows were rebuilt after every change, and past four of them some were hidden.
+- **Playback speed in the editor** (×0.25 to ×2, button next to the time): to watch faster or slower without changing the file; for a video, the sound follows without getting higher or lower. The speed of the saved GIF moves to "Annotate", as "Final speed", with what it changes.
+- **The right edge of a piece no longer jitters** while you drag it with the mouse still: it snapped to the playhead, which follows it one frame behind.
 
 ### 1.5.2 — December 2026
 
@@ -312,6 +315,9 @@ First stable release.
 - **La même durée partout pour une vidéo** : la barre de lecture de la visionneuse l'arrondit comme la vignette et l'en-tête (1:24, plus 1:23 d'un côté et 1:24 de l'autre).
 - **Annuler et rétablir plus visibles** dans l'éditeur : une icône plus grande, bien lisible sur tous les thèmes, et qui se voit encore quand il n'y a rien à annuler.
 - **« Couper » au-dessus de la frise coupe à la tête de lecture** : un clic sur la bulle déplaçait d'abord la tête de lecture sous elle, et la coupe tombait un peu plus loin (dans l'éditeur de GIF aussi).
+- **Des barres d'annotations qu'on place soi-même** (éditeur de GIF, et l'éditeur vidéo quand il aura les annotations) : chaque annotation garde sa ligne sous la frise. On fait glisser une barre à gauche ou à droite pour changer quand elle se voit, en haut ou en bas pour changer de ligne ; lâchée sur une ligne où elle en chevaucherait une autre, une nouvelle ligne s'insère là et les autres descendent. Les lignes ne se réarrangent jamais toutes seules, une ligne vide disparaît, et toutes les lignes sont montrées (au-delà de cinq, une barre de défilement à droite, ou la molette). Les lignes sont des calques : celle du haut est dessinée devant. Une nouvelle annotation va en haut, devant les autres. Jusqu'ici les lignes étaient refaites à chaque changement, et au-delà de quatre certaines étaient cachées.
+- **Vitesse de lecture dans l'éditeur** (×0,25 à ×2, bouton à côté du temps) : pour regarder plus vite ou plus lentement sans changer le fichier ; pour une vidéo, le son suit sans devenir plus aigu ni plus grave. La vitesse du GIF enregistré passe dans « Annoter », sous le nom « Vitesse finale », avec ce qu'elle change.
+- **Le bord droit d'un morceau ne tremble plus** quand on le tire, souris immobile : il s'aimantait à la tête de lecture, qui le suit une image derrière.
 
 ### 1.5.2 — décembre 2026
 

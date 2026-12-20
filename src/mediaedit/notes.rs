@@ -6,9 +6,9 @@ use super::*;
 use crate::annot::{op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, Op, SHAPES};
 use crate::picker::{color_button, on_accent};
 
-/// Lignes de barres d'annotations visibles sous la frise (au-delà, elles défilent à la molette).
-pub(super) const LANES_SHOWN: usize = 4;
-const LANE_H: f32 = 20.0;
+/// Lignes de barres d'annotations visibles sous la frise (au-delà, une barre de défilement à droite).
+pub(super) const LANES_SHOWN: usize = 5;
+pub(super) const LANE_H: f32 = 20.0;
 
 /// Outils du mode « Annoter ».
 #[derive(Clone, Copy, PartialEq)]
@@ -69,43 +69,46 @@ impl MediaEdit {
             self.tool = ATool::Select;
         }
         self.playing = false;
+        self.show_lane(i);
+    }
+
+    /// Fait défiler les lignes de barres pour que celle de l'annotation `i` se voie.
+    pub(super) fn show_lane(&mut self, i: usize) {
+        let Some(l) = self.edit.notes.get(i).map(|n| n.lane as usize) else { return };
+        if l < self.lane_scroll {
+            self.lane_scroll = l;
+        } else if l >= self.lane_scroll + LANES_SHOWN {
+            self.lane_scroll = l + 1 - LANES_SHOWN;
+        }
     }
 
     pub(super) fn delete_note(&mut self) {
         let Some(i) = self.nsel.filter(|&i| i < self.edit.notes.len()) else { return };
         let mut e = self.edit.clone();
-        e.notes.remove(i);
+        e.remove_note(i);
         self.change(e, "delete-note");
         self.nsel = None;
     }
 
-    /// Ajoute une annotation, visible sur tout le GIF, et la choisit.
+    /// Ajoute une annotation, visible sur tout le GIF, devant les autres (en haut des lignes), et la
+    /// choisit.
     fn add_note(&mut self, op: Op, total: u32) {
         let mut e = self.edit.clone();
-        e.notes.push(Note { op, from: 0, to: total });
+        let i = e.add_note(op, 0, total);
         self.change(e, "note");
-        self.nsel = Some(self.edit.notes.len() - 1);
+        self.nsel = Some(i);
+        self.lane_scroll = 0;
     }
 
-    /// Ligne de chaque annotation sous la frise (la première où elle ne chevauche aucune autre dans le
-    /// temps), et le nombre de lignes.
-    pub(super) fn lanes(&self) -> (Vec<usize>, usize) {
-        let mut rows: Vec<Vec<(u32, u32)>> = Vec::new();
-        let mut lane_of = Vec::with_capacity(self.edit.notes.len());
-        for n in &self.edit.notes {
-            let l = (0..=rows.len()).find(|&l| l == rows.len() || rows[l].iter().all(|&(a, b)| n.to <= a || n.from >= b)).unwrap_or(0);
-            if l == rows.len() {
-                rows.push(Vec::new());
-            }
-            rows[l].push((n.from, n.to));
-            lane_of.push(l);
-        }
-        (lane_of, rows.len())
+    /// Lignes de barres d'annotations, et la première montrée.
+    pub(super) fn lane_view(&self) -> (usize, usize) {
+        let n = self.edit.lane_count() as usize;
+        (n, self.lane_scroll.min(n.saturating_sub(LANES_SHOWN)))
     }
 
     /// Hauteur des barres d'annotations sous la frise (rien s'il n'y a pas d'annotation).
     pub(super) fn lanes_height(&self) -> f32 {
-        let n = self.lanes().1.min(LANES_SHOWN);
+        let n = self.lane_view().0.min(LANES_SHOWN);
         if n == 0 {
             0.0
         } else {
@@ -115,25 +118,39 @@ impl MediaEdit {
 
     /// Rectangle de la barre de chaque annotation visible sous la frise.
     pub(super) fn bar_rects(&self, lanes: Rect, x_of: &dyn Fn(f32) -> f32) -> Vec<(usize, Rect)> {
-        let (lane_of, n) = self.lanes();
-        let scroll = self.lane_scroll.min(n.saturating_sub(LANES_SHOWN));
+        let (_, scroll) = self.lane_view();
         self.edit
             .notes
             .iter()
             .enumerate()
-            .filter(|(i, _)| lane_of[*i] >= scroll && lane_of[*i] < scroll + LANES_SHOWN)
-            .map(|(i, n)| {
-                let y = lanes.top() + (lane_of[i] - scroll) as f32 * LANE_H;
-                let r = Rect::from_min_max(pos2(x_of(n.from as f32), y + 1.0), pos2(x_of(n.to as f32), y + LANE_H - 3.0));
-                (i, Rect::from_min_max(pos2(r.left().max(lanes.left() - 4.0), r.top()), pos2(r.right().min(lanes.right() + 4.0), r.bottom())))
-            })
+            .filter(|(_, n)| (n.lane as usize) >= scroll && (n.lane as usize) < scroll + LANES_SHOWN)
+            .map(|(i, n)| (i, self.bar_rect(lanes, x_of, n, lanes.top() + (n.lane as usize - scroll) as f32 * LANE_H)))
             .filter(|(_, r)| r.width() > 0.5)
             .collect()
     }
 
-    /// Dessine les barres des annotations : icône et nom, la barre choisie pleine de la couleur d'accent
-    /// avec ses deux bouts à tirer.
-    pub(super) fn draw_bars(&self, ui: &egui::Ui, p: &egui::Painter, lanes: Rect, bars: &[(usize, Rect)]) {
+    /// La barre de l'annotation `n` sur la ligne qui commence à la hauteur `y`.
+    fn bar_rect(&self, lanes: Rect, x_of: &dyn Fn(f32) -> f32, n: &Note, y: f32) -> Rect {
+        let r = Rect::from_min_max(pos2(x_of(n.from as f32), y + 1.0), pos2(x_of(n.to as f32), y + LANE_H - 3.0));
+        Rect::from_min_max(pos2(r.left().max(lanes.left() - 4.0), r.top()), pos2(r.right().min(lanes.right() + 4.0), r.bottom()))
+    }
+
+    /// La barre de défilement des lignes (quand elles ne tiennent pas toutes) : le rail et le curseur.
+    pub(super) fn lane_scrollbar(&self, lanes: Rect) -> Option<(Rect, Rect)> {
+        let (n, scroll) = self.lane_view();
+        if n <= LANES_SHOWN {
+            return None;
+        }
+        let rail = Rect::from_min_max(pos2(lanes.right() + 7.0, lanes.top()), pos2(lanes.right() + 14.0, lanes.bottom() - 2.0));
+        let h = (rail.height() * LANES_SHOWN as f32 / n as f32).max(14.0);
+        let y = rail.top() + (rail.height() - h) * scroll as f32 / (n - LANES_SHOWN) as f32;
+        Some((rail, Rect::from_min_size(pos2(rail.left(), y), vec2(rail.width(), h))))
+    }
+
+    /// Dessine les lignes et les barres des annotations : icône et nom, la barre choisie pleine de la
+    /// couleur d'accent avec ses deux bouts à tirer. Celle qu'on déplace suit la souris : posée sur la
+    /// ligne où elle ira, ou entre deux lignes, avec un trait là où une nouvelle ligne s'insérera.
+    pub(super) fn draw_bars(&self, ui: &egui::Ui, p: &egui::Painter, lanes: Rect, bars: &[(usize, Rect)], x_of: &dyn Fn(f32) -> f32) {
         if lanes.height() <= 0.0 {
             return;
         }
@@ -141,10 +158,23 @@ impl MediaEdit {
         let (text, panel) = (v.text_color(), v.panel_fill);
         let acc = accent_of(v);
         let on = on_accent(acc);
+        let (n_lanes, scroll) = self.lane_view();
         let p = p.with_clip_rect(lanes.expand2(vec2(6.0, 2.0)));
-        for &(i, r) in bars {
+        // les lignes : une bande discrète chacune, pour voir où poser une barre
+        for k in 0..n_lanes.min(LANES_SHOWN) {
+            let y = lanes.top() + k as f32 * LANE_H;
+            let band = Rect::from_min_max(pos2(lanes.left() - 4.0, y), pos2(lanes.right() + 4.0, y + LANE_H - 2.0));
+            p.rect_filled(band, 5.0, text.gamma_multiply(if (k + scroll) % 2 == 0 { 0.045 } else { 0.025 }));
+        }
+        let moving = self.bar_drop.filter(|d| d.0 < self.edit.notes.len() && matches!(self.drag, Some(Drag::Bar(..))));
+        let draw = |p: &egui::Painter, i: usize, r: Rect, floating: bool| {
             let sel = Some(i) == self.nsel;
             let (fill, fg) = if sel { (acc, on) } else { (text.gamma_multiply(0.16), text) };
+            if floating {
+                // au-dessus de tout : une ombre, et le fond opaque
+                p.rect_filled(r.translate(vec2(0.0, 2.0)), 5.0, Color32::from_black_alpha(60));
+                p.rect_filled(r, 5.0, panel);
+            }
             p.rect_filled(r, 5.0, fill);
             if !sel || contrast(acc, panel) < 3.0 {
                 p.rect_stroke(r, 5.0, Stroke::new(1.0_f32, text.gamma_multiply(if sel { 0.9 } else { 0.4 })));
@@ -152,21 +182,50 @@ impl MediaEdit {
             let (icon, name) = op_label(&self.edit.notes[i].op);
             let inner = r.shrink2(vec2(if sel { 9.0 } else { 6.0 }, 0.0));
             let g = p.layout_no_wrap(format!("{icon}  {name}"), FontId::proportional(11.5), fg);
-            p.with_clip_rect(inner.intersect(lanes.expand2(vec2(6.0, 2.0)))).galley(pos2(inner.left(), r.center().y - g.size().y / 2.0), g, fg);
+            p.with_clip_rect(inner.intersect(p.clip_rect())).galley(pos2(inner.left(), r.center().y - g.size().y / 2.0), g, fg);
             if sel {
                 // les deux bouts à tirer
                 for x in [r.left() + 3.0, r.right() - 3.0] {
                     p.line_segment([pos2(x, r.top() + 4.0), pos2(x, r.bottom() - 4.0)], Stroke::new(2.0_f32, on));
                 }
             }
+        };
+        for &(i, r) in bars {
+            if !moving.is_some_and(|m| m.0 == i) {
+                draw(&p, i, r, false);
+            }
         }
-        if self.lanes().1 > LANES_SHOWN {
-            // plus de lignes qu'il n'en tient : petit repère à droite (molette pour faire défiler)
-            let n = self.lanes().1 as f32;
-            let s = self.lane_scroll as f32;
-            let h = lanes.height();
-            let bar = Rect::from_min_max(pos2(lanes.right() + 8.0, lanes.top() + h * s / n), pos2(lanes.right() + 11.0, lanes.top() + h * (s + LANES_SHOWN as f32) / n));
-            p.rect_filled(bar, 1.5, text.gamma_multiply(0.4));
+        if let Some((i, d, top)) = moving {
+            let n = &self.edit.notes[i];
+            let row_y = |l: u32| lanes.top() + (l as f32 - scroll as f32) * LANE_H;
+            // au-dessus du reste de l'éditeur : elle peut sortir des lignes (une nouvelle ligne en bas)
+            let fg = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, ui.id().with("gif_bar_drag")));
+            let fg = fg.with_clip_rect(Rect::from_x_y_ranges(lanes.left() - 22.0..=lanes.right() + 6.0, lanes.top() - 60.0..=lanes.bottom() + 60.0));
+            match d {
+                crate::montage::LaneDrop::On(l) => {
+                    let r = self.bar_rect(lanes, x_of, n, row_y(l));
+                    if lanes.expand(2.0).contains_rect(r) {
+                        draw(&p, i, r, false);
+                    } else {
+                        draw(&fg, i, self.bar_rect(lanes, x_of, n, top - 1.0), true);
+                    }
+                }
+                crate::montage::LaneDrop::Insert(l) => {
+                    // le trait où la nouvelle ligne s'insère, sur toute la largeur, avec un « + » au début
+                    let y = row_y(l) - 1.0;
+                    let x0 = lanes.left() - 12.0;
+                    fg.line_segment([pos2(x0, y), pos2(lanes.right() + 4.0, y)], Stroke::new(2.0_f32, acc));
+                    fg.circle_filled(pos2(x0, y), 7.0, acc);
+                    fg.text(pos2(x0, y), Align2::CENTER_CENTER, icons::PLUS, FontId::proportional(10.0), on);
+                    draw(&fg, i, self.bar_rect(lanes, x_of, n, top - 1.0), true);
+                }
+            }
+        }
+        if let Some((rail, thumb)) = self.lane_scrollbar(lanes) {
+            // plus de lignes qu'il n'en tient : la barre de défilement (à tirer, ou la molette)
+            let p = ui.painter();
+            p.rect_filled(rail, 3.5, text.gamma_multiply(0.10));
+            p.rect_filled(thumb, 3.5, text.gamma_multiply(if matches!(self.drag, Some(Drag::Scroll(_))) { 0.75 } else { 0.5 }));
         }
     }
 
@@ -273,6 +332,45 @@ impl MediaEdit {
         if self.nsel.is_some() && icon_pill(ui, icons::TRASH, true).on_hover_text(tr("Enlever l'annotation choisie (Suppr)")).clicked() {
             self.delete_note();
         }
+        // la vitesse du fichier enregistré, à part des outils
+        ui.separator();
+        self.out_speed(ui);
+    }
+
+    /// La vitesse du fichier enregistré (mode « Annoter ») : curseur et valeur précise. Celle de la
+    /// lecture dans l'éditeur est à part (le bouton ×1 à côté du temps) et ne change pas le fichier.
+    pub(super) fn out_speed(&mut self, ui: &mut egui::Ui) {
+        // en entier s'il reste la place sur la ligne (Enregistrer et les autres boutons à droite), sinon
+        // l'icône et la valeur
+        let n = trim_num(self.edit.speed);
+        let full = format!("{}  {} ×{n}", icons::SPEED, tr("Vitesse finale"));
+        let w = ui.painter().layout_no_wrap(full.clone(), egui::TextStyle::Button.resolve(ui.style()), Color32::PLACEHOLDER).size().x + 64.0;
+        let sp = if ui.available_width() - w > 340.0 { full } else { format!("{}  ×{n}", icons::SPEED) };
+        let tip = tr("Vitesse finale : celle du fichier enregistré");
+        let r = dropdown(ui, &sp, self.edit.speed != 1.0, |ui| {
+            ui.set_min_width(280.0);
+            ui.set_max_width(300.0);
+            ui.label(egui::RichText::new(tr("Vitesse finale")).strong());
+            let mut v = self.edit.speed;
+            ui.horizontal(|ui| {
+                ui.add(egui::Slider::new(&mut v, SPEED_MIN..=SPEED_MAX).logarithmic(true).show_value(false));
+                ui.add(egui::DragValue::new(&mut v).range(SPEED_MIN..=SPEED_MAX).speed(0.01).fixed_decimals(2).prefix("×"));
+            });
+            if ui.add_enabled(v != 1.0, egui::Button::new("×1")).on_hover_text(tr("Vitesse normale")).clicked() {
+                v = 1.0;
+            }
+            ui.add_space(4.0);
+            // (aligné à gauche : dans la liste, le texte serait étiré sur toute la largeur)
+            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(tr("Change la durée du fichier enregistré. Pour regarder plus vite sans rien changer : le bouton ×1 en bas, à côté du temps.")).size(12.0).color(ui.visuals().weak_text_color())).wrap());
+            });
+            if (v - self.edit.speed).abs() > 1e-4 {
+                let mut e = self.edit.clone();
+                e.speed = (v * 100.0).round() / 100.0;
+                self.change(e, "speed");
+            }
+        });
+        r.on_hover_text(tip);
     }
 
     /// Mode « Annoter », sur l'image : tracer, choisir, déplacer et retoucher les annotations, saisir un
@@ -288,7 +386,7 @@ impl MediaEdit {
         let tol = 6.0 / s;
         let visible = |n: &Note| n.from <= t && t < n.to;
         // annotation sous la souris (la plus au-dessus), poignée de l'annotation choisie sous la souris
-        let hit = |e: &Edit, q: Pos2| e.notes.iter().enumerate().rev().find(|(_, n)| visible(n) && op_hit(&n.op, q, tol)).map(|(i, _)| i);
+        let hit = |e: &Edit, q: Pos2| e.notes.iter().enumerate().filter(|(_, n)| visible(n) && op_hit(&n.op, q, tol)).min_by_key(|(_, n)| n.lane).map(|(i, _)| i);
         let grip = |e: &Edit, sel: Option<usize>, q: Pos2| -> Option<(usize, usize)> {
             let i = sel?;
             let n = e.notes.get(i).filter(|n| visible(n))?;

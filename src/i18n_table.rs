@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 740] = [
+pub static TABLE: [[&str; 5]; 744] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -527,7 +527,6 @@ pub static TABLE: [[&str; 5]; 740] = [
     ["Poids", "File size", "Peso", "Dateigröße", "文件大小"],
     ["Poids du GIF d'origine, et poids estimé du GIF modifié", "Size of the original GIF, and estimated size of the edited GIF", "Peso del GIF original y peso estimado del GIF editado", "Größe des ursprünglichen GIFs und geschätzte Größe des bearbeiteten GIFs", "原 GIF 的大小，以及编辑后 GIF 的预计大小"],
     ["Toute l'image", "Whole image", "Toda la imagen", "Ganzes Bild", "整张图片"],
-    ["Vitesse", "Speed", "Velocidad", "Geschwindigkeit", "速度"],
     ["Vitesse normale", "Normal speed", "Velocidad normal", "Normale Geschwindigkeit", "正常速度"],
     ["calcul…", "calculating…", "calculando…", "wird berechnet…", "计算中…"],
     ["{0}  ·  {1} images  ·  {2} × {3}", "{0}  ·  {1} frames  ·  {2} × {3}", "{0}  ·  {1} imágenes  ·  {2} × {3}", "{0}  ·  {1} Bilder  ·  {2} × {3}", "{0}  ·  {1} 帧  ·  {2} × {3}"],
@@ -537,7 +536,6 @@ pub static TABLE: [[&str; 5]; 740] = [
     ["Dans l'éditeur de GIF et de vidéo, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan.", "In the GIF and video editor, the size of the result is recalculated after each change. Off: a “Calculate” button does it on demand, with nothing running in the background.", "En el editor de GIF y de vídeo, el peso del resultado se recalcula tras cada cambio. Desactivado: un botón «Calcular» lo hace a petición, sin cálculos en segundo plano.", "Im GIF- und Video-Editor wird die Größe des Ergebnisses nach jeder Änderung neu berechnet. Aus: Eine Schaltfläche „Berechnen“ erledigt das auf Wunsch, ohne Berechnung im Hintergrund.", "在 GIF 和视频编辑器中，每次更改后都会重新计算结果的大小。关闭时：点击“计算”按钮按需计算，后台不会运行任何计算。"],
     ["Calculer", "Calculate", "Calcular", "Berechnen", "计算"],
     ["Calcule le poids du GIF modifié", "Calculates the size of the edited GIF", "Calcula el peso del GIF editado", "Berechnet die Größe des bearbeiteten GIFs", "计算编辑后 GIF 的大小"],
-    ["Texte, flèches, formes, flou… sur tout le GIF ou un passage", "Text, arrows, shapes, blur… on the whole GIF or a part of it", "Texto, flechas, formas, desenfoque… en todo el GIF o en una parte", "Text, Pfeile, Formen, Unschärfe… auf dem ganzen GIF oder einem Teil", "文字、箭头、形状、模糊……作用于整个 GIF 或其中一段"],
     ["Choisir", "Select", "Seleccionar", "Auswählen", "选择"],
     ["Choisir une annotation pour la déplacer ou la modifier (double-clic sur un texte : le modifier)", "Select an annotation to move or change it (double-click a text to edit it)", "Selecciona una anotación para moverla o cambiarla (doble clic en un texto para editarlo)", "Eine Anmerkung auswählen, um sie zu verschieben oder zu ändern (Doppelklick auf einen Text: ihn bearbeiten)", "选择一个标注以移动或修改它（双击文字可编辑）"],
     ["Enlever l'annotation choisie (Suppr)", "Remove the selected annotation (Del)", "Quitar la anotación seleccionada (Supr)", "Ausgewählte Anmerkung entfernen (Entf)", "删除选中的标注（Del）"],
@@ -743,4 +741,10 @@ pub static TABLE: [[&str; 5]; 740] = [
     ["environ {0} min restantes", "about {0} min left", "quedan unos {0} min", "noch etwa {0} Min.", "剩余约 {0} 分钟"],
     ["Échec de l'export de la vidéo (voir le journal)", "Could not export the video (see the log)", "No se pudo exportar el vídeo (ver el registro)", "Video konnte nicht exportiert werden (siehe Protokoll)", "无法导出视频（请查看日志）"],
     ["Calcule le poids de la vidéo modifiée", "Calculates the size of the edited video", "Calcula el peso del vídeo editado", "Berechnet die Größe des bearbeiteten Videos", "计算编辑后视频的大小"],
+    ["Vitesse finale", "Final speed", "Velocidad final", "Endgeschwindigkeit", "最终速度"],
+    ["Vitesse finale : celle du fichier enregistré", "Final speed: the speed of the saved file", "Velocidad final: la del archivo guardado", "Endgeschwindigkeit: die der gespeicherten Datei", "最终速度：保存后文件的速度"],
+    ["Change la durée du fichier enregistré. Pour regarder plus vite sans rien changer : le bouton ×1 en bas, à côté du temps.", "Changes the length of the saved file. To watch faster without changing anything: the ×1 button at the bottom, next to the time.", "Cambia la duración del archivo guardado. Para verlo más rápido sin cambiar nada: el botón ×1 de abajo, junto al tiempo.", "Ändert die Länge der gespeicherten Datei. Um schneller anzusehen, ohne etwas zu ändern: die Schaltfläche ×1 unten, neben der Zeit.", "会改变保存后文件的时长。只想看得更快而不改变文件：用下方时间旁边的 ×1 按钮。"],
+    ["Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale", "Text, arrows, shapes, blur… on the whole GIF or a part of it, and its final speed", "Texto, flechas, formas, desenfoque… en todo el GIF o en una parte, y su velocidad final", "Text, Pfeile, Formen, Unschärfe… auf dem ganzen GIF oder einem Teil, und seine Endgeschwindigkeit", "文字、箭头、形状、模糊……作用于整个 GIF 或其中一段，以及最终速度"],
+    ["Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)", "Playback speed in the editor, to watch faster or slower (the file keeps its speed)", "Velocidad de reproducción en el editor, para verlo más rápido o más lento (el archivo conserva su velocidad)", "Wiedergabegeschwindigkeit im Editor, um schneller oder langsamer anzusehen (die Datei behält ihre Geschwindigkeit)", "编辑器中的播放速度，用于看得更快或更慢（文件保持原速度）"],
+    ["Lecture dans l'éditeur", "Playback in the editor", "Reproducción en el editor", "Wiedergabe im Editor", "编辑器中播放"],
 ];
