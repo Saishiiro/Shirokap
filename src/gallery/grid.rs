@@ -36,6 +36,7 @@ impl App {
                 editor::Exit::Close => self.editor = None,
                 editor::Exit::Saved(p) => {
                     self.thumbs.remove(&p);
+                    self.durs.remove(&p); // une vidéo remplacée n'a plus la même durée
                     self.full = None;
                     self.gif_play = None;
                     self.items = list_items(&self.cfg.save_dir);

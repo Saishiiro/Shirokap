@@ -8,6 +8,11 @@ fn time_label(secs: f64) -> String {
     crate::vidcfg::clock(secs.max(0.0).floor() as u64)
 }
 
+/// La durée : arrondie, comme sur la vignette et dans l'en-tête de la visionneuse.
+fn dur_label(secs: f64) -> String {
+    crate::vidcfg::clock(secs.max(0.0).round() as u64)
+}
+
 /// Ce que la barre de lecture demande à la visionneuse.
 #[derive(Default)]
 pub(super) struct BarOut {
@@ -173,7 +178,9 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     let dur = pl.duration.max(0.001);
     let font = FontId::proportional(12.5);
     let mut x = btn.max.x + 80.0;
-    let cur = p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, time_label(pos), font.clone(), v.text_color());
+    // à la fin, le temps écoulé est la durée (pas une seconde de moins à cause de l'arrondi)
+    let now = if pos >= dur - 0.05 { dur_label(dur) } else { time_label(pos) };
+    let cur = p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, now, font.clone(), v.text_color());
     x = cur.max.x + 12.0;
     let mut right = bar.max.x - 50.0 - VOLUME_W - 46.0 - if n > 1 { 32.0 } else { 0.0 };
     if clip {
@@ -183,7 +190,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
         p.galley(tag.min + vec2(6.0, 3.0), g, on_accent(acc));
         right = tag.min.x - 12.0;
     }
-    let end = p.text(pos2(right, bar.center().y), Align2::RIGHT_CENTER, time_label(dur), font, v.weak_text_color());
+    let end = p.text(pos2(right, bar.center().y), Align2::RIGHT_CENTER, dur_label(dur), font, v.weak_text_color());
     let track = Rect::from_min_max(pos2(x, bar.center().y - 3.0), pos2(end.min.x - 12.0, bar.center().y + 3.0));
     let hit = track.expand2(vec2(6.0, 12.0));
     let rt = ui.interact(hit, egui::Id::new("video_track"), Sense::click_and_drag());

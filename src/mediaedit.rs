@@ -182,6 +182,7 @@ pub struct MediaEdit {
     cur: usize,         // image de la source sous la tête de lecture (gardée ou dans un passage enlevé)
     sel: Option<usize>, // morceau choisi : ses poignées sont affichées
     playing: bool,
+    resume: bool, // lecture arrêtée le temps de déplacer la tête de lecture : elle reprend au lâcher
     next_at: Instant,
     // affichage
     tex: Option<egui::TextureHandle>,
@@ -259,6 +260,7 @@ impl MediaEdit {
             cur: 0,
             sel: None,
             playing: false,
+            resume: false,
             next_at: Instant::now(),
             tex: None,
             shown: None,
@@ -604,7 +606,7 @@ impl MediaEdit {
                     if accent_pill(ui, icons::SAVE, tr("Exporter")).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
                         answer = Some(true);
                     }
-                    if ghost(ui, "", tr("Annuler")).clicked() {
+                    if pill(ui, icons::CLOSE, tr("Annuler")).clicked() {
                         answer = Some(false);
                     }
                 });
@@ -667,7 +669,8 @@ impl MediaEdit {
             ui.label(egui::RichText::new(line).color(ui.visuals().weak_text_color()));
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                cancel = ui.add_enabled_ui(!cancelling, |ui| ghost(ui, "", tr("Annuler"))).inner.clicked();
+                // un vrai bouton (rempli), bien visible : c'est le seul de la fenêtre
+                cancel = ui.add_enabled_ui(!cancelling, |ui| pill(ui, icons::CLOSE, tr("Annuler"))).inner.clicked();
             });
             None::<()>
         });
@@ -859,18 +862,23 @@ impl MediaEdit {
         let p = self.pos_of(self.cur).unwrap_or_else(|| self.next_kept(self.cur));
         let t = (self.frames[p].at as i64 + ms).clamp(0, last.at as i64);
         let q = self.frames.partition_point(|f| (f.at as i64) <= t).saturating_sub(1);
-        self.cur = self.frames[q].src;
+        self.jump_to(an, self.frames[q].src);
+    }
+
+    /// Va à l'image `k` de la source sans arrêter la lecture : elle continue de là.
+    fn jump_to(&mut self, an: &Media, k: usize) {
+        self.cur = k;
         if !self.playing {
             return;
         }
         match self.live.as_mut() {
             Some(live) => {
                 if let Some(pl) = live.player.as_mut() {
-                    let secs = live.t0 + an.start[self.cur] as f64 / 1000.0;
+                    let secs = live.t0 + an.start[k] as f64 / 1000.0;
                     pl.seek_from(secs, secs - 0.0005);
                 }
             }
-            None => self.next_at = Instant::now() + self.dur(q),
+            None => self.next_at = Instant::now() + self.dur(self.pos_of(k).unwrap_or(0)),
         }
     }
 
@@ -1176,11 +1184,11 @@ impl MediaEdit {
                     self.skip(&an, if k(Key::J) { -5000 } else { 5000 });
                 }
                 // ← → : image par image dans toute la source ; Début / Fin : première et dernière image gardées
-                if k(Key::ArrowLeft) || k(Key::ArrowRight) || k(Key::Home) || k(Key::End) {
+                if k(Key::Home) {
+                    self.jump_to(&an, first); // la lecture continue depuis le début
+                } else if k(Key::ArrowLeft) || k(Key::ArrowRight) || k(Key::End) {
                     self.playing = false;
-                    self.cur = if k(Key::Home) {
-                        first
-                    } else if k(Key::End) {
+                    self.cur = if k(Key::End) {
                         last
                     } else if k(Key::ArrowLeft) {
                         self.cur.saturating_sub(1)
@@ -1265,11 +1273,12 @@ impl MediaEdit {
         // ---------- boutons de lecture ----------
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
         if let Some(go) = self.transport(ui, row, &an, ready && self.cropping.is_none()) {
-            if !matches!(go, Go::Play | Go::Back5 | Go::Fwd5) {
-                self.playing = false; // se déplacer arrête la lecture (sauf de 5 s : elle continue de là)
+            // image par image ou à la fin : la lecture s'arrête ; au début ou de 5 s : elle continue de là
+            if matches!(go, Go::Prev | Go::Next | Go::End) {
+                self.playing = false;
             }
             match go {
-                Go::Start => self.cur = first,
+                Go::Start => self.jump_to(&an, first),
                 Go::Back5 => self.skip(&an, -5000),
                 Go::Prev => self.cur = self.cur.saturating_sub(1),
                 Go::Play => self.toggle_play(),
@@ -1648,6 +1657,8 @@ impl MediaEdit {
             let on_bubble = |p: Pos2| bubble.as_ref().is_some_and(|b| b.0.contains(p));
             if pressed && resp.hovered() {
                 if let Some(p) = pos.filter(|&p| !on_bubble(p)) {
+                    // la lecture s'arrête le temps du glisser ; pour la tête de lecture, elle reprend après
+                    let was = self.playing;
                     self.playing = false;
                     if lanes.contains(p) {
                         // une barre d'annotation : la choisir (mode Annoter), puis la déplacer ou tirer un bout
@@ -1670,7 +1681,10 @@ impl MediaEdit {
                     } else {
                         self.drag = Some(match grip_at(&self.edit, self.sel, p) {
                             Some((i, left)) if !on_knob(p) => Drag::Edge(i, left, self.edit.clone()),
-                            _ => Drag::Seek,
+                            _ => {
+                                self.resume = was;
+                                Drag::Seek
+                            }
                         });
                     }
                 }
@@ -1732,6 +1746,8 @@ impl MediaEdit {
                 match self.drag.take() {
                     Some(Drag::Edge(_, _, before)) if before != self.edit => self.hist.commit(&before, "trim"),
                     Some(Drag::Bar(_, _, _, before)) if before != self.edit => self.hist.commit(&before, "range"),
+                    // tête de lecture lâchée pendant une lecture : elle reprend de là
+                    Some(Drag::Seek) if std::mem::take(&mut self.resume) => self.toggle_play(),
                     _ => {}
                 }
             }

@@ -391,6 +391,85 @@ unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, fir
     Ok(n)
 }
 
+/// La source ouverte pour l'export : la lecture, le numéro du flux vidéo et son format décodé, et le
+/// format décodé de chaque flux audio demandé (None pour un flux qu'on ne sait pas décoder).
+struct Source {
+    r: IMFSourceReader,
+    vs: u32,
+    vin: IMFMediaType,
+    pcms: Vec<Option<IMFMediaType>>,
+}
+
+/// Ouvre la source : la vidéo décodée en NV12 (ce que les encodeurs prennent) à sa taille et sa cadence,
+/// et les flux audio `audio` en PCM 16 bits. Rouverte si la lecture échoue en route.
+unsafe fn open_source(src: &Path, audio: &[u32]) -> Result<Source, String> {
+    let mut attrs = None;
+    MFCreateAttributes(&mut attrs, 1).map_err(hr("attributes"))?;
+    let attrs = attrs.ok_or("attributes")?;
+    attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1).map_err(hr("attributes"))?;
+    let r = MFCreateSourceReaderFromURL(&HSTRING::from(src.as_os_str()), &attrs).map_err(hr("open"))?;
+    let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
+    // le vrai numéro du flux vidéo : c'est lui que la lecture renvoie avec chaque image
+    let vs = video_stream(&r).ok_or("no video stream")?;
+    r.SetStreamSelection(vs, true).map_err(hr("video stream"))?;
+    let native = r.GetNativeMediaType(vs, 0).map_err(hr("video type"))?;
+    let vt = MFCreateMediaType().map_err(hr("video type"))?;
+    vt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(hr("video type"))?;
+    vt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12).map_err(hr("video type"))?;
+    for key in [&MF_MT_FRAME_SIZE, &MF_MT_FRAME_RATE] {
+        if let Ok(v) = native.GetUINT64(key) {
+            let _ = vt.SetUINT64(key, v);
+        }
+    }
+    r.SetCurrentMediaType(vs, None, &vt).map_err(hr("decode to NV12"))?;
+    let vin = r.GetCurrentMediaType(vs).map_err(hr("video type"))?;
+    let pcms = audio
+        .iter()
+        .map(|&s| {
+            let _ = r.SetStreamSelection(s, true);
+            pcm_type(&r, s)
+        })
+        .collect();
+    Ok(Source { r, vs, vin, pcms })
+}
+
+/// Va à `secs` (instant Media Foundation) : chaque flux repart de là, la vidéo de l'image clé d'avant.
+unsafe fn seek_to(r: &IMFSourceReader, secs: f64) {
+    let pos = windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from((secs.max(0.0) * 1e7) as i64);
+    let _ = r.SetCurrentPosition(&GUID::zeroed(), &pos);
+}
+
+/// Le débit de l'encodeur vidéo : moyen (`bitrate`) avec des pointes jusqu'à 1,5 fois plus (débit variable
+/// limité ; sinon débit constant), et une image clé toutes les `gop` images. Sans réglage explicite,
+/// certains encodeurs de carte graphique visent une qualité et donnent un fichier deux fois plus lourd.
+/// Ce que l'encodeur a vraiment pris est noté dans le journal.
+unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, gop: u32) {
+    use windows::core::Interface;
+    use windows::Win32::System::Variant::VARIANT;
+    let mut api: *mut core::ffi::c_void = std::ptr::null_mut();
+    if w.GetServiceForStream(stream, &GUID::zeroed(), &ICodecAPI::IID, &mut api).is_err() || api.is_null() {
+        log("video export: no encoder settings (rate control left to the encoder)");
+        return;
+    }
+    let api = ICodecAPI::from_raw(api);
+    let set = |key: &GUID, v: u32| api.SetValue(key, &VARIANT::from(v)).is_ok();
+    let vbr = set(&CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32);
+    if vbr {
+        set(&CODECAPI_AVEncCommonMaxBitRate, bitrate.saturating_mul(3) / 2);
+    } else {
+        set(&CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_CBR.0 as u32);
+    }
+    set(&CODECAPI_AVEncCommonMeanBitRate, bitrate);
+    set(&CODECAPI_AVEncMPVGOPSize, gop);
+    let get = |key: &GUID| api.GetValue(key).ok().and_then(|v| u32::try_from(&v).ok());
+    log(&format!(
+        "video export: encoder rate control {:?}, mean {:?} kb/s, key frame every {:?} frames",
+        get(&CODECAPI_AVEncCommonRateControlMode),
+        get(&CODECAPI_AVEncCommonMeanBitRate).map(|b| b / 1000),
+        get(&CODECAPI_AVEncMPVGOPSize)
+    ));
+}
+
 /// Le numéro du premier flux vidéo.
 unsafe fn video_stream(r: &IMFSourceReader) -> Option<u32> {
     for i in 0..64u32 {
@@ -422,27 +501,8 @@ struct Track {
 #[allow(clippy::too_many_arguments)]
 unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(usize) -> PathBuf, temps: &mut Vec<PathBuf>, started: &mut bool, progress: &AtomicU32, cancel: &AtomicBool) -> Result<usize, String> {
     crate::vdec::init();
-    let mut attrs = None;
-    MFCreateAttributes(&mut attrs, 1).map_err(hr("attributes"))?;
-    let attrs = attrs.ok_or("attributes")?;
-    attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1).map_err(hr("attributes"))?;
-    let r = MFCreateSourceReaderFromURL(&HSTRING::from(p.src.as_os_str()), &attrs).map_err(hr("open"))?;
-    let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
-    // le vrai numéro du flux vidéo : c'est lui que la lecture renvoie avec chaque image
-    let vs = video_stream(&r).ok_or("no video stream")?;
-    r.SetStreamSelection(vs, true).map_err(hr("video stream"))?;
-    // vidéo décodée en NV12 (ce que les encodeurs prennent), à sa taille et sa cadence
-    let native = r.GetNativeMediaType(vs, 0).map_err(hr("video type"))?;
-    let vt = MFCreateMediaType().map_err(hr("video type"))?;
-    vt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(hr("video type"))?;
-    vt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12).map_err(hr("video type"))?;
-    for key in [&MF_MT_FRAME_SIZE, &MF_MT_FRAME_RATE] {
-        if let Ok(v) = native.GetUINT64(key) {
-            let _ = vt.SetUINT64(key, v);
-        }
-    }
-    r.SetCurrentMediaType(vs, None, &vt).map_err(hr("decode to NV12"))?;
-    let vin = r.GetCurrentMediaType(vs).map_err(hr("video type"))?;
+    let order = crate::vdec::audio_order(&p.src);
+    let Source { mut r, vs, vin, pcms } = open_source(&p.src, &order)?;
     let rate = vin.GetUINT64(&MF_MT_FRAME_RATE).ok().map(|v| ((v >> 32) as u32, v as u32)).filter(|&(n, d)| n > 0 && d > 0).unwrap_or((60, 1));
     let frame_dur = (1e7 * rate.1 as f64 / rate.0 as f64) as i64;
     let size = vin.GetUINT64(&MF_MT_FRAME_SIZE).map_err(hr("video size"))?;
@@ -508,12 +568,12 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
     if w.SetInputMediaType(vi, &enc_in, params.as_ref()).is_err() {
         w.SetInputMediaType(vi, &enc_in, None).map_err(hr("video encoder input"))?;
     }
+    rate_control(&w, vi, bitrate, ((rate.0 as f64 / rate.1 as f64) * 2.0).round().max(1.0) as u32);
 
     // les pistes audio dans l'ordre du fichier : la première avec la vidéo, chacune des autres à part
     let mut tracks: Vec<Track> = Vec::new();
-    for s in crate::vdec::audio_order(&p.src) {
-        let _ = r.SetStreamSelection(s, true);
-        let Some(pcm) = pcm_type(&r, s) else {
+    for (&s, pcm) in order.iter().zip(pcms) {
+        let Some(pcm) = pcm else {
             log(&format!("video export: audio stream {s} not decodable, left out"));
             let _ = r.SetStreamSelection(s, false);
             continue;
@@ -556,23 +616,22 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
     let out_total = acc.max(1.0);
     let end = p.pieces.last().map_or(0, |x| x.1) as f64;
     let secs = |ms: f64| p.t0 + ms / 1000.0;
-    // toujours plus loin : après un saut, le décodage repart de l'image clé d'avant, encore dans le
-    // passage enlevé (il ne faut pas y ressauter)
+    // les sauts au-dessus des longs passages enlevés : toujours plus loin (après un saut, le décodage
+    // repart de l'image clé d'avant, encore dans le passage enlevé : il ne faut pas y ressauter)
     let mut sought = f64::MIN;
-    let mut seek = |ms: f64| {
-        if ms > sought + 1.0 {
-            sought = ms;
-            let pos = windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from((secs(ms).max(0.0) * 1e7) as i64);
-            let _ = r.SetCurrentPosition(&GUID::zeroed(), &pos);
-        }
-    };
+    let mut seeks = true;
     // un long passage enlevé au début : on va directement un peu avant le premier morceau
     if p.pieces[0].0 > 3000 {
-        seek(p.pieces[0].0 as f64 - 1000.0);
+        sought = p.pieces[0].0 as f64 - 1000.0;
+        seek_to(&r, secs(sought));
     }
     let mut last_v = -1i64;
+    // dernière image vidéo déjà traitée (ms) : après une reprise, ce qui est déjà écrit est sauté
+    let mut v_at = f64::MIN;
     let mut video_done = false;
     let mut patient = true;
+    // lectures échouées, et où en était la vidéo la dernière fois
+    let (mut errors, mut err_at) = (0u32, f64::MIN);
     // le son du fichier principal fini avant la vidéo : on le dit au fichier une fois par seconde (il
     // n'attend pas la suite pour ranger la vidéo)
     let mut ticked = i64::MIN;
@@ -581,7 +640,40 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
             return Err(CANCELLED.into());
         }
         let (mut idx, mut flags, mut ts, mut sample) = (0u32, 0u32, 0i64, None);
-        r.ReadSample(MF_SOURCE_READER_ANY_STREAM.0 as u32, 0, Some(&mut idx), Some(&mut flags), Some(&mut ts), Some(&mut sample)).map_err(hr("read"))?;
+        if let Err(e) = r.ReadSample(MF_SOURCE_READER_ANY_STREAM.0 as u32, 0, Some(&mut idx), Some(&mut flags), Some(&mut ts), Some(&mut sample)) {
+            // Windows n'arrive pas à lire la suite (fichier abîmé à cet endroit, fin mal fermée…) : la
+            // visionneuse s'arrête simplement là ; ici on rouvre le fichier et on reprend juste après
+            let audio: Vec<String> = tracks.iter().map(|t| if t.done { "done".into() } else { format!("{:.0}", t.at) }).collect();
+            log(&format!("video export: read error ({e}), video at {v_at:.0} ms of {end:.0}, audio at [{}]", audio.join(", ")));
+            if video_done || v_at >= end - 1000.0 {
+                // presque tout est écrit : on s'arrête là (comme la visionneuse)
+                log("video export: stopping there, the edit is almost entirely written");
+                break;
+            }
+            errors = if v_at > err_at + 1.0 { 1 } else { errors + 1 };
+            if errors > 3 || last_v < 0 && errors > 1 {
+                return Err(format!("read: {e}"));
+            }
+            // on repart du flux le moins avancé (ce qui est déjà écrit sera sauté) ; au même endroit une
+            // deuxième fois, un peu plus loin que la vidéo (le passage abîmé est perdu)
+            let behind = tracks.iter().filter(|t| !t.done).map(|t| t.at).fold(v_at, f64::min).max(0.0);
+            let past = if errors >= 2 { v_at.max(0.0) + 1000.0 * (errors - 1) as f64 } else { behind };
+            err_at = v_at;
+            drop(r);
+            let pending: Vec<u32> = tracks.iter().filter(|t| !t.done).map(|t| t.stream).collect();
+            let Source { r: nr, pcms: types, .. } = open_source(&p.src, &pending)?;
+            if types.iter().any(Option::is_none) {
+                return Err("read: audio not decodable after reopening".into());
+            }
+            for t in tracks.iter().filter(|t| t.done) {
+                let _ = nr.SetStreamSelection(t.stream, false);
+            }
+            r = nr;
+            seeks = errors < 2; // les sauts au-dessus des passages enlevés sont peut-être en cause
+            seek_to(&r, secs(past));
+            sought = past;
+            continue;
+        }
         let eos = flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0;
         let ms = (ts as f64 / 1e7 - p.t0) * 1000.0;
         if idx == vs {
@@ -589,10 +681,12 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
             if let Some(s) = sample.filter(|_| !video_done) {
                 let f = frame_ms(&p.start, ms);
                 if f as f64 >= end {
-                    // après le dernier morceau : plus besoin de décoder la vidéo
+                    // après le dernier morceau : la vidéo est finie
                     video_done = true;
-                    let _ = r.SetStreamSelection(vs, false);
+                } else if (f as f64) <= v_at {
+                    // déjà écrite (reprise après une erreur de lecture)
                 } else if let Some(i) = p.pieces.iter().position(|&(a, b)| f >= a && f < b) {
+                    v_at = f as f64;
                     // l'instant exact (le rythme des images est gardé), décalé là où le morceau commence
                     let out = out_at[i] + (ms - p.pieces[i].0 as f64);
                     let t = ((out * 1e4).round() as i64).max(last_v + 1).max(0);
@@ -617,11 +711,14 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
                     }
                     progress.store(((out / out_total) * 1000.0).clamp(0.0, 999.0) as u32, Ordering::Release);
                 } else if let Some(&(na, _)) = p.pieces.iter().find(|x| x.0 as f64 > ms) {
+                    v_at = v_at.max(f as f64);
                     // dans un long passage enlevé : on saute au morceau suivant, une fois le son du
                     // morceau d'avant entièrement lu
                     let prev_end = p.pieces.iter().rev().find(|x| (x.1 as f64) <= ms).map_or(0.0, |x| x.1 as f64);
-                    if na as f64 - ms > 3000.0 && tracks.iter().all(|t| t.done || t.at >= prev_end) {
-                        seek(na as f64 - 1000.0);
+                    let target = na as f64 - 1000.0;
+                    if seeks && na as f64 - ms > 3000.0 && target > sought + 1.0 && tracks.iter().all(|t| t.done || t.at >= prev_end) {
+                        sought = target;
+                        seek_to(&r, secs(target));
                     }
                 }
             }
@@ -637,8 +734,10 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
                 let frames = data.len() / ba;
                 let t_start = ts as f64 / 1e7;
                 let t_end = t_start + frames as f64 / t.rate;
+                // déjà écrit jusque-là (reprise après une erreur de lecture, ou relu après un saut)
+                let done_to = secs(t.at);
                 for (i, &(a, b)) in p.pieces.iter().enumerate() {
-                    let (pa, pb) = (secs(a as f64), secs(b as f64));
+                    let (pa, pb) = (secs(a as f64).max(done_to), secs(b as f64));
                     if t_end <= pa || t_start >= pb {
                         continue;
                     }
@@ -649,16 +748,16 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
                     }
                     let mut seg = data[f0 * ba..f1 * ba].to_vec();
                     let first = t_start + f0 as f64 / t.rate;
+                    let a_s = secs(a as f64);
                     // fondu aux coupes, pas au tout début ni à la toute fin de la vidéo
-                    fade(&mut seg, t.ch, t.rate, first, (pa, pb), a > 0, b < p.total);
-                    let out = out_at[i] / 1000.0 + (first - pa);
+                    fade(&mut seg, t.ch, t.rate, first, (a_s, pb), a > 0, b < p.total);
+                    let out = out_at[i] / 1000.0 + (first - a_s);
                     let dur = ((f1 - f0) as f64 / t.rate * 1e7) as i64;
                     write_pcm(&t.w, t.out, &seg, (out * 1e7).round().max(0.0) as i64, dur).map_err(hr("encode audio"))?;
                 }
-                t.at = (t_end - p.t0) * 1000.0;
+                t.at = t.at.max((t_end - p.t0) * 1000.0);
                 if t.at >= end {
                     t.done = true;
-                    let _ = r.SetStreamSelection(t.stream, false);
                 }
             }
         }
