@@ -238,8 +238,6 @@ pub struct MediaEdit {
     saved: Option<Edit>,
     /// « Enregistré : … », tant que le montage n'a pas changé depuis
     notice: Option<String>,
-    /// le poids du fichier enregistré (vidéo : il n'y a pas d'estimation avant, trop incertaine)
-    saved_size: Option<u64>,
     // export d'une vidéo : la fenêtre du format (remplacer l'original ?, format choisi), l'export en
     // cours (et s'il remplace l'original), l'annulation demandée
     export_ask: Option<(bool, Codec)>,
@@ -324,7 +322,6 @@ impl MediaEdit {
             saving: None,
             saved: None,
             notice: None,
-            saved_size: None,
             export_ask: None,
             export: None,
             export_cancel: None,
@@ -365,7 +362,6 @@ impl MediaEdit {
     /// continuer ou enregistrer encore (dans un autre format…).
     fn saved_to(&mut self, p: &Path) {
         self.saved = Some(self.edit.clone());
-        self.saved_size = std::fs::metadata(p).ok().map(|m| m.len());
         self.error = None;
         self.notice = Some(if p == self.path {
             tr("Original remplacé").to_string()
@@ -795,8 +791,8 @@ impl MediaEdit {
             return;
         }
         // vidéo : pas d'estimation. Le poids d'une vidéo réencodée dépend trop de l'encodeur (débit
-        // constant ou non, images clés…) : une estimation fausse de 30 % renseigne mal. Seuls les poids
-        // connus sont montrés : celui de l'original, puis celui du fichier enregistré
+        // constant ou non, images clés…) : une estimation fausse de 30 % renseigne mal. Seul le poids de
+        // la vidéo qu'on modifie est montré
         if an.is_video() {
             self.est_for = Some(self.edit.clone());
             self.est = None;
@@ -1627,19 +1623,12 @@ impl MediaEdit {
         // ----- à droite : le poids -----
         let right = Rect::from_min_max(pos2(bar.right() + 16.0, bar.top()), pos2(row.right() - 4.0, bar.bottom()));
         if right.width() > 24.0 && self.video {
-            // vidéo : les poids connus seulement, l'original puis le fichier enregistré (tant que le
-            // montage n'a pas changé)
+            // vidéo : seulement le poids de la vidéo qu'on modifie (le poids d'une vidéo réencodée se
+            // devine mal ; celui du fichier enregistré se voit dans la galerie)
             let orig = human(self.orig);
-            let saved = self.saved_size.filter(|_| self.saved.as_ref() == Some(&self.edit)).map(human);
-            let options = match &saved {
-                Some(sv) => [format!("{}  {} {orig} → {sv}", icons::WEIGHT, tr("Poids")), format!("{}  {orig} → {sv}", icons::WEIGHT), format!("{}  {sv}", icons::WEIGHT)],
-                None => [format!("{}  {} {orig}", icons::WEIGHT, tr("Poids")), format!("{}  {orig}", icons::WEIGHT), icons::WEIGHT.to_string()],
-            };
+            let options = [format!("{}  {} {orig}", icons::WEIGHT, tr("Poids")), format!("{}  {orig}", icons::WEIGHT), icons::WEIGHT.to_string()];
             let txt = options.into_iter().find(|t| width(t) <= right.width()).unwrap_or_else(|| icons::WEIGHT.to_string());
-            let tip = match &saved {
-                Some(sv) => format!("{}\n{orig} → {sv}", tr("Poids de la vidéo d'origine, et celui de la vidéo enregistrée")),
-                None => format!("{}\n{orig}", tr("Poids de la vidéo d'origine (celui de la vidéo modifiée se voit une fois enregistrée)")),
-            };
+            let tip = format!("{}\n{orig}", tr("Poids de la vidéo d'origine"));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(egui::Layout::right_to_left(egui::Align::Center)));
             child.label(egui::RichText::new(txt).font(font.clone()).color(weak)).on_hover_text(tip);
         } else if right.width() > 24.0 {

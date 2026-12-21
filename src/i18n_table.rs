@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 823] = [
+pub static TABLE: [[&str; 5]; 822] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -824,6 +824,5 @@ pub static TABLE: [[&str; 5]; 823] = [
     ["La vidéo n'a pas pu être lue : rien n'a été gardé.", "The video could not be read: nothing was kept.", "No se pudo leer el vídeo: no se ha guardado nada.", "Das Video konnte nicht gelesen werden: Es wurde nichts behalten.", "无法读取该视频：未保留任何内容。"],
     ["Les annotations apparaîtront ici", "Annotations will show up here", "Las anotaciones aparecerán aquí", "Anmerkungen erscheinen hier", "注释会显示在这里"],
     ["Dans l'éditeur de GIF, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan.", "In the GIF editor, the size of the result is recalculated after each change. Off: a “Calculate” button does it on demand, with nothing running in the background.", "En el editor de GIF, el peso del resultado se recalcula tras cada cambio. Desactivado: un botón «Calcular» lo hace a petición, sin cálculos en segundo plano.", "Im GIF-Editor wird die Größe des Ergebnisses nach jeder Änderung neu berechnet. Aus: Eine Schaltfläche „Berechnen“ erledigt das auf Wunsch, ohne Berechnung im Hintergrund.", "在 GIF 编辑器中，每次更改后都会重新计算结果的大小。关闭时：点击“计算”按钮按需计算，后台不会运行任何计算。"],
-    ["Poids de la vidéo d'origine, et celui de la vidéo enregistrée", "Size of the original video, and of the saved video", "Peso del vídeo original y del vídeo guardado", "Größe des ursprünglichen Videos und des gespeicherten Videos", "原视频的大小，以及已保存视频的大小"],
-    ["Poids de la vidéo d'origine (celui de la vidéo modifiée se voit une fois enregistrée)", "Size of the original video (the edited video's size shows once it is saved)", "Peso del vídeo original (el del vídeo editado se ve una vez guardado)", "Größe des ursprünglichen Videos (die des bearbeiteten Videos erscheint nach dem Speichern)", "原视频的大小（编辑后视频的大小在保存后显示）"],
+    ["Poids de la vidéo d'origine", "Size of the original video", "Peso del vídeo original", "Größe des ursprünglichen Videos", "原视频的大小"],
 ];
