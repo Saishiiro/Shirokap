@@ -283,12 +283,18 @@ fn last_capture(cfg: &Config) -> Option<SystemTime> {
     list_items(&cfg.save_dir).iter().map(|i| i.modified).max()
 }
 
-fn rebind(m: &GlobalHotKeyManager, keys: &mut Keys, cfg: &Config) {
+/// Libère tous les raccourcis : Windows les rend aux autres programmes (raccourcis suspendus,
+/// redémarrage en administrateur).
+fn release_keys(m: &GlobalHotKeyManager, keys: &mut Keys) {
     for k in keys.iter_mut() {
         if let Some(h) = k.take() {
             let _ = m.unregister(h);
         }
     }
+}
+
+fn rebind(m: &GlobalHotKeyManager, keys: &mut Keys, cfg: &Config) {
+    release_keys(m, keys);
     // ceux qu'on n'a pas pu enregistrer : notés pour la galerie, le menu et la fenêtre « Raccourci »
     let mut taken: Vec<String> = Vec::new();
     for (i, (k, s)) in keys.iter_mut().zip(hotkey_names(cfg)).enumerate() {
@@ -1435,7 +1441,9 @@ pub fn run() {
                         // les raccourcis vidéo sont pris ou libérés, l'enregistreur démarre ou s'arrête
                         cfg.video = !cfg.video;
                         persist(&cfg, &mut mtime);
-                        rebind(&mgr, &mut keys, &cfg);
+                        if !paused {
+                            rebind(&mgr, &mut keys, &cfg);
+                        }
                     } else if running(&mut gallery) {
                         // moteur pas encore installé : la page qui l'installe
                         let _ = std::fs::write(gallery_cmd_path(), "settings:video");
@@ -1498,6 +1506,14 @@ pub fn run() {
                 }
                 Cmd::Pause => {
                     paused = !paused;
+                    // suspendus : tous les raccourcis sont libérés (les touches reviennent aux autres
+                    // programmes, un jeu par exemple), puis repris tels que réglés
+                    if paused {
+                        release_keys(&mgr, &mut keys);
+                    } else {
+                        rebind(&mgr, &mut keys, &cfg);
+                    }
+                    log(if paused { "shortcuts paused" } else { "shortcuts resumed" });
                     it.pause.set_checked(paused);
                     let _ = tray.set_icon(Some(icon(if paused { GRAY } else { cfg.accent_rgb() }, vdot)));
                     let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
@@ -1547,18 +1563,16 @@ pub fn run() {
                         let _ = std::fs::write(reopen_settings_path(), if plain { "gallery" } else { "system" });
                     }
                     // raccourcis libérés : le nouveau Shirokap doit pouvoir les prendre
-                    for k in keys.iter_mut() {
-                        if let Some(h) = k.take() {
-                            let _ = mgr.unregister(h);
-                        }
-                    }
+                    release_keys(&mgr, &mut keys);
                     if hand_over_elevated(&mut lock) {
                         log("restarted as administrator");
                         *flow = ControlFlow::Exit;
                     } else {
                         log("the administrator task did not start");
                         let _ = std::fs::remove_file(reopen_settings_path());
-                        rebind(&mgr, &mut keys, &cfg);
+                        if !paused {
+                            rebind(&mgr, &mut keys, &cfg);
+                        }
                         if reopen {
                             open_gallery(&mut gallery, true);
                         }
@@ -1737,7 +1751,9 @@ pub fn run() {
         if m != mtime {
             mtime = m;
             cfg = Config::load();
-            rebind(&mgr, &mut keys, &cfg);
+            if !paused {
+                rebind(&mgr, &mut keys, &cfg);
+            }
             set_lang(&cfg.language);
             relabel(&statics);
             let now_native = cfg.tray_menu == "native";

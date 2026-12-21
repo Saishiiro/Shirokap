@@ -23,13 +23,13 @@ pub(super) enum Cmd {
     Fullscreen,
     Sidebar,
     Open(usize),
-    /// la capture la plus récente d'un type (0 : n'importe lequel, 2 : GIF) : l'ouvrir (0), la modifier
-    /// (1), la copier (2), l'afficher dans son dossier (3), l'épingler à l'écran (4), l'ajouter aux
-    /// favoris ou l'en retirer (5), la mettre à la corbeille (6), copier son chemin (7)
+    /// la plus récente des captures d'un type (1 photo, 2 GIF, 3 vidéo, 4 clip) : l'ouvrir (0), la
+    /// modifier (1), la copier (2), l'afficher dans son dossier (3), l'épingler à l'écran (4), l'ajouter
+    /// aux favoris ou l'en retirer (5), la mettre à la corbeille, après confirmation (6), copier son
+    /// chemin (7)
     Latest(u8, u8),
-    /// une commande du tray (capture, vidéo…) ; vrai : la galerie se réduit d'abord, pour ne pas
-    /// être dans la capture
-    Daemon(&'static str, bool),
+    /// une commande du tray (réglages de la vidéo, raccourcis suspendus…)
+    Daemon(&'static str),
     ExportConfig,
     Source,
     /// diaporama des captures affichées, depuis la première
@@ -76,25 +76,27 @@ fn entry(icon: &'static str, label: impl Into<String>, hint: &str, cmd: Cmd, gro
 
 /// Groupes de la liste, dans l'ordre : par usage.
 const RECENT: usize = 0;
-const CAPTURE: usize = 1;
-const VIDEO: usize = 2;
-const GO: usize = 3;
-const SETTING: usize = 4;
-const GALLERY: usize = 5;
-const DISPLAY: usize = 6;
-const FILES: usize = 7;
-const SYSTEM: usize = 8;
+const GO: usize = 1;
+const SETTING: usize = 2;
+const GALLERY: usize = 3;
+const DISPLAY: usize = 4;
+const FILES: usize = 5;
+const GIFS: usize = 6;
+const VIDEO: usize = 7;
+const CLIPS: usize = 8;
+const SYSTEM: usize = 9;
 
 fn group_title(g: usize) -> &'static str {
     match g {
         RECENT => tr("Récents"),
-        CAPTURE => tr("Capturer"),
-        VIDEO => tr("Vidéo"),
         GO => tr("Aller à"),
         SETTING => tr("Réglages"),
         GALLERY => tr("Galerie"),
         DISPLAY => tr("Affichage"),
         FILES => tr("Captures"),
+        GIFS => "GIF",
+        VIDEO => tr("Vidéos"),
+        CLIPS => tr("Clips"),
         _ => tr("Système"),
     }
 }
@@ -117,6 +119,54 @@ pub(super) fn forget_recent(recent: &mut Vec<String>) {
 pub(super) fn load_recent() -> Vec<String> {
     std::fs::read_to_string(recent_path()).map(|t| t.lines().filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
 }
+
+/// Libellés des commandes sur la plus récente des captures d'un type : ouvrir, modifier, copier,
+/// afficher dans son dossier, épingler, ajouter aux favoris, retirer des favoris, copier le chemin,
+/// mettre à la corbeille (clés françaises).
+const LATEST_PHOTO: [&str; 9] = [
+    "Ouvrir la dernière capture",
+    "Modifier la dernière capture",
+    "Copier la dernière capture",
+    "Afficher la dernière capture dans son dossier",
+    "Épingler la dernière capture à l'écran",
+    "Ajouter la dernière capture aux favoris",
+    "Retirer la dernière capture des favoris",
+    "Copier le chemin de la dernière capture",
+    "Mettre la dernière capture à la corbeille",
+];
+const LATEST_GIF: [&str; 9] = [
+    "Ouvrir le dernier GIF",
+    "Modifier le dernier GIF",
+    "Copier le dernier GIF",
+    "Afficher le dernier GIF dans son dossier",
+    "Épingler le dernier GIF à l'écran",
+    "Ajouter le dernier GIF aux favoris",
+    "Retirer le dernier GIF des favoris",
+    "Copier le chemin du dernier GIF",
+    "Mettre le dernier GIF à la corbeille",
+];
+const LATEST_VIDEO: [&str; 9] = [
+    "Ouvrir la dernière vidéo",
+    "Modifier la dernière vidéo",
+    "Copier la dernière vidéo",
+    "Afficher la dernière vidéo dans son dossier",
+    "",
+    "Ajouter la dernière vidéo aux favoris",
+    "Retirer la dernière vidéo des favoris",
+    "Copier le chemin de la dernière vidéo",
+    "Mettre la dernière vidéo à la corbeille",
+];
+const LATEST_CLIP: [&str; 9] = [
+    "Ouvrir le dernier clip",
+    "Modifier le dernier clip",
+    "Copier le dernier clip",
+    "Afficher le dernier clip dans son dossier",
+    "",
+    "Ajouter le dernier clip aux favoris",
+    "Retirer le dernier clip des favoris",
+    "Copier le chemin du dernier clip",
+    "Mettre le dernier clip à la corbeille",
+];
 
 /// Rubriques des paramètres : icône et nom (comme dans la liste à gauche).
 fn cat_info(c: SetCat) -> (&'static str, &'static str) {
@@ -236,7 +286,7 @@ fn cmd_key(c: &Cmd, items: &[Item]) -> Option<String> {
         Cmd::Sidebar => "sidebar".into(),
         Cmd::Open(i) => format!("open:{}", items.get(*i)?.path.display()),
         Cmd::Latest(k, a) => format!("latest:{k}:{a}"),
-        Cmd::Daemon(c, _) => format!("daemon:{c}"),
+        Cmd::Daemon(c) => format!("daemon:{c}"),
         Cmd::ExportConfig => "export_config".into(),
         Cmd::Source => "source".into(),
         Cmd::Slideshow => "slideshow".into(),
@@ -256,10 +306,11 @@ fn tint(c: &Cmd) -> Color32 {
         Cmd::FavsOnly => col(251, 191, 36),
         Cmd::AccentAuto => cat_tint(3),
         Cmd::Folder(_) => cat_tint(2),
-        Cmd::Open(_) | Cmd::Latest(..) | Cmd::Slideshow => cat_tint(1),
-        Cmd::Daemon(_, true) => cat_tint(1),
-        Cmd::Daemon(c, false) if c.starts_with("clip") || c.starts_with("tog_buffer") => cat_tint(6),
-        Cmd::OpenLog | Cmd::ConfigFolder | Cmd::ExportConfig | Cmd::Source | Cmd::Daemon(..) => cat_tint(5),
+        Cmd::Open(_) | Cmd::Slideshow | Cmd::Latest(1 | 2, _) => cat_tint(1),
+        // vidéo : la couleur de la rubrique Vidéo des paramètres
+        Cmd::Latest(..) => cat_tint(6),
+        Cmd::Daemon(c) if c.starts_with("tog_") => cat_tint(6),
+        Cmd::OpenLog | Cmd::ConfigFolder | Cmd::ExportConfig | Cmd::Source | Cmd::Daemon(_) => cat_tint(5),
         _ => cat_tint(0),
     }
 }
@@ -293,25 +344,6 @@ impl App {
     /// viennent qu'en tapant).
     fn all_commands(&self) -> Vec<Entry> {
         let mut v: Vec<Entry> = Vec::new();
-        // ----- capturer (le tray s'en charge ; la galerie se réduit d'abord) -----
-        for (icon, name, c) in [
-            (icons::SYSTEM, tr("Écran entier"), "snap"),
-            (icons::ZONE, tr("Zone…"), "zone"),
-            (icons::HISTORY, tr("Refaire la dernière zone"), "snap_last"),
-            (icons::CLIPBOARD, tr("Zone → presse-papiers"), "zone_clip"),
-            (icons::OCR, tr("Zone → texte (OCR)"), "zone_text"),
-            (icons::GIF, tr("Zone → GIF"), "zone_gif"),
-            (icons::PIPETTE, tr("Pipette : couleur sous le curseur (3 s)"), "pick"),
-        ] {
-            v.push(entry(icon, name, "", Cmd::Daemon(c, true), CAPTURE));
-        }
-        v.push(entry(icons::CLOCK, tr("Capture automatique (timelapse)"), "", Cmd::Daemon("auto", false), CAPTURE));
-        // ----- vidéo (une fois activée) -----
-        if self.cfg.video && crate::obsrt::installed() {
-            v.push(entry(icons::RECORD, tr("Démarrer / arrêter l'enregistrement"), "", Cmd::Daemon("record", true), VIDEO));
-            v.push(entry(icons::CLIP, tr("Garder un clip"), "", Cmd::Daemon("clip", false), VIDEO));
-            v.push(entry(icons::MEMORY, tr("Activer / désactiver le replay buffer"), "", Cmd::Daemon("tog_buffer", false), VIDEO));
-        }
         // ----- aller à -----
         v.push(entry(icons::GALLERY, tr("Galerie"), "", Cmd::Home, GO));
         for (k, icon, name) in kinds() {
@@ -347,39 +379,52 @@ impl App {
         v.push(entry(icons::SPARKLES, format!("{} : {}", tr("Couleur d'accent"), tr("Auto|accent")), "", Cmd::AccentAuto, DISPLAY));
         v.push(entry(icons::FULLSCREEN, tr("Plein écran"), "F11", Cmd::Fullscreen, DISPLAY));
         v.push(entry(icons::SIDEBAR, tr("Afficher / réduire le menu"), "Ctrl+B", Cmd::Sidebar, DISPLAY));
-        // ----- la dernière capture, le dernier GIF -----
-        if let Some(i) = self.latest(0) {
-            let fav = self.favs.contains(&self.items[i].path);
-            v.push(entry(icons::IMAGE, tr("Ouvrir la dernière capture"), "", Cmd::Latest(0, 0), FILES));
-            v.push(entry(icons::ANNOTATE, tr("Modifier la dernière capture"), "", Cmd::Latest(0, 1), FILES));
-            v.push(entry(icons::COPY, tr("Copier la dernière capture"), "", Cmd::Latest(0, 2), FILES));
-            v.push(entry(icons::FOLDER_OPEN, tr("Afficher la dernière capture dans son dossier"), "", Cmd::Latest(0, 3), FILES));
-            v.push(entry(icons::PIN, tr("Épingler la dernière capture à l'écran"), "", Cmd::Latest(0, 4), FILES));
-            let fav_label = if fav { tr("Retirer la dernière capture des favoris") } else { tr("Ajouter la dernière capture aux favoris") };
-            v.push(entry(icons::STAR, fav_label, "", Cmd::Latest(0, 5), FILES));
-            v.push(entry(icons::LINK, tr("Copier le chemin de la dernière capture"), "", Cmd::Latest(0, 7), FILES));
-            v.push(entry(icons::TRASH, tr("Mettre la dernière capture à la corbeille"), "", Cmd::Latest(0, 6), FILES));
-        }
-        if self.latest(2).is_some() {
-            v.push(entry(icons::GIF, tr("Ouvrir le dernier GIF"), "", Cmd::Latest(2, 0), FILES));
-            v.push(entry(icons::ANNOTATE, tr("Modifier le dernier GIF"), "", Cmd::Latest(2, 1), FILES));
-            v.push(entry(icons::COPY, tr("Copier le dernier GIF"), "", Cmd::Latest(2, 2), FILES));
+        // ----- la plus récente des captures de chaque type, puis les réglages de la vidéo -----
+        let c = &self.cfg;
+        let video_on = c.video && crate::obsrt::installed();
+        for (kind, group, t) in [(1u8, FILES, &LATEST_PHOTO), (2, GIFS, &LATEST_GIF), (3, VIDEO, &LATEST_VIDEO), (4, CLIPS, &LATEST_CLIP)] {
+            if let Some(i) = self.latest(kind) {
+                let fav = self.favs.contains(&self.items[i].path);
+                let mut push = |icon, key: &'static str, a: u8| v.push(entry(icon, tr(key), "", Cmd::Latest(kind, a), group));
+                push(icons::EXTERNAL, t[0], 0);
+                push(icons::ANNOTATE, t[1], 1);
+                push(icons::COPY, t[2], 2);
+                push(icons::FOLDER_OPEN, t[3], 3);
+                // (pas d'épinglage pour une vidéo, comme dans la visionneuse)
+                if kind <= 2 {
+                    push(icons::PIN, t[4], 4);
+                }
+                push(icons::STAR, if fav { t[6] } else { t[5] }, 5);
+                push(icons::LINK, t[7], 7);
+                push(icons::TRASH, t[8], 6);
+            }
+            // les réglages de la vidéo, appliqués tout de suite (comme dans le menu du tray)
+            if kind == 3 && crate::obsrt::installed() {
+                let tog = |on: bool, yes: &'static str, no: &'static str| tr(if on { no } else { yes });
+                v.push(entry(icons::VIDEO, tog(c.video, "Activer la vidéo", "Désactiver la vidéo"), "", Cmd::Daemon("tog_video"), VIDEO));
+                if video_on {
+                    v.push(entry(icons::MEMORY, tog(c.video_buffer, "Activer le replay buffer", "Désactiver le replay buffer"), "", Cmd::Daemon("tog_buffer"), VIDEO));
+                    v.push(entry(icons::MIC, tog(c.video_mic, "Activer le micro", "Couper le micro"), "", Cmd::Daemon("tog_mic"), VIDEO));
+                    v.push(entry(icons::PREVIEW, tog(c.video_preview, "Activer l'aperçu flottant des vidéos", "Désactiver l'aperçu flottant des vidéos"), "", Cmd::Daemon("tog_vpreview"), VIDEO));
+                    v.push(entry(icons::BELL, tog(c.video_notify, "Activer la notification discrète", "Désactiver la notification discrète"), "", Cmd::Daemon("tog_vnotify"), VIDEO));
+                }
+            }
         }
         // ----- système -----
-        v.push(entry(icons::PAUSE, tr("Suspendre / reprendre les raccourcis"), "", Cmd::Daemon("pause", false), SYSTEM));
+        v.push(entry(icons::PAUSE, tr("Suspendre / reprendre les raccourcis"), "", Cmd::Daemon("pause"), SYSTEM));
         v.push(entry(icons::EXPORT, tr("Exporter mes réglages…"), "", Cmd::ExportConfig, SYSTEM));
         v.push(entry(icons::FOLDER_COG, tr("Ouvrir le dossier des réglages de Shirokap"), "", Cmd::ConfigFolder, SYSTEM));
         v.push(entry(icons::BUG, tr("Ouvrir le journal"), "", Cmd::OpenLog, SYSTEM));
-        v.push(entry(icons::BUG, tr("Ouvrir le dossier des journaux"), "", Cmd::Daemon("logs_dir", false), SYSTEM));
+        v.push(entry(icons::BUG, tr("Ouvrir le dossier des journaux"), "", Cmd::Daemon("logs_dir"), SYSTEM));
         v.push(entry(icons::EXTERNAL, tr("Code source (GitHub)"), "", Cmd::Source, SYSTEM));
-        v.push(entry(icons::POWER, tr("Quitter Shirokap"), "", Cmd::Daemon("quit", false), SYSTEM));
+        v.push(entry(icons::POWER, tr("Quitter Shirokap"), "", Cmd::Daemon("quit"), SYSTEM));
         v
     }
 
-    /// La capture la plus récente (indice dans `items`), quel que soit le tri choisi ; d'un type
-    /// (`kind` : 2 = GIF…) ou de n'importe lequel (0).
+    /// La plus récente des captures d'un type (`kind` : 1 photo, 2 GIF, 3 vidéo, 4 clip), quel que soit
+    /// le tri choisi (indice dans `items`).
     fn latest(&self, kind: u8) -> Option<usize> {
-        self.items.iter().enumerate().filter(|(_, it)| kind == 0 || kind_of(&it.path) == kind).max_by_key(|(_, it)| it.modified).map(|(i, _)| i)
+        self.items.iter().enumerate().filter(|(_, it)| kind_of(&it.path) == kind).max_by_key(|(_, it)| it.modified).map(|(i, _)| i)
     }
 
     /// Ouvre la capture `i` dans la visionneuse : dans l'onglet où elle se trouve si celui affiché ne
@@ -575,9 +620,12 @@ impl App {
                     }
                     2 => {
                         // comme « Copier » dans la visionneuse : l'image, ou le fichier d'un GIF ou d'une vidéo
-                        if is_video(&path) || is_gif(&path) {
+                        if is_video(&path) {
                             copy_files(std::slice::from_ref(&path));
-                            self.status = ic(icons::COPY, tr("Fichier copié"));
+                            self.status = ic(icons::COPY, tr("Vidéo copiée : Ctrl+V dans une discussion, un mail, l'Explorateur…"));
+                        } else if is_gif(&path) {
+                            copy_files(std::slice::from_ref(&path));
+                            self.status = ic(icons::COPY, tr("GIF copié : Ctrl+V dans une discussion, un mail, l'Explorateur…"));
                         } else if let Ok(img) = image::open(&path) {
                             copy_to_clipboard(&img.to_rgba8());
                             self.status = ic(icons::COPY, tr("Image copiée dans le presse-papiers"));
@@ -591,24 +639,16 @@ impl App {
                         let _ = spawn_self(&["--pin", s.as_str()]);
                     }
                     5 => self.toggle_fav(path),
-                    6 => self.trash(vec![path]), // avec « Annuler » dans la notification
+                    // la même confirmation que dans la galerie (puis « Annuler » dans la notification)
+                    6 => self.confirm_trash = Some(vec![path]),
                     _ => {
                         copy_text(&path.display().to_string());
                         self.status = ic(icons::LINK, tr("Chemin copié"));
                     }
                 }
             }
-            Cmd::Daemon(c, hide) => {
-                if hide {
-                    // la galerie se réduit, puis le tray lance la capture une fois la fenêtre partie
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(350));
-                        send_to_daemon(c);
-                    });
-                } else {
-                    send_to_daemon(c);
-                }
+            Cmd::Daemon(c) => {
+                send_to_daemon(c);
             }
             Cmd::ExportConfig => {
                 if let Some(p) = rfd::FileDialog::new().set_file_name("shirokap-config.toml").save_file() {
@@ -786,14 +826,8 @@ impl App {
                             } else if resp.hovered() {
                                 pnt.rect_filled(row, 12.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(0.6));
                             }
-                            // tuile : couleur du thème pour un thème, miniature pour une capture, sinon icône teintée
+                            // tuile : couleur du thème pour un thème, sinon l'icône de la commande, teintée
                             let tile = Rect::from_center_size(row.left_center() + vec2(24.0, 0.0), vec2(28.0, 28.0));
-                            let thumb = match &c {
-                                Cmd::Open(i) => self.items.get(*i).and_then(|it| self.thumbs.get(&it.path).cloned().flatten()),
-                                // la dernière capture : sa miniature
-                                Cmd::Latest(k, _) => self.latest(*k).and_then(|i| self.thumbs.get(&self.items[i].path).cloned().flatten()),
-                                _ => None,
-                            };
                             if let Cmd::Theme(key) = &c {
                                 let tp = palette(key);
                                 pnt.rect_filled(tile, 8.0, tp.win);
@@ -802,11 +836,6 @@ impl App {
                                 let ta = if self.cfg.accent_auto { let a = theme_accent(key); col(a[0], a[1], a[2]) } else { acc };
                                 pnt.circle_filled(tile.center(), 4.0, ta);
                                 pnt.rect_stroke(tile, 8.0, Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color));
-                            } else if let Some(t) = thumb {
-                                let ts = t.size_vec2();
-                                let sc = (tile.width() / ts.x).max(tile.height() / ts.y);
-                                let shown = Rect::from_center_size(tile.center(), ts * sc);
-                                pnt.with_clip_rect(tile.intersect(pnt.clip_rect())).image(t.id(), shown, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                             } else {
                                 let tc = tint(&c);
                                 let soft = Color32::from_rgba_unmultiplied(tc.r(), tc.g(), tc.b(), if dark { 42 } else { 52 });
