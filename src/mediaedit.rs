@@ -581,6 +581,7 @@ impl MediaEdit {
             bitrate: v.rate_of(codec),
             h264_bitrate: v.rate_h264,
             clip: is_clip(&self.src),
+            copy_audio: self.edit.speed == 1.0,
             keep: keep.clone(),
         };
         self.export = Some((vexport::start(plan), replace, keep));
