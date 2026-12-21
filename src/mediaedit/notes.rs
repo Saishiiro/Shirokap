@@ -11,6 +11,9 @@ use crate::picker::{color_button, on_accent};
 pub(super) const LANES_SHOWN: usize = 4;
 pub(super) const LANE_H: f32 = 20.0;
 
+/// Durée d'une annotation qu'on vient de poser sur une vidéo (ms).
+const NOTE_MS: u32 = 3000;
+
 /// Outils du mode « Annoter ».
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum ATool {
@@ -91,11 +94,19 @@ impl MediaEdit {
         self.nsel = None;
     }
 
-    /// Ajoute une annotation, visible sur tout le GIF, devant les autres (en haut des lignes), et la
-    /// choisit.
-    fn add_note(&mut self, op: Op, total: u32) {
+    /// Ajoute une annotation, devant les autres (en haut des lignes), et la choisit. Dans un GIF, elle se
+    /// voit du début à la fin ; dans une vidéo, `NOTE_MS` à partir de l'image affichée.
+    fn add_note(&mut self, op: Op, an: &Media) {
         let mut e = self.edit.clone();
-        let i = e.add_note(op, 0, total);
+        let (from, to) = if self.video {
+            // (tout à la fin : un peu avant, pour qu'on ait le temps de la voir)
+            let from = an.start[self.cur.min(an.start.len() - 1)].min(an.total.saturating_sub(500));
+            (from, from.saturating_add(NOTE_MS).min(an.total))
+        } else {
+            (0, an.total)
+        };
+        let i = e.add_note(op, from, to);
+        e.notes[i].fade = self.video && self.fade;
         self.change(e, "note");
         self.nsel = Some(i);
         self.lane_scroll = 0;
@@ -108,13 +119,9 @@ impl MediaEdit {
     }
 
     /// Hauteur des barres d'annotations sous la frise : la place de `LANES_SHOWN` lignes, toujours
-    /// prévue (rien ne bouge quand on en ajoute une), là où on peut annoter (pas encore les vidéos).
+    /// prévue (rien ne bouge quand on en ajoute une).
     pub(super) fn lanes_height(&self) -> f32 {
-        if self.video && self.edit.notes.is_empty() {
-            0.0
-        } else {
-            LANES_SHOWN as f32 * LANE_H + 8.0
-        }
+        LANES_SHOWN as f32 * LANE_H + 8.0
     }
 
     /// Rectangle de la barre de chaque annotation visible sous la frise.
@@ -187,7 +194,9 @@ impl MediaEdit {
             }
             let (icon, name) = op_label(&self.edit.notes[i].op);
             let inner = r.shrink2(vec2(if sel { 9.0 } else { 6.0 }, 0.0));
-            let g = p.layout_no_wrap(format!("{icon}  {name}"), FontId::proportional(11.5), fg);
+            // (l'icône du fondu à la fin, s'il y en a un)
+            let fade = if self.edit.notes[i].fade { format!("  {}", icons::FADE) } else { String::new() };
+            let g = p.layout_no_wrap(format!("{icon}  {name}{fade}"), FontId::proportional(11.5), fg);
             p.with_clip_rect(inner.intersect(p.clip_rect())).galley(pos2(inner.left(), r.center().y - g.size().y / 2.0), g, fg);
             if sel {
                 // les deux bouts à tirer
@@ -335,6 +344,24 @@ impl MediaEdit {
                 }
             }
         }
+        // vidéo : apparaître et disparaître en fondu (l'annotation choisie, sinon les prochaines) ; pas un
+        // flou, qui laisserait voir ce qu'il cache
+        let fades = match &note {
+            Some(op) => !matches!(op, Op::Blur { .. }),
+            None => !matches!(self.tool, ATool::Blur | ATool::Select),
+        };
+        if self.video && fades {
+            let on = self.nsel.and_then(|i| self.edit.notes.get(i)).map_or(self.fade, |n| n.fade);
+            let tip = if on { tr("Fondu activé : l'annotation apparaît et disparaît en douceur") } else { tr("Fondu : faire apparaître et disparaître l'annotation en douceur") };
+            if tool_btn(ui, on, icons::FADE, if on { tr("Fondu") } else { "" }, false).on_hover_text(tip).clicked() {
+                self.fade = !on;
+                if let Some(i) = self.nsel {
+                    let mut e = self.edit.clone();
+                    e.notes[i].fade = !on;
+                    self.change(e, "fade");
+                }
+            }
+        }
         if self.nsel.is_some() && icon_pill(ui, icons::TRASH, true).on_hover_text(tr("Enlever l'annotation choisie (Suppr)")).clicked() {
             self.delete_note();
         }
@@ -343,8 +370,7 @@ impl MediaEdit {
         self.out_speed(ui);
     }
 
-    /// La vitesse du fichier enregistré (mode « Annoter » ; une vidéo : dans la barre, en attendant ce
-    /// mode) : curseur et valeur précise. Celle de la lecture dans l'éditeur est à part (le bouton ×1 à
+    /// La vitesse du fichier enregistré (mode « Annoter ») : curseur et valeur précise. Celle de la lecture dans l'éditeur est à part (le bouton ×1 à
     /// côté du temps) et ne change pas le fichier.
     pub(super) fn out_speed(&mut self, ui: &mut egui::Ui) {
         // en entier s'il reste la place sur la ligne (Enregistrer et les autres boutons à droite), sinon
@@ -413,7 +439,7 @@ impl MediaEdit {
         // ----- appui : tracer, choisir, attraper -----
         if pressed && resp.hovered() && (self.typing.is_some() || ptr.is_some_and(|p| !on_img(p))) {
             // à côté de l'image, ou n'importe où pendant la saisie d'un texte : comme un clic dans le vide
-            self.click_away(an.total);
+            self.click_away(an);
         } else if pressed && resp.hovered() {
             if let Some(p) = ptr.filter(|&p| on_img(p)) {
                 let q = to_src(p);
@@ -442,7 +468,7 @@ impl MediaEdit {
                     ATool::Text => self.typing = Some(Typing { pos: q, note: None, buf: String::new() }),
                     ATool::Step => {
                         let n = self.edit.notes.iter().filter(|n| matches!(n.op, Op::Step { .. })).count() as u32 + 1;
-                        self.add_note(Op::Step { pos: q, n, col, size: self.tsize }, an.total);
+                        self.add_note(Op::Step { pos: q, n, col, size: self.tsize }, an);
                     }
                 }
             }
@@ -495,7 +521,7 @@ impl MediaEdit {
                     if tiny {
                         self.nsel = None; // simple clic sans tracer : plus rien de choisi
                     } else {
-                        self.add_note(op, an.total);
+                        self.add_note(op, an);
                     }
                 }
                 Some(NDrag::Move(_, _, before) | NDrag::Handle(_, _, before)) if before != self.edit => self.hist.commit(&before, "move"),
@@ -574,7 +600,7 @@ impl MediaEdit {
                 });
             });
             if ok {
-                self.finish_typing(an.total);
+                self.finish_typing(an);
             } else if cancel {
                 self.typing = None;
             }
@@ -582,18 +608,18 @@ impl MediaEdit {
     }
 
     /// Valide le texte en cours de saisie : un nouveau texte, ou le texte modifié (vide : il est enlevé).
-    pub(super) fn finish_typing(&mut self, total: u32) {
+    pub(super) fn finish_typing(&mut self, an: &Media) {
         let Some(Typing { pos, note, buf }) = self.typing.take() else { return };
         let text = buf.trim_end().to_string();
         match note {
             None if !text.trim().is_empty() => {
                 let (col, size) = (self.col, self.tsize);
-                self.add_note(Op::Text { pos, text, col, size }, total);
+                self.add_note(Op::Text { pos, text, col, size }, an);
             }
             Some(i) if i < self.edit.notes.len() => {
                 let mut e = self.edit.clone();
                 if text.trim().is_empty() {
-                    e.notes.remove(i);
+                    e.remove_note(i);
                     self.nsel = None;
                 } else if let Op::Text { text: t, .. } = &mut e.notes[i].op {
                     *t = text;
@@ -606,8 +632,8 @@ impl MediaEdit {
 
     /// Clic dans le vide, comme dans une application classique : le texte en cours est validé, et plus
     /// rien n'est choisi (ni annotation, ni morceau de la frise).
-    pub(super) fn click_away(&mut self, total: u32) {
-        self.finish_typing(total);
+    pub(super) fn click_away(&mut self, an: &Media) {
+        self.finish_typing(an);
         self.nsel = None;
         self.sel = None;
     }

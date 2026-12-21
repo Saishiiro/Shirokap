@@ -29,6 +29,7 @@ use std::{
 
 mod gifanim;
 mod notes;
+mod paint;
 mod video;
 use gifanim::{Anim, Count, State};
 use notes::{ATool, NDrag, Typing, LANES_SHOWN, LANE_H};
@@ -140,6 +141,9 @@ struct Live {
     /// le volume de chaque piste a été donné au lecteur
     tracks_set: bool,
     t0: f64,
+    /// l'image affichée, et les annotations dessinées
+    pic: paint::Pic,
+    painted: paint::Painted,
 }
 
 /// Boutons de lecture sous l'image.
@@ -239,6 +243,7 @@ pub struct MediaEdit {
     col: [u8; 3],
     width: f32,
     tsize: f32,
+    fade: bool, // vidéo : les prochaines annotations en fondu
     nsel: Option<usize>, // annotation choisie
     ndrag: Option<NDrag>,
     typing: Option<Typing>,
@@ -335,6 +340,7 @@ impl MediaEdit {
             col: [239, 68, 68],
             width: 4.0,
             tsize: 24.0,
+            fade: false,
             nsel: None,
             ndrag: None,
             typing: None,
@@ -465,17 +471,24 @@ impl MediaEdit {
         let tex = self.tex.get_or_insert_with(|| ctx.load_texture("video_edit", egui::ColorImage::new([1, 1], Color32::BLACK), egui::TextureOptions::LINEAR));
         if self.playing {
             if let Some(pl) = live.player.as_mut() {
-                pl.tick(ctx, tex);
+                pl.keep_pic = true;
+                if pl.tick(ctx, tex) {
+                    if let Some(img) = pl.pic.take() {
+                        live.pic.set(img);
+                    }
+                }
             }
             live.shown = None;
             return;
         }
         if let Some(img) = live.stills.take() {
+            let img = Arc::new(img);
+            live.pic.set(img.clone());
             // même taille : recopiée dans la texture existante
             if tex.size() == img.size {
-                tex.set_partial([0, 0], img, egui::TextureOptions::LINEAR);
+                tex.set_partial([0, 0], egui::ImageData::Color(img), egui::TextureOptions::LINEAR);
             } else {
-                tex.set(img, egui::TextureOptions::LINEAR);
+                tex.set(egui::ImageData::Color(img), egui::TextureOptions::LINEAR);
             }
             live.shown = live.stills.asked;
         }
@@ -632,6 +645,7 @@ impl MediaEdit {
             crop: self.edit.crop,
             scale: self.edit.scale,
             speed: self.edit.speed,
+            notes: self.edit.notes.clone(),
             keep: keep.clone(),
         };
         self.export = Some((vexport::start(plan), replace, keep));
@@ -648,7 +662,7 @@ impl MediaEdit {
         }
         let start = Arc::new(an.start.clone());
         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), v.t0), video::Thumbs::open(&self.src, start, v.t0));
-        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, tracks_set: false, t0: v.t0 });
+        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, tracks_set: false, t0: v.t0, pic: Default::default(), painted: Default::default() });
         // la miniature et l'image affichées sont redemandées
         self.tex_key = None;
     }
@@ -1058,12 +1072,15 @@ impl MediaEdit {
                 Ok(Ok(Loaded { media: an, player })) => {
                     self.edit = Edit::new(an.total);
                     self.tsize = (an.w as f32 / 30.0).clamp(14.0, 90.0).round();
+                    if self.video {
+                        self.width = (an.w as f32 / 300.0).clamp(4.0, 20.0).round();
+                    }
                     self.view = (0.0, an.total.max(1) as f32);
                     if let Kind::Video(VInfo { t0, .. }) = an.kind {
                         let start = Arc::new(an.start.clone());
                         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), t0), video::Thumbs::open(&self.src, start, t0));
                         log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
-                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, tracks_set: false, t0 });
+                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, tracks_set: false, t0, pic: Default::default(), painted: Default::default() });
                     }
                     self.anim = Some(Arc::new(an));
                     self.loading = None;
@@ -1192,12 +1209,8 @@ impl MediaEdit {
                                 self.change(e, "scale");
                             }
                         });
-                        // vidéo : la vitesse finale ici, en attendant le mode Annoter (étape suivante)
-                        if self.video {
-                            self.out_speed(ui);
-                            return;
-                        }
-                        if pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale")).clicked() {
+                        let tip = if self.video { tr("Texte, flèches, formes, flou… sur un passage de la vidéo, et sa vitesse finale") } else { tr("Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale") };
+                        if pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tip).clicked() {
                             self.annot = true;
                             self.playing = false;
                         }
@@ -1395,6 +1408,9 @@ impl MediaEdit {
             let uv = Rect::from_min_max(pos2(x as f32 / w as f32, y as f32 / h as f32), pos2((x + cw) as f32 / w as f32, (y + ch) as f32 / h as f32));
             ui.painter().rect_filled(r, 0.0, ui.visuals().extreme_bg_color);
             ui.painter().image(t.id(), r, uv, Color32::WHITE);
+            if self.video {
+                self.paint_notes(ui, &an, r, s, pos2(x as f32, y as f32), skip);
+            }
             // image d'un passage enlevé : assombrie, pour voir ce qu'on récupérerait
             if self.pos_of(self.cur).is_none() {
                 ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(150));
@@ -1438,7 +1454,7 @@ impl MediaEdit {
             self.split(&an);
         }
         if backdrop.clicked() && ready {
-            self.click_away(an.total);
+            self.click_away(&an);
         }
         exit
     }
@@ -1467,6 +1483,9 @@ impl MediaEdit {
         let img = Rect::from_center_size(area.center() + vec2(0.0, 24.0), vec2(w, h) * s);
         if let Some(t) = &self.tex {
             ui.painter().image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            if self.video {
+                self.paint_notes(ui, an, img, s, pos2(0.0, 0.0), None);
+            }
         }
         let to_screen = |r: [f32; 4]| Rect::from_min_size(img.min + vec2(r[0], r[1]) * s, vec2(r[2], r[3]) * s);
         let resp = ui.interact(img.expand(12.0), ui.id().with("gif_crop"), Sense::click_and_drag());

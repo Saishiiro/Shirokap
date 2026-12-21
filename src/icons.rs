@@ -128,3 +128,4 @@ pub const AUDIO_LINES: &str = "\u{f77b}"; // audio-lines
 pub const CHEVRONS_LEFT: &str = "\u{f77c}"; // chevrons-left
 pub const CHEVRONS_RIGHT: &str = "\u{f77d}"; // chevrons-right
 pub const CHEVRON_RIGHT: &str = "\u{f77e}"; // chevron-right
+pub const FADE: &str = "\u{f77f}"; // blend

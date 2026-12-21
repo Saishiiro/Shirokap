@@ -497,10 +497,11 @@ pub(crate) fn window_spec(hwnd: isize) -> Option<(u32, String, String)> {
         }
         let path = String::from_utf16_lossy(&buf[..len as usize]);
         let exe = path.rsplit(['\\', '/']).next().unwrap_or(&path).to_string();
-        // Windows lui-même (Alt+Tab, menu Démarrer, recherche…) et Shirokap ne sont pas des jeux
+        // Windows lui-même (Alt+Tab, menu Démarrer, recherche, son outil de capture…) et Shirokap ne sont
+        // pas des jeux
         let low = exe.to_lowercase();
         if low.starts_with("shirokap")
-            || ["explorer.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "lockapp.exe", "textinputhost.exe", "applicationframehost.exe"].contains(&low.as_str())
+            || ["explorer.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "lockapp.exe", "textinputhost.exe", "applicationframehost.exe", "snippingtool.exe", "screenclippinghost.exe"].contains(&low.as_str())
         {
             return None;
         }

@@ -32,6 +32,7 @@ mod i18n_table;
 mod keydlg;
 mod obsrt;
 mod ocr;
+mod overlay;
 mod picker;
 mod pin;
 mod preview;

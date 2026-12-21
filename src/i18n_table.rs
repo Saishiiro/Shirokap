@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 827] = [
+pub static TABLE: [[&str; 5]; 831] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -830,4 +830,8 @@ pub static TABLE: [[&str; 5]; 827] = [
     ["Vitesse de lecture", "Playback speed", "Velocidad de reproducción", "Wiedergabegeschwindigkeit", "播放速度"],
     ["Vitesse de lecture (le fichier garde sa vitesse)", "Playback speed (the file keeps its speed)", "Velocidad de reproducción (el archivo mantiene su velocidad)", "Wiedergabegeschwindigkeit (die Datei behält ihre Geschwindigkeit)", "播放速度（文件保持原速度）"],
     ["Temps à la vitesse de lecture ; la durée du fichier enregistré est à gauche", "Time at the playback speed; the length of the saved file is on the left", "Tiempo a la velocidad de reproducción; la duración del archivo guardado está a la izquierda", "Zeit bei der Wiedergabegeschwindigkeit; die Länge der gespeicherten Datei steht links", "按播放速度计算的时间；保存后文件的时长显示在左侧"],
+    ["Texte, flèches, formes, flou… sur un passage de la vidéo, et sa vitesse finale", "Text, arrows, shapes, blur… on part of the video, and its final speed", "Texto, flechas, formas, desenfoque… en una parte del vídeo, y su velocidad final", "Text, Pfeile, Formen, Unschärfe… auf einem Teil des Videos, und seine Endgeschwindigkeit", "在视频的某一段添加文字、箭头、形状、模糊等，并设置最终速度"],
+    ["Fondu", "Fade", "Fundido", "Überblenden", "淡入淡出"],
+    ["Fondu activé : l'annotation apparaît et disparaît en douceur", "Fade on: the annotation appears and disappears smoothly", "Fundido activado: la anotación aparece y desaparece suavemente", "Überblenden an: Die Anmerkung erscheint und verschwindet sanft", "淡入淡出已开启：标注会平滑地出现和消失"],
+    ["Fondu : faire apparaître et disparaître l'annotation en douceur", "Fade: make the annotation appear and disappear smoothly", "Fundido: hacer que la anotación aparezca y desaparezca suavemente", "Überblenden: Die Anmerkung sanft erscheinen und verschwinden lassen", "淡入淡出：让标注平滑地出现和消失"],
 ];

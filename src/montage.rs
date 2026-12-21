@@ -30,6 +30,26 @@ pub struct Note {
     /// 0 : la ligne du haut, dessinée devant les autres (comme des calques). Deux annotations d'une même
     /// ligne ne se chevauchent pas dans le temps ; les lignes ne bougent que si on les déplace.
     pub lane: u32,
+    /// apparaît et disparaît en fondu (vidéos)
+    pub fade: bool,
+}
+
+/// Durée du fondu d'une annotation dans le fichier final (ms).
+pub const FADE_MS: f32 = 250.0;
+
+impl Note {
+    /// Opacité (0 à 1) au temps `t` de la source : le fondu dure toujours `FADE_MS` dans le fichier, quelle
+    /// que soit sa vitesse (`speed`), et au plus la moitié du passage. Un flou n'en a jamais : à moitié
+    /// transparent, il laisserait voir ce qu'il cache.
+    pub fn opacity(&self, t: u32, speed: f32) -> f32 {
+        if !self.fade || matches!(self.op, crate::annot::Op::Blur { .. }) {
+            return 1.0;
+        }
+        let len = self.to.saturating_sub(self.from) as f32;
+        let d = (FADE_MS * speed).min(len / 2.0).max(1.0);
+        let (since, left) = (t as f32 - self.from as f32, self.to as f32 - t as f32);
+        (since.min(left) / d).clamp(0.0, 1.0)
+    }
 }
 
 /// Où va la barre d'une annotation qu'on lâche : sur une ligne, ou sur une nouvelle ligne insérée à
@@ -209,7 +229,7 @@ impl Edit {
                 n.lane += 1;
             }
         }
-        self.notes.push(Note { op, from, to, lane: 0 });
+        self.notes.push(Note { op, from, to, lane: 0, fade: false });
         self.notes.len() - 1
     }
 

@@ -248,6 +248,48 @@ struct Game {
     shown: bool,
     /// programme visé (la capture de jeu ne s'accroche qu'à lui)
     target: Option<String>,
+    /// les navigateurs installés ici : en plein écran (une vidéo, F11), ils ne sont pas visés
+    browsers: Vec<String>,
+}
+
+/// Les navigateurs déclarés à Windows (la liste où il prend le navigateur par défaut) : le nom de leur
+/// programme, en minuscules. La capture de jeu essayait sans fin de s'accrocher à celui qui était en
+/// plein écran ; la capture de l'écran le filme très bien.
+fn browsers() -> Vec<String> {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ};
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain([0]).collect() };
+    let mut out: Vec<String> = Vec::new();
+    for root in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        let mut k: HKEY = std::ptr::null_mut();
+        unsafe {
+            if RegOpenKeyExW(root, wide(r"SOFTWARE\Clients\StartMenuInternet").as_ptr(), 0, KEY_READ, &mut k) != 0 {
+                continue;
+            }
+            for i in 0..64 {
+                let (mut name, mut len) = ([0u16; 256], 256u32);
+                if RegEnumKeyExW(k, i, name.as_mut_ptr(), &mut len, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) != 0 {
+                    break;
+                }
+                let sub = format!(r"{}\shell\open\command", String::from_utf16_lossy(&name[..(len as usize).min(256)]));
+                let (mut buf, mut size) = ([0u16; 1024], 2048u32);
+                if RegGetValueW(k, wide(&sub).as_ptr(), std::ptr::null(), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut size) == 0 {
+                    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+                    out.extend(program_of(&String::from_utf16_lossy(&buf[..n])));
+                }
+            }
+            RegCloseKey(k);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Le programme d'une ligne de commande (« "C:\…\nom.exe" --option »), en minuscules.
+fn program_of(cmd: &str) -> Option<String> {
+    let cmd = cmd.trim().to_lowercase();
+    let end = cmd.find(".exe")? + 4;
+    cmd[..end].rsplit(['\\', '/', '"']).next().filter(|s| s.len() > 4).map(str::to_string)
 }
 
 /// La fenêtre au premier plan occupe-t-elle tout l'écran filmé (`device`, « \\.\DISPLAY1 »), comme
@@ -301,10 +343,10 @@ pub(crate) fn fullscreen_window(device: &str) -> Option<isize> {
 
 impl Game {
     /// À chaque tour de l'enregistreur : le jeu au premier plan en plein écran sur l'écran filmé (jamais
-    /// Shirokap ni les écrans de Windows), la capture de jeu visée sur lui, montrée ou non, le 4:3 étiré
-    /// ou non.
+    /// Shirokap, un navigateur ni les écrans de Windows), la capture de jeu visée sur lui, montrée ou
+    /// non, le 4:3 étiré ou non.
     fn tick(&mut self) {
-        let found = fullscreen_window(&self.screen).and_then(crate::vaudio::window_spec);
+        let found = fullscreen_window(&self.screen).and_then(crate::vaudio::window_spec).filter(|(_, exe, _)| !self.browsers.contains(&exe.to_lowercase()));
         if let Some((_, exe, spec)) = &found {
             if self.target.as_deref() != Some(exe.as_str()) {
                 self.aim(exe, spec);
@@ -395,7 +437,7 @@ impl Recorder {
                 .add_to_scene(&mut scene)
                 .map_err(err("game"))?;
             let _ = item.set_transform_info(&ObsTransformInfoBuilder::new().build(base.0, base.1));
-            game = Some(Game { item, base, screen: mon.name.clone(), stretch: cfg.video_stretch, stretched: false, shown: true, target: None });
+            game = Some(Game { item, base, screen: mon.name.clone(), stretch: cfg.video_stretch, stretched: false, shown: true, target: None, browsers: browsers() });
         }
         // son : une piste AAC par mélange (1 seule, ou 3 avec les pistes séparées), puis les sources
         let caps = ctx.capabilities().map_err(err("capabilities"))?;

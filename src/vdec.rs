@@ -68,6 +68,82 @@ enum Live {
     Behind,
 }
 
+/// Retard d'une image sur l'horloge (secondes) à partir duquel la lecture rattrape : en dessous, l'écart
+/// avec le son ne se remarque pas.
+const LATE: f64 = 0.08;
+
+/// Le rythme des images pendant la lecture : la dernière partie, et le rattrapage quand le décodage ne
+/// suit plus.
+struct Pace {
+    sent: Instant,
+    pts: f64,
+    /// en train de rattraper un retard
+    behind: bool,
+    jumped: Option<Instant>,
+    /// pour le journal : images montrées, sautées en rattrapant, sauts
+    shown: u32,
+    late: u32,
+    jumps: u32,
+    what: String,
+}
+
+impl Drop for Pace {
+    fn drop(&mut self) {
+        if self.late > 0 || self.jumps > 0 {
+            crate::common::log(&format!("player: {}: {} images shown, {} skipped to catch up, {} jump(s)", self.what, self.shown, self.late, self.jumps));
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Pick {
+    Show,
+    Skip,
+    Jump,
+}
+
+impl Pace {
+    fn new() -> Pace {
+        Pace { sent: Instant::now(), pts: f64::MIN, behind: false, jumped: None, shown: 0, late: 0, jumps: 0, what: String::new() }
+    }
+
+    /// Un déplacement : la première image qui suit part toujours.
+    fn restart(&mut self) {
+        (self.pts, self.behind) = (f64::MIN, false);
+    }
+
+    /// Que faire de l'image `pts` (longue de `dur`), l'horloge étant à `now`, à la vitesse `rate` ?
+    fn judge(&mut self, pts: f64, dur: f64, now: f64, rate: f64) -> Pick {
+        // en secondes de montre
+        let late = (now - (pts + dur)) / rate.max(0.01);
+        if late > LATE {
+            self.behind = true;
+        } else if late < -0.02 {
+            self.behind = false;
+        }
+        if self.behind {
+            if late * rate > 1.0 && self.jumped.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) {
+                self.jumped = Some(Instant::now());
+                self.jumps += 1;
+                return Pick::Jump;
+            }
+            // une sur deux, le temps de rattraper ; si le retard grandit quand même, une toutes les 30 ms ;
+            // très en retard, aucune (elle se verrait à côté du son)
+            let skip = if late > 0.15 { late > 0.3 || self.sent.elapsed() < Duration::from_millis(30) } else { pts - self.pts < (1.9 * dur).max(0.0065 * rate) };
+            if skip {
+                self.late += 1;
+                return Pick::Skip;
+            }
+            return Pick::Show;
+        }
+        // plus serrées que 6,5 ms à l'écran (jusqu'à 144 par seconde, toutes sont montrées)
+        if pts - self.pts < 0.0065 * rate - 1e-6 {
+            return Pick::Skip;
+        }
+        Pick::Show
+    }
+}
+
 /// Horloge de lecture du lecteur, partagée avec son fil de décodage.
 #[derive(Clone, Copy)]
 struct Clock {
@@ -174,14 +250,17 @@ impl Reader {
         }
     }
 
-    /// Image suivante pour la lecture, comme `read_from`. Quand le décodage ne suit plus (lecture rapide
-    /// d'une vidéo à beaucoup d'images par seconde), l'image prenait du retard sur le son, de plus en
-    /// plus : une image déjà dépassée par l'horloge n'est plus recopiée (sauf, à peine en retard, une
-    /// tous les 100 ms, pour que l'image bouge encore), et plus d'une seconde de retard fait sauter plus
-    /// loin d'un coup (vers l'image clé d'avant l'horloge, un peu en avance). `sent` : quand la dernière image est
-    /// partie ; `jumped` : le dernier saut ; `last` oublié après un saut (le prochain déplacement repart
-    /// de l'image clé).
-    fn read_live(&mut self, from: f64, clock: &Mutex<Clock>, sent: &mut Instant, jumped: &mut Option<Instant>, last: &mut Option<f64>) -> Option<Live> {
+    /// Image suivante pour la lecture, comme `read_from`, mais seulement celles qui servent :
+    /// - plus rapprochées que ce qu'un écran montre (120 images par seconde lues à ×2 : 240), une sur deux
+    ///   suffit, à intervalle régulier : le décodage suit, et le mouvement reste égal ;
+    /// - un peu en retard, une image part quand même (elle se voit aussitôt) : la sauter pour quelques
+    ///   millisecondes faisait un à-coup, plusieurs fois par vidéo. Au-delà de `LATE`, on rattrape : une
+    ///   sur deux seulement est recopiée (moins encore si le retard grandit), jusqu'à avoir de nouveau de
+    ///   l'avance ;
+    /// - plus d'une seconde de retard fait sauter plus loin d'un coup (vers l'image clé d'avant
+    ///   l'horloge, un peu en avance) ; `last` est alors oublié (le prochain déplacement repart de l'image
+    ///   clé).
+    fn read_live(&mut self, from: f64, clock: &Mutex<Clock>, pace: &mut Pace, last: &mut Option<f64>) -> Option<Live> {
         let dur = 1.0 / if self.fps > 0.0 { self.fps } else { 30.0 };
         for _ in 0..30 {
             let (mut flags, mut ts, mut sample) = (0u32, 0i64, None);
@@ -194,23 +273,24 @@ impl Reader {
             }
             let Some(sample) = sample else { continue }; // trou dans le flux
             let pts = ts as f64 / 1e7;
-            if pts < from {
+            // avant l'instant demandé, ou (après un saut vers l'image clé d'avant) déjà montrée
+            if pts < from || pts <= pace.pts {
                 continue;
             }
             if let Some((now, rate)) = clock.lock().ok().and_then(|c| c.now()) {
-                let late = now - (pts + dur);
-                // (une image un peu en retard part quand même s'il n'en est pas parti depuis 100 ms ;
-                // très en retard, jamais : elle se verrait à côté du son)
-                if late > 0.0 && (late > 0.3 || sent.elapsed() < Duration::from_millis(100)) {
-                    if late > 1.0 && !matches!(jumped, Some(t) if t.elapsed() < Duration::from_millis(500)) {
+                match pace.judge(pts, dur, now, rate) {
+                    Pick::Show => {}
+                    Pick::Skip => continue,
+                    Pick::Jump => {
                         self.seek((now + 0.5 * rate).min(self.duration - 0.05));
-                        *jumped = Some(Instant::now());
                         *last = None;
+                        continue;
                     }
-                    continue;
                 }
             }
-            *sent = Instant::now();
+            pace.sent = Instant::now();
+            pace.pts = pts;
+            pace.shown += 1;
             return self.convert(&sample, pts).map(Live::Frame);
         }
         Some(Live::Behind)
@@ -253,10 +333,34 @@ unsafe fn copy_rows(p: *const u8, pitch: i32, w: usize, h: usize, out: &mut [Col
     for y in 0..h {
         let row = std::slice::from_raw_parts(p.offset(y as isize * pitch as isize), w * 4);
         let dst = &mut out[y * w..(y + 1) * w];
-        for (d, s) in dst.iter_mut().zip(row.chunks_exact(4)) {
+        // quatre pixels à la fois (une image de 1080p à 120 par seconde : 250 millions de pixels par
+        // seconde) ; les derniers de la ligne un par un
+        let n = copy_row_sse2(row, dst);
+        for (d, s) in dst[n..].iter_mut().zip(row[n * 4..].chunks_exact(4)) {
             *d = Color32::from_rgb(s[2], s[1], s[0]);
         }
     }
+}
+
+/// BGRA → RGBA opaque, par quatre pixels (SSE2 : tout processeur 64 bits). Renvoie combien sont faits.
+#[cfg(target_arch = "x86_64")]
+unsafe fn copy_row_sse2(row: &[u8], dst: &mut [Color32]) -> usize {
+    use std::arch::x86_64::{__m128i, _mm_and_si128, _mm_loadu_si128, _mm_or_si128, _mm_set1_epi32, _mm_slli_epi32, _mm_srli_epi32, _mm_storeu_si128};
+    let n = (row.len() / 4).min(dst.len()) / 4 * 4;
+    let (green, low, alpha) = (_mm_set1_epi32(0x0000_ff00), _mm_set1_epi32(0x0000_00ff), _mm_set1_epi32(0xff00_0000_u32 as i32));
+    for i in (0..n).step_by(4) {
+        let v = _mm_loadu_si128(row.as_ptr().add(i * 4) as *const __m128i);
+        let r = _mm_and_si128(_mm_srli_epi32::<16>(v), low);
+        let b = _mm_slli_epi32::<16>(_mm_and_si128(v, low));
+        let o = _mm_or_si128(_mm_or_si128(r, b), _mm_or_si128(_mm_and_si128(v, green), alpha));
+        _mm_storeu_si128(dst.as_mut_ptr().add(i) as *mut __m128i, o);
+    }
+    n
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+unsafe fn copy_row_sse2(_: &[u8], _: &mut [Color32]) -> usize {
+    0
 }
 
 /// Une image de la vidéo vers `secs` (pour une vignette), au plus `max` pixels. Dans un fil à nous.
@@ -360,6 +464,9 @@ pub struct Player {
     path: std::path::PathBuf,
     /// l'horloge (base, since, rate), recopiée pour le fil de décodage
     clock: Arc<Mutex<Clock>>,
+    /// l'éditeur : garder les pixels de l'image montrée (`pic`), pour y flouter une zone
+    pub keep_pic: bool,
+    pub pic: Option<Arc<ColorImage>>,
     /// en lecture, mais l'horloge attend la première image après un déplacement (depuis cet instant) :
     /// elle partait tout de suite, et le temps de décoder depuis l'image clé d'avant, la lecture prenait
     /// de l'avance qu'il fallait ensuite rattraper (un gel d'autant plus long que la vitesse est grande)
@@ -379,21 +486,23 @@ impl Player {
     /// `volume` : 0 (muet) à 1 (tel quel), réglable ensuite avec `set_volume`.
     pub fn open(path: &Path, volume: f32) -> Option<Player> {
         let (cmd, cmd_rx) = mpsc::channel::<Cmd>();
-        let (tx, rx) = mpsc::sync_channel::<Msg>(3);
-        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, Vec<u32>)>>();
+        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, Vec<u32>, mpsc::Receiver<Msg>)>>();
         let path = path.to_path_buf();
         let path_decode = path.clone();
         let clock = Arc::new(Mutex::new(Clock { base: 0.0, since: None, rate: 1.0 }));
         let clock_decode = clock.clone();
         std::thread::spawn(move || {
             crate::common::thread_role("video decode");
-            let (mut sent, mut jumped) = (Instant::now(), None);
+            let mut pace = Pace::new();
             let path = path_decode;
             let Some(mut r) = Reader::open(&path, MAX) else {
                 let _ = info_tx.send(None);
                 return;
             };
-            let _ = info_tx.send(Some((r.duration, unsafe { audio_order(&path) })));
+            // images décodées d'avance : trois à 60 par seconde, six à 120 (50 ms, de quoi absorber un à-coup)
+            let (tx, rx) = mpsc::sync_channel::<Msg>(((r.fps / 20.0).round() as usize).clamp(3, 6));
+            pace.what = format!("{} x {}, {:.0} fps", r.w, r.h, r.fps);
+            let _ = info_tx.send(Some((r.duration, unsafe { audio_order(&path) }, rx)));
             let mut gen = 0u64;
             let mut skip_to = f64::MIN;
             let mut ended = false;
@@ -414,12 +523,13 @@ impl Player {
                 if let Some((t, g, from)) = seek {
                     gen = g;
                     skip_to = from;
+                    pace.restart();
                     go_to(&r, t, from, &mut last, ended);
                     ended = false;
                 }
                 // depuis l'image clé d'avant : on saute jusqu'à l'instant demandé (et celles que l'horloge a
                 // déjà dépassées)
-                match r.read_live(skip_to, &clock_decode, &mut sent, &mut jumped, &mut last) {
+                match r.read_live(skip_to, &clock_decode, &mut pace, &mut last) {
                     Some(Live::Behind) => {}
                     Some(Live::Frame(f)) => {
                         last = Some(f.pts);
@@ -434,6 +544,7 @@ impl Player {
                                         Ok(Cmd::Seek(t, g, from)) => {
                                             gen = g;
                                             skip_to = from;
+                                            pace.restart();
                                             go_to(&r, t, from, &mut last, false);
                                             continue 'run;
                                         }
@@ -454,10 +565,10 @@ impl Player {
                 }
             }
         });
-        let (duration, order) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
+        let (duration, order, rx) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
         let n = order.len();
         let tracks = order.into_iter().map(|stream| Track { stream, on: false, volume: 1.0, sound: None }).collect();
-        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock, starting: None };
+        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock, keep_pic: false, pic: None, starting: None };
         if n > 0 {
             p.set_track(0, true);
         }
@@ -690,10 +801,14 @@ impl Player {
             Some(f) => {
                 // même taille : l'image est recopiée dans la texture existante (pas une nouvelle texture
                 // de 8 Mo réservée à chaque image, 60 fois par seconde, ce qui malmène le pilote graphique)
-                if tex.size() == f.img.size {
-                    tex.set_partial([0, 0], f.img, egui::TextureOptions::LINEAR);
+                let img = Arc::new(f.img);
+                if self.keep_pic {
+                    self.pic = Some(img.clone());
+                }
+                if tex.size() == img.size {
+                    tex.set_partial([0, 0], egui::ImageData::Color(img), egui::TextureOptions::LINEAR);
                 } else {
-                    tex.set(f.img, egui::TextureOptions::LINEAR);
+                    tex.set(egui::ImageData::Color(img), egui::TextureOptions::LINEAR);
                 }
                 self.shown = true;
                 true

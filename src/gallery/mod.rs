@@ -17,6 +17,7 @@ pub(crate) mod form;
 mod welcome;
 pub(crate) mod keywin;
 mod grid;
+mod pace;
 mod palette;
 pub(crate) mod hotkeys;
 mod settings;
@@ -150,6 +151,8 @@ struct App {
     vtrack_vol: [f32; 8],
     /// vitesse de lecture dans la visionneuse (vidéos et GIF), pour toute la séance
     vrate: f32,
+    /// le rythme de la fenêtre, pour le journal quand elle saccade
+    pace: pace::Pace,
     /// durée des vidéos de la grille (notée avec leur vignette)
     durs: HashMap<PathBuf, Option<f64>>,
     /// date et taille de chaque fichier quand sa vignette et sa durée ont été lues : un autre fichier
@@ -313,6 +316,7 @@ impl App {
             vscrub: None,
             vtrack_vol: [1.0; 8],
             vrate: 1.0,
+            pace: pace::Pace::new(),
             durs: HashMap::new(),
             stamps: HashMap::new(),
             zoom: Default::default(),
@@ -840,8 +844,17 @@ impl eframe::App for App {
         self.save_state();
     }
 
+    fn update(&mut self, ctx: &egui::Context, f: &mut eframe::Frame) {
+        let start = Instant::now();
+        self.pace.begin(start, f.info().cpu_usage.unwrap_or(0.0));
+        self.whole(ctx);
+        self.pace.end(start, ctx.has_requested_repaint());
+    }
+}
 
-    fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+impl App {
+    /// Toute la fenêtre, à chaque image.
+    fn whole(&mut self, ctx: &egui::Context) {
         crate::common::keep_crash_filter(); // un pilote graphique peut avoir posé le sien
         if self.view.is_none() {
             self.gif_play = None; // visionneuse fermée : l'animation s'arrête

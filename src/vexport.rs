@@ -122,6 +122,8 @@ pub struct Plan {
     pub crop: Option<[u32; 4]>,
     pub scale: f32,
     pub speed: f32,
+    /// les annotations (en pixels de l'éditeur, avant le recadrage)
+    pub notes: Vec<crate::montage::Note>,
     /// l'original remplacé est d'abord mis là (caché) au lieu d'être écrasé : l'éditeur, qui reste
     /// ouvert, continue de le lire
     pub keep: Option<PathBuf>,
@@ -584,8 +586,10 @@ fn shape(crop: Option<[u32; 4]>, scale: f32, frame: (u32, u32), (fw, fh): (u32, 
 /// luminance, puis la moitié pour les couleurs. Le décodeur peut rendre des lignes plus longues que
 /// l'image (alignement) et des images plus hautes (1088 lignes pour 1080), ce que des encodeurs refusent.
 /// `first` : note dans le journal comment les images arrivent. `reshape` : la zone gardée et la taille de
-/// sortie, si l'image est recadrée ou réduite (`nv12.rs`).
-unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, first: bool, reshape: Option<([usize; 4], (usize, usize))>) -> Result<IMFSample, String> {
+/// sortie, si l'image est recadrée ou réduite (`nv12.rs`). `paint` : ce qui dessine sur l'image entière
+/// avant ça (les annotations visibles à cet instant), avec l'image de travail, gardée d'une fois à l'autre.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, first: bool, reshape: Option<([usize; 4], (usize, usize))>, mut paint: Option<(&dyn Fn(&mut [u8]), &mut Vec<u8>)>) -> Result<IMFSample, String> {
     let buf = if s.GetBufferCount().unwrap_or(0) == 1 { s.GetBufferByIndex(0) } else { s.ConvertToContiguousBuffer() }.map_err(hr("video buffer"))?;
     let out_len = reshape.map_or(w * h, |(_, (ow, oh))| ow * oh) * 3 / 2;
     // l'échantillon neuf, rempli directement
@@ -594,7 +598,7 @@ unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, fir
     ob.Lock(&mut op, None, None).map_err(hr("video buffer"))?;
     let out = std::slice::from_raw_parts_mut(op, out_len);
     // une ligne de `w` octets à la fois, d'un plan de `rows` lignes de `pitch` octets qui commence à `src`
-    let copy = |src: *const u8, pitch: usize, len: usize, out: &mut [u8]| -> Result<(), String> {
+    let mut copy = |src: *const u8, pitch: usize, len: usize, out: &mut [u8]| -> Result<(), String> {
         let rows = if pitch > 0 { len * 2 / (3 * pitch) } else { 0 };
         if pitch < w || rows < h || len < pitch * (rows + h / 2) {
             return Err(format!("video buffer: {len} bytes, pitch {pitch}, for {w} x {h}"));
@@ -603,16 +607,30 @@ unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, fir
         if first {
             log(&format!("video export: decoded frames {w} x {h}, pitch {pitch}, {rows} rows, {len} bytes"));
         }
-        if let Some((crop, size)) = reshape {
-            crate::nv12::crop_scale(data, pitch, rows, crop, size, out);
-            return Ok(());
-        }
-        for y in 0..h {
-            out[y * w..(y + 1) * w].copy_from_slice(&data[y * pitch..y * pitch + w]);
-        }
-        let uv = pitch * rows;
-        for y in 0..h / 2 {
-            out[w * h + y * w..w * h + (y + 1) * w].copy_from_slice(&data[uv + y * pitch..uv + y * pitch + w]);
+        let whole = |out: &mut [u8]| {
+            for y in 0..h {
+                out[y * w..(y + 1) * w].copy_from_slice(&data[y * pitch..y * pitch + w]);
+            }
+            let uv = pitch * rows;
+            for y in 0..h / 2 {
+                out[w * h + y * w..w * h + (y + 1) * w].copy_from_slice(&data[uv + y * pitch..uv + y * pitch + w]);
+            }
+        };
+        match (reshape, &mut paint) {
+            (Some((crop, size)), Some((draw, work))) => {
+                // dessiné sur une copie de l'image entière, puis recadré et réduit avec elle
+                work.resize(w * h * 3 / 2, 0);
+                whole(work);
+                draw(work);
+                crate::nv12::crop_scale(work, w, h, crop, size, out);
+            }
+            (Some((crop, size)), None) => crate::nv12::crop_scale(data, pitch, rows, crop, size, out),
+            (None, p) => {
+                whole(out);
+                if let Some((draw, _)) = p {
+                    draw(out);
+                }
+            }
         }
         Ok(())
     };
@@ -986,6 +1004,20 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
         }
     }
 
+    // les annotations, dessinées une fois pour toutes dans les couleurs de la vidéo (non dites : BT.709 en
+    // HD, BT.601 en dessous, comme Windows)
+    let bt601 = match vin.GetUINT32(&MF_MT_YUV_MATRIX) {
+        Ok(m) if m == MFVideoTransferMatrix_BT601.0 as u32 => true,
+        Ok(m) if m != 0 => false,
+        _ => fh < 720,
+    };
+    let full = vin.GetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE).is_ok_and(|r| r == MFNominalRange_0_255.0 as u32);
+    let layers = crate::overlay::layers(&p.notes, p.frame, (fw, fh), crate::overlay::Colors { bt601, full });
+    if !p.notes.is_empty() {
+        log(&format!("video export: {} annotation(s), {} drawn, BT.{} {}", p.notes.len(), layers.len(), if bt601 { 601 } else { 709 }, if full { "full range" } else { "limited range" }));
+    }
+    let (mut work, mut notes_on) = (Vec::new(), Vec::new());
+
     // la vidéo, et le mélange, dans le fichier principal
     let main = tmp(0);
     temps.push(main.clone());
@@ -1195,7 +1227,19 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
                         }
                         cuts.push(written as usize);
                     }
-                    let n = nv12_sample(&s, fw, fh, stride_hint, last_v < 0, reshape)?;
+                    // une annotation apparaît ou disparaît : un peu plus de débit le temps de quelques
+                    // images (ou du fondu), sinon un texte resterait flou un instant dans une vidéo légère
+                    let on = crate::overlay::visible(&layers, f);
+                    if on != notes_on && !cut && written > 0 && boosted.is_none() && start != bitrate && max > 0 {
+                        let n = if p.notes.iter().any(|n| n.fade) { (fps * 0.25).ceil() as u64 } else { 8 };
+                        if codec_api(&w, vi).is_some_and(|api| api.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &VARIANT::from(bitrate.saturating_mul(4).min(start))).is_ok()) {
+                            boosted = Some((written + n, 0));
+                        }
+                    }
+                    notes_on = on;
+                    let paint = |im: &mut [u8]| crate::overlay::draw(&layers, f, speed as f32, im, (fw, fh));
+                    let paint = (!notes_on.is_empty()).then_some((&paint as &dyn Fn(&mut [u8]), &mut work));
+                    let n = nv12_sample(&s, fw, fh, stride_hint, last_v < 0, reshape, paint)?;
                     n.SetSampleTime(t).map_err(hr("video sample"))?;
                     n.SetSampleDuration(d).map_err(hr("video sample"))?;
                     if cut {

@@ -60,6 +60,7 @@ src/
     gifanim.rs   the GIF in the editor: read once, any frame recomposed on demand, the result written as a GIF
     video.rs     the video in the editor: timing of each frame, still frame and timeline thumbnails decoded on demand
     notes.rs     "Annotate" mode of the editor: drawing tools, editable annotations, their bars under the timeline (rows you move them between), final speed
+    paint.rs     annotations of a video on screen: one texture each, the blur made again from every image
   montage.rs     edit of an animation or a video, independent of its format: kept pieces, speed, crop, size, annotations, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture (or a clip, a video)
@@ -77,6 +78,7 @@ src/
   mp4join.rs     adds the tracks of other MP4 files to an MP4 (Windows' MP4 writer only takes one audio track)
   mp4audio.rs    copies the sound of an MP4 without decoding it: kept AAC packets written as one small MP4 per track, with the original's sample description
   nv12.rs        crops and shrinks NV12 pictures for a video export (averaging filter, spread over several cores)
+  overlay.rs     annotations drawn once, then laid on each image of a video: in color for the preview, in NV12 for the export (fade, blur)
   stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
   motion.rs      "Turn off animations": durations and progress of every animation, instant when turned off
   trayui.rs      modern tray menu (window drawn by the app)
@@ -96,6 +98,7 @@ src/
     quick.rs     "Quick settings" page (opens first): tiles for the most used settings, a card per section
     ui_kit.rs    themes, palettes and interface components
     palette.rs   command palette (Ctrl+K): recent commands, every setting searchable
+    pace.rs      notes in the log when the window stutters, and why
     hotkeys.rs   hotkey recorder
     form.rs      settings rows, switches, fields, buttons
     welcome.rs   welcome screen
@@ -190,6 +193,7 @@ src/
     gifanim.rs   le GIF dans l'éditeur : lu une fois, n'importe quelle image recomposée à la demande, le résultat écrit en GIF
     video.rs     la vidéo dans l'éditeur : moment de chaque image, image à l'arrêt et miniatures de la frise décodées à la demande
     notes.rs     mode « Annoter » de l'éditeur : outils de dessin, annotations modifiables, leurs barres sous la frise (des lignes entre lesquelles on les déplace), vitesse finale
+    paint.rs     annotations d'une vidéo à l'écran : une texture chacune, le flou refait à chaque image
   montage.rs     montage d'une animation ou d'une vidéo, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture (ou un clip, une vidéo)
@@ -207,6 +211,7 @@ src/
   mp4join.rs     ajoute à un MP4 les pistes d'autres MP4 (celui de Windows n'accepte qu'une piste audio)
   mp4audio.rs    recopie le son d'un MP4 sans le décoder : paquets AAC gardés écrits dans un petit MP4 par piste, avec la description d'origine
   nv12.rs        recadre et réduit les images NV12 pour l'export d'une vidéo (filtre qui fait la moyenne, réparti sur plusieurs cœurs)
+  overlay.rs     annotations dessinées une fois puis posées sur chaque image d'une vidéo : en couleurs pour l'aperçu, en NV12 pour l'export (fondu, flou)
   stretch.rs     change la vitesse d'un son sans changer sa hauteur (WSOLA) : vitesse de lecture de l'éditeur vidéo
   motion.rs      « Désactiver les animations » : durées et avancement de chaque animation, immédiats une fois désactivées
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
@@ -226,6 +231,7 @@ src/
     quick.rs     page « Réglages rapides » (ouverte d'abord) : tuiles des réglages les plus utilisés, une carte par rubrique
     ui_kit.rs    thèmes, palettes et composants d'interface
     palette.rs   palette de commandes (Ctrl+K) : dernières commandes, chaque réglage cherchable
+    pace.rs      note dans le journal quand la fenêtre saccade, et pourquoi
     hotkeys.rs   enregistreur de raccourcis
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil
