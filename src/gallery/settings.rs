@@ -284,7 +284,7 @@ impl App {
             });
             toggle_row(ui, rows, tr("Montrer la souris"), tr("Le pointeur de la souris apparaît dans le GIF : pratique pour un tuto."), &mut c.gif_cursor);
             toggle_row(ui, rows, tr("Compte à rebours"), tr("3 secondes avant le début de l'enregistrement, le temps de se préparer."), &mut c.gif_countdown);
-            toggle_row(ui, rows, tr("Poids estimé automatique"), tr("Dans l'éditeur de GIF et de vidéo, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan."), &mut c.gif_estimate);
+            toggle_row(ui, rows, tr("Poids estimé automatique"), tr("Dans l'éditeur de GIF, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan."), &mut c.gif_estimate);
         });
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {

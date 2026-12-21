@@ -466,6 +466,19 @@ unsafe fn writer(path: &Path, hw: bool) -> windows::core::Result<IMFSinkWriter> 
 /// Attend que l'encodeur vidéo suive : pas plus de 60 images en attente (la mémoire reste mesurée quand
 /// il est plus lent que le décodage). S'il ne bouge plus du tout pendant 3 s, on n'attend plus (mieux
 /// vaut un peu de mémoire qu'un blocage).
+/// Attend (une demi-seconde au plus) que l'encodeur ait rendu les `written` images déjà envoyées : un
+/// réglage changé ensuite ne vaut que pour les suivantes.
+unsafe fn drain(w: &IMFSinkWriter, stream: u32, written: u64) {
+    let t0 = Instant::now();
+    loop {
+        let mut st = MF_SINK_WRITER_STATISTICS { cb: std::mem::size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
+        if w.GetStatistics(stream, &mut st).is_err() || st.qwNumSamplesEncoded >= written || t0.elapsed() > Duration::from_millis(500) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
 unsafe fn keep_up(w: &IMFSinkWriter, stream: u32, patient: &mut bool) {
     let mut last = u64::MAX;
     let mut since = Instant::now();
@@ -930,8 +943,11 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
     let fps = rate.0 as f64 / rate.1 as f64;
     let start = if boost { boost_rate(bitrate, (fw as u32, fh as u32), fps) } else { bitrate };
     let max = rate_control(&w, vi, bitrate, start, peak, (fps * 2.0).round().max(1.0) as u32);
-    // le débit de la première image, à ramener ensuite : images écrites depuis
-    let mut boosted = (start != bitrate && max > 0).then_some(0u32);
+    // le débit de la première image (et de la première après chaque coupe), à ramener ensuite : les
+    // images que l'encodeur doit avoir rendues pour ça, et celles envoyées depuis
+    let mut boosted = (start != bitrate && max > 0).then_some((1u64, 0u32));
+    // images envoyées à l'encodeur, morceau de la dernière, places des coupes dans le résultat
+    let (mut written, mut last_piece, mut cuts) = (0u64, None::<usize>, Vec::new());
 
     // les pistes audio dans l'ordre du fichier : la première avec la vidéo, chacune des autres à part
     let mut tracks: Vec<Track> = Vec::new();
@@ -1062,9 +1078,32 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
                     let out = out_at[i] + (ms - p.pieces[i].0 as f64);
                     let t = ((out * 1e4).round() as i64).max(last_v + 1).max(0);
                     let d = s.GetSampleDuration().ok().filter(|&d| d > 0).unwrap_or(frame_dur);
+                    // première image après une coupe : l'image change d'un coup, mais un encodeur à
+                    // débit constant n'a pour elle que les octets d'une image ordinaire (très floue
+                    // pendant un instant). Comme la toute première : une image clé, et le débit d'une
+                    // vidéo nette le temps de cette image (les images d'avant sorties de l'encodeur
+                    // d'abord, pour que ça ne vaille que pour elle)
+                    let cut = last_piece.is_some_and(|lp| lp != i);
+                    last_piece = Some(i);
+                    if cut {
+                        drain(&w, vi, written);
+                        if let Some(api) = codec_api(&w, vi) {
+                            let key = api.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &VARIANT::from(1u32)).is_ok();
+                            let up = start != bitrate && max > 0 && api.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &VARIANT::from(start)).is_ok();
+                            if up {
+                                let _ = api.SetValue(&CODECAPI_AVEncCommonMaxBitRate, &VARIANT::from(max.max(start.saturating_mul(3) / 2).min(150_000_000)));
+                                boosted = Some((written + 1, 0));
+                            }
+                            log(&format!("video export: cut at {out:.0} ms: key frame {}, {} kb/s for it", if key { "forced" } else { "refused" }, if up { start } else { bitrate } / 1000));
+                        }
+                        cuts.push(written as usize);
+                    }
                     let n = nv12_sample(&s, fw, fh, stride_hint, last_v < 0)?;
                     n.SetSampleTime(t).map_err(hr("video sample"))?;
                     n.SetSampleDuration(d).map_err(hr("video sample"))?;
+                    if cut {
+                        n.SetUINT32(&MFSampleExtension_CleanPoint, 1).map_err(hr("video sample"))?;
+                    }
                     if last_v < 0 {
                         n.SetUINT32(&MFSampleExtension_CleanPoint, 1).map_err(hr("video sample"))?;
                         let key = s.GetUINT32(&MFSampleExtension_CleanPoint).unwrap_or(0);
@@ -1072,16 +1111,17 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
                     }
                     last_v = t;
                     w.WriteSample(vi, &n).map_err(hr("encode video"))?;
+                    written += 1;
                     // l'encodeur a pris la première image : il a bien démarré (une erreur avant, et on
                     // essaie autrement)
                     *started = true;
                     keep_up(&w, vi, &mut patient);
-                    // la première image encodée (ou trente envoyées, au cas où l'encodeur en garde
-                    // d'avance) : le débit visé, pour la suite
-                    if let Some(k) = boosted.as_mut() {
+                    // l'image au débit plus haut encodée (ou trente envoyées depuis, au cas où l'encodeur
+                    // en garde d'avance) : le débit visé, pour la suite
+                    if let Some((need, k)) = boosted.as_mut() {
                         *k += 1;
                         let mut st = MF_SINK_WRITER_STATISTICS { cb: std::mem::size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
-                        let encoded = w.GetStatistics(vi, &mut st).is_ok() && st.qwNumSamplesEncoded >= 1;
+                        let encoded = w.GetStatistics(vi, &mut st).is_ok() && st.qwNumSamplesEncoded >= *need;
                         if encoded || *k >= 30 {
                             boosted = None;
                             restore_rate(&w, vi, bitrate, max)?;
@@ -1153,6 +1193,13 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
     drop(r);
     log("video export: all frames sent, finishing the file");
     w.Finalize().map_err(hr("finalize"))?;
+    // (dans le journal : l'image de chaque coupe)
+    if !cuts.is_empty() {
+        if let Some(sizes) = crate::mp4tracks::video_frame_sizes(&tmp(0)) {
+            let at: Vec<String> = cuts.iter().filter_map(|&c| sizes.get(c)).map(|b| format!("{:.1}", *b as f64 / 1000.0)).collect();
+            log(&format!("video export: frames after the cuts {} KB", at.join(", ")));
+        }
+    }
     for t in tracks.iter().skip(1) {
         t.w.Finalize().map_err(hr("finalize audio"))?;
     }

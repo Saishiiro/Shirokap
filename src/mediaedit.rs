@@ -238,6 +238,8 @@ pub struct MediaEdit {
     saved: Option<Edit>,
     /// « Enregistré : … », tant que le montage n'a pas changé depuis
     notice: Option<String>,
+    /// le poids du fichier enregistré (vidéo : il n'y a pas d'estimation avant, trop incertaine)
+    saved_size: Option<u64>,
     // export d'une vidéo : la fenêtre du format (remplacer l'original ?, format choisi), l'export en
     // cours (et s'il remplace l'original), l'annulation demandée
     export_ask: Option<(bool, Codec)>,
@@ -322,6 +324,7 @@ impl MediaEdit {
             saving: None,
             saved: None,
             notice: None,
+            saved_size: None,
             export_ask: None,
             export: None,
             export_cancel: None,
@@ -362,6 +365,7 @@ impl MediaEdit {
     /// continuer ou enregistrer encore (dans un autre format…).
     fn saved_to(&mut self, p: &Path) {
         self.saved = Some(self.edit.clone());
+        self.saved_size = std::fs::metadata(p).ok().map(|m| m.len());
         self.error = None;
         self.notice = Some(if p == self.path {
             tr("Original remplacé").to_string()
@@ -610,14 +614,13 @@ impl MediaEdit {
         let acc = accent_of(&ctx.style().visuals);
         if let Some((replace, mut codec)) = self.export_ask {
             let v = self.anim.as_ref().and_then(|a| a.vinfo())?;
-            let est = self.est.unwrap_or_else(|| (self.orig as f64 * self.edit.len() as f64 / self.anim.as_ref().map_or(1, |a| a.total.max(1)) as f64) as u64);
             let native = v.codec.unwrap_or(Codec::H264);
             let (answer, dismissed) = crate::gallery::ui_kit::dialog(ctx, "video_export_format", icons::VIDEO, acc, tr("Exporter la vidéo"), true, |ui| {
                 ui.label(egui::RichText::new(trf("La vidéo d'origine est en {0}. Dans quel format l'enregistrer ?", &[&native.name()])).color(ui.visuals().weak_text_color()));
                 ui.add_space(10.0);
-                // une ligne par format : son nom, à quoi il sert, son poids estimé
+                // une ligne par format : son nom et à quoi il sert (pas de poids estimé : trop incertain
+                // pour une vidéo réencodée, le vrai poids se voit une fois enregistrée)
                 for (c, what) in [(native, tr("Comme l'original : le plus léger")), (Codec::H264, tr("Lisible partout (téléphones, sites, logiciels)"))] {
-                    let w = (est as f64 * v.rate_of(c) as f64 / v.rate_of(v.default_codec()).max(1) as f64) as u64;
                     let on = codec == c;
                     let r = egui::Frame::none()
                         .fill(if on { acc.gamma_multiply(0.16) } else { ui.visuals().widgets.inactive.weak_bg_fill })
@@ -635,13 +638,8 @@ impl MediaEdit {
                                 }
                                 ui.add_space(4.0);
                                 ui.vertical(|ui| {
-                                    // le nom et le poids estimé sur la première ligne, à quoi il sert dessous
-                                    ui.horizontal(|ui| {
-                                        ui.label(crate::gallery::ui_kit::bold_text(c.name(), 14.5));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.label(egui::RichText::new(format!("≈ {}", human(w))).color(ui.visuals().weak_text_color()));
-                                        });
-                                    });
+                                    // le nom, à quoi il sert dessous
+                                    ui.label(crate::gallery::ui_kit::bold_text(c.name(), 14.5));
                                     ui.label(egui::RichText::new(what).color(ui.visuals().weak_text_color()));
                                 });
                             });
@@ -796,6 +794,14 @@ impl MediaEdit {
         if self.est_for.as_ref() == Some(&self.edit) {
             return;
         }
+        // vidéo : pas d'estimation. Le poids d'une vidéo réencodée dépend trop de l'encodeur (débit
+        // constant ou non, images clés…) : une estimation fausse de 30 % renseigne mal. Seuls les poids
+        // connus sont montrés : celui de l'original, puis celui du fichier enregistré
+        if an.is_video() {
+            self.est_for = Some(self.edit.clone());
+            self.est = None;
+            return;
+        }
         if self.edit.is_identity(an.total) {
             // rien de changé : c'est le fichier d'origine
             self.est_gen.fetch_add(1, Ordering::AcqRel);
@@ -830,13 +836,6 @@ impl MediaEdit {
         }
         self.est_due = None;
         self.est_for = Some(self.edit.clone());
-        if an.is_video() {
-            // vidéo : à peu près en proportion de la durée gardée (rien à recalculer en arrière-plan), au
-            // débit de l'export (plus fort en H.264 depuis HEVC ou AV1)
-            let k = an.vinfo().map_or(1.0, |v| v.rate_of(v.default_codec()) as f64 / v.rate.max(1) as f64);
-            self.est = Some((self.orig as f64 * self.edit.len() as f64 / an.total.max(1) as f64 * k) as u64);
-            return;
-        }
         let gen = self.est_gen.fetch_add(1, Ordering::AcqRel) + 1;
         let (an, edit, flag) = (an.clone(), self.edit.clone(), self.est_gen.clone());
         let (tx, rx) = mpsc::channel();
@@ -1627,7 +1626,23 @@ impl MediaEdit {
         }
         // ----- à droite : le poids -----
         let right = Rect::from_min_max(pos2(bar.right() + 16.0, bar.top()), pos2(row.right() - 4.0, bar.bottom()));
-        if right.width() > 24.0 {
+        if right.width() > 24.0 && self.video {
+            // vidéo : les poids connus seulement, l'original puis le fichier enregistré (tant que le
+            // montage n'a pas changé)
+            let orig = human(self.orig);
+            let saved = self.saved_size.filter(|_| self.saved.as_ref() == Some(&self.edit)).map(human);
+            let options = match &saved {
+                Some(sv) => [format!("{}  {} {orig} → {sv}", icons::WEIGHT, tr("Poids")), format!("{}  {orig} → {sv}", icons::WEIGHT), format!("{}  {sv}", icons::WEIGHT)],
+                None => [format!("{}  {} {orig}", icons::WEIGHT, tr("Poids")), format!("{}  {orig}", icons::WEIGHT), icons::WEIGHT.to_string()],
+            };
+            let txt = options.into_iter().find(|t| width(t) <= right.width()).unwrap_or_else(|| icons::WEIGHT.to_string());
+            let tip = match &saved {
+                Some(sv) => format!("{}\n{orig} → {sv}", tr("Poids de la vidéo d'origine, et celui de la vidéo enregistrée")),
+                None => format!("{}\n{orig}", tr("Poids de la vidéo d'origine (celui de la vidéo modifiée se voit une fois enregistrée)")),
+            };
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(egui::Layout::right_to_left(egui::Align::Center)));
+            child.label(egui::RichText::new(txt).font(font.clone()).color(weak)).on_hover_text(tip);
+        } else if right.width() > 24.0 {
             // à la demande et pas encore calculé : « Calculer » à la place du résultat
             let ask = !self.auto_est && self.est.is_none() && self.est_rx.is_none() && self.est_for.as_ref() != Some(&self.edit);
             let after = match self.est {
@@ -1640,8 +1655,8 @@ impl MediaEdit {
             let room = right.width() - if ask { width(link) + 8.0 } else { 0.0 };
             let options = [format!("{}  {} {orig} → {after}", icons::WEIGHT, tr("Poids")), format!("{}  {orig} → {after}", icons::WEIGHT), format!("{}  {after}", icons::WEIGHT)];
             let txt = options.into_iter().find(|t| width(t) <= room).unwrap_or_else(|| icons::WEIGHT.to_string());
-            let tip = if self.video { tr("Poids de la vidéo d'origine, et poids estimé de la vidéo modifiée") } else { tr("Poids du GIF d'origine, et poids estimé du GIF modifié") };
-            let calc_tip = if self.video { tr("Calcule le poids de la vidéo modifiée") } else { tr("Calcule le poids du GIF modifié") };
+            let tip = tr("Poids du GIF d'origine, et poids estimé du GIF modifié");
+            let calc_tip = tr("Calcule le poids du GIF modifié");
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(egui::Layout::right_to_left(egui::Align::Center)));
             child.spacing_mut().item_spacing.x = 8.0;
             if ask && child.link(link).on_hover_text(calc_tip).clicked() {

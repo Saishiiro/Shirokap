@@ -66,7 +66,7 @@ pub struct Config {
     pub gif_fps: u32,           // images par seconde des GIF enregistrés
     pub gif_cursor: bool,       // la souris apparaît dans les GIF
     pub gif_countdown: bool,    // compte à rebours de 3 secondes avant un enregistrement GIF
-    pub gif_estimate: bool,     // éditeur de GIF et de vidéo : poids estimé recalculé à chaque changement (sinon à la demande)
+    pub gif_estimate: bool,     // éditeur de GIF : poids estimé recalculé à chaque changement (sinon à la demande)
     pub theme: String,          // "dark" | "light"
     pub accent: [u8; 3],        // couleur d'accent fixe (utilisée quand accent_auto est faux)
     #[serde(default)]           // ancienne config sans ce réglage : on garde la couleur fixe choisie
