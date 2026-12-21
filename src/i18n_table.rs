@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 822] = [
+pub static TABLE: [[&str; 5]; 824] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -825,4 +825,6 @@ pub static TABLE: [[&str; 5]; 822] = [
     ["Les annotations apparaîtront ici", "Annotations will show up here", "Las anotaciones aparecerán aquí", "Anmerkungen erscheinen hier", "注释会显示在这里"],
     ["Dans l'éditeur de GIF, le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan.", "In the GIF editor, the size of the result is recalculated after each change. Off: a “Calculate” button does it on demand, with nothing running in the background.", "En el editor de GIF, el peso del resultado se recalcula tras cada cambio. Desactivado: un botón «Calcular» lo hace a petición, sin cálculos en segundo plano.", "Im GIF-Editor wird die Größe des Ergebnisses nach jeder Änderung neu berechnet. Aus: Eine Schaltfläche „Berechnen“ erledigt das auf Wunsch, ohne Berechnung im Hintergrund.", "在 GIF 编辑器中，每次更改后都会重新计算结果的大小。关闭时：点击“计算”按钮按需计算，后台不会运行任何计算。"],
     ["Poids de la vidéo d'origine", "Size of the original video", "Peso del vídeo original", "Größe des ursprünglichen Videos", "原视频的大小"],
+    ["Libre", "Free", "Libre", "Frei", "自由"],
+    ["Le son garde sa hauteur (pas de voix aiguë ni grave). Au-delà de ×2 ou en dessous de ×0,5, il devient haché.", "The sound keeps its pitch (no high or deep voices). Above ×2 or below ×0.5, it becomes choppy.", "El sonido conserva su tono (sin voces agudas ni graves). Por encima de ×2 o por debajo de ×0,5, se entrecorta.", "Der Ton behält seine Tonhöhe (keine hohen oder tiefen Stimmen). Über ×2 oder unter ×0,5 wird er abgehackt.", "声音保持原有音高（不会变尖或变低）。高于 ×2 或低于 ×0.5 时会变得断断续续。"],
 ];

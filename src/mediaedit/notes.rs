@@ -343,8 +343,9 @@ impl MediaEdit {
         self.out_speed(ui);
     }
 
-    /// La vitesse du fichier enregistré (mode « Annoter ») : curseur et valeur précise. Celle de la
-    /// lecture dans l'éditeur est à part (le bouton ×1 à côté du temps) et ne change pas le fichier.
+    /// La vitesse du fichier enregistré (mode « Annoter » ; une vidéo : dans la barre, en attendant ce
+    /// mode) : curseur et valeur précise. Celle de la lecture dans l'éditeur est à part (le bouton ×1 à
+    /// côté du temps) et ne change pas le fichier.
     pub(super) fn out_speed(&mut self, ui: &mut egui::Ui) {
         // en entier s'il reste la place sur la ligne (Enregistrer et les autres boutons à droite), sinon
         // l'icône et la valeur
@@ -369,6 +370,14 @@ impl MediaEdit {
             // (aligné à gauche : dans la liste, le texte serait étiré sur toute la largeur)
             ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(tr("Change la durée du fichier enregistré. Pour regarder plus vite sans rien changer : le bouton ×1 en bas, à côté du temps.")).size(12.0).color(ui.visuals().weak_text_color())).wrap());
+                // vidéo : le son garde sa hauteur, mais devient haché aux vitesses fortes
+                if self.video {
+                    ui.add_space(4.0);
+                    let far = !(0.5..=2.0).contains(&v);
+                    let c = if far { ui.visuals().warn_fg_color } else { ui.visuals().weak_text_color() };
+                    let t = format!("{}  {}", if far { icons::ALERT } else { icons::VOLUME_1 }, tr("Le son garde sa hauteur (pas de voix aiguë ni grave). Au-delà de ×2 ou en dessous de ×0,5, il devient haché."));
+                    ui.add(egui::Label::new(egui::RichText::new(t).size(12.0).color(c)).wrap());
+                }
             });
             if (v - self.edit.speed).abs() > 1e-4 {
                 let mut e = self.edit.clone();

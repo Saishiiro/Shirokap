@@ -22,6 +22,7 @@ mod montage;
 mod mp4audio;
 mod mp4join;
 mod mp4tracks;
+mod nv12;
 mod gifplay;
 mod mediaedit;
 mod gallery;

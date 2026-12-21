@@ -76,6 +76,7 @@ src/
   av1hdr.rs      AV1 headers: reads and corrects the max size announced by the sequence header (some graphics card encoders round it up)
   mp4join.rs     adds the tracks of other MP4 files to an MP4 (Windows' MP4 writer only takes one audio track)
   mp4audio.rs    copies the sound of an MP4 without decoding it: kept AAC packets written as one small MP4 per track, with the original's sample description
+  nv12.rs        crops and shrinks NV12 pictures for a video export (averaging filter, spread over several cores)
   stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
   motion.rs      "Turn off animations": durations and progress of every animation, instant when turned off
   trayui.rs      modern tray menu (window drawn by the app)
@@ -205,6 +206,7 @@ src/
   av1hdr.rs      en-têtes AV1 : lit et corrige la taille maximale annoncée par la description de la séquence (certains encodeurs de carte graphique l'arrondissent)
   mp4join.rs     ajoute à un MP4 les pistes d'autres MP4 (celui de Windows n'accepte qu'une piste audio)
   mp4audio.rs    recopie le son d'un MP4 sans le décoder : paquets AAC gardés écrits dans un petit MP4 par piste, avec la description d'origine
+  nv12.rs        recadre et réduit les images NV12 pour l'export d'une vidéo (filtre qui fait la moyenne, réparti sur plusieurs cœurs)
   stretch.rs     change la vitesse d'un son sans changer sa hauteur (WSOLA) : vitesse de lecture de l'éditeur vidéo
   motion.rs      « Désactiver les animations » : durées et avancement de chaque animation, immédiats une fois désactivées
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)

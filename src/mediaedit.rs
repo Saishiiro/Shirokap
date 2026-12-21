@@ -155,7 +155,33 @@ enum Go {
 struct Cropping {
     rect: [f32; 4], // x, y, largeur, hauteur
     grab: Option<(u8, Pos2, [f32; 4])>, // poignée (0 déplacer, 1..=8 bords et coins), souris et rectangle au départ
+    /// proportions imposées (largeur, hauteur), ou libres
+    ratio: Option<(u32, u32)>,
 }
+
+/// Les formats tout prêts du recadrage (le premier : libre).
+const RATIOS: [(Option<(u32, u32)>, &str); 5] = [(None, ""), (Some((16, 9)), "16:9"), (Some((9, 16)), "9:16"), (Some((1, 1)), "1:1"), (Some((4, 3)), "4:3")];
+
+/// Le plus grand rectangle aux proportions `r` dans l'image `w` × `h`, centré au plus près de `c`.
+fn fit_ratio(r: f32, (w, h): (f32, f32), c: Pos2) -> [f32; 4] {
+    let (rw, rh) = if w / h > r { (h * r, h) } else { (w, w / r) };
+    let x = (c.x - rw / 2.0).clamp(0.0, w - rw);
+    let y = (c.y - rh / 2.0).clamp(0.0, h - rh);
+    [x.round(), y.round(), rw.round(), rh.round()]
+}
+
+/// La taille de sortie : celle du montage ; pour une vidéo, en nombres pairs (ce que l'export écrit).
+fn out_size_of(e: &Edit, (w, h): (u32, u32), video: bool) -> (u32, u32) {
+    let (ow, oh) = e.out_size(w, h);
+    if video {
+        ((ow / 2 * 2).max(16.min(ow)), (oh / 2 * 2).max(16.min(oh)))
+    } else {
+        (ow, oh)
+    }
+}
+
+/// Les hauteurs standard d'une vidéo, proposées quand elles sont plus petites que l'image recadrée.
+const HEIGHTS: [u32; 3] = [1080, 720, 480];
 
 /// Ce que fait le bouton de la souris enfoncé sur la frise.
 enum Drag {
@@ -571,6 +597,14 @@ impl MediaEdit {
         if keep.is_some() {
             self.live = None;
         }
+        // le débit suit la taille de l'image (un peu moins vite qu'elle : une petite image demande plus
+        // par pixel) et la vitesse (au ralenti, moins d'images par seconde ; en accéléré, des images qui
+        // changent plus d'une à l'autre)
+        let (ow, oh) = self.edit.out_size(an.w as u32, an.h as u32);
+        let px = (ow as f64 * oh as f64 / (an.w as f64 * an.h as f64).max(1.0)).min(1.0);
+        let sp = self.edit.speed as f64;
+        let k = px.powf(0.75) * if sp < 1.0 { sp } else { sp.sqrt() };
+        let rate = |r: u32| ((r as f64 * k) as u32).max(250_000);
         let plan = vexport::Plan {
             src: self.src.clone(),
             dst: if replace { self.path.clone() } else { self.copy_path() },
@@ -579,10 +613,14 @@ impl MediaEdit {
             total: an.total,
             t0: v.t0,
             codec,
-            bitrate: v.rate_of(codec),
-            h264_bitrate: v.rate_h264,
+            bitrate: rate(v.rate_of(codec)),
+            h264_bitrate: rate(v.rate_h264),
             clip: is_clip(&self.src),
             copy_audio: self.edit.speed == 1.0,
+            frame: (an.w as u32, an.h as u32),
+            crop: self.edit.crop,
+            scale: self.edit.scale,
+            speed: self.edit.speed,
             keep: keep.clone(),
         };
         self.export = Some((vexport::start(plan), replace, keep));
@@ -879,9 +917,11 @@ impl MediaEdit {
             pl.set_volume(v);
             live.vol = Some(v);
         }
-        if live.rate != Some(self.rate) {
-            pl.set_rate(self.rate as f64);
-            live.rate = Some(self.rate);
+        // la lecture suit la vitesse finale (comme pour un GIF), et la vitesse de lecture choisie en plus
+        let rate = self.rate * self.edit.speed;
+        if live.rate != Some(rate) {
+            pl.set_rate(rate as f64);
+            live.rate = Some(rate);
         }
         if !self.playing {
             if pl.playing() {
@@ -1078,15 +1118,17 @@ impl MediaEdit {
                         let can_del = self.sel.is_some() && self.edit.pieces.len() > 1;
                         let tip = if can_del { tr("Enlever le morceau choisi : le reste se recolle (Suppr)") } else { tr("Choisis d'abord un morceau sur la frise") };
                         do_delete = ui.add_enabled_ui(can_del, |ui| pill(ui, icons::TRASH, tr("Supprimer"))).inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked();
-                        // vidéo : recadrage, taille et annotations arrivent dans les étapes suivantes
-                        if self.video {
-                            return;
-                        }
                         do_crop = pill(ui, icons::CROP, tr("Recadrer")).on_hover_text(tr("Garder seulement une partie de l'image")).clicked();
-                        // taille : pourcentages ou largeur en pixels (jamais plus grand que l'image recadrée)
-                        let (ow, oh) = self.edit.out_size(w, h);
+                        // taille : pourcentages ou largeur en pixels (jamais plus grand que l'image recadrée) ;
+                        // une vidéo : aussi les hauteurs standard (1080p, 720p, 480p) plus petites qu'elle
+                        let video = self.video;
+                        let (ow, oh) = out_size_of(&self.edit, (w, h), video);
                         let pct = (self.edit.scale * 100.0).round() as u32;
-                        let label = if [100, 75, 50, 25].contains(&pct) && (self.edit.scale * 100.0 - pct as f32).abs() < 0.01 {
+                        let [_, _, _, ch0] = self.edit.crop.unwrap_or([0, 0, w, h]);
+                        let standard = HEIGHTS.iter().copied().find(|&hh| video && hh < ch0 && (ch0 as f32 * self.edit.scale - hh as f32).abs() < 1.0);
+                        let label = if let Some(hh) = standard {
+                            format!("{}  {} {hh}p", icons::RESIZE, tr("Taille"))
+                        } else if [100, 75, 50, 25].contains(&pct) && (self.edit.scale * 100.0 - pct as f32).abs() < 0.01 {
                             format!("{}  {} {pct} %", icons::RESIZE, tr("Taille"))
                         } else {
                             format!("{}  {} {ow} × {oh}", icons::RESIZE, tr("Taille"))
@@ -1095,6 +1137,16 @@ impl MediaEdit {
                             ui.set_min_width(260.0);
                             let [_, _, cw, ch] = self.edit.crop.unwrap_or([0, 0, w, h]);
                             let mut scale = self.edit.scale;
+                            if video && HEIGHTS.iter().any(|&hh| hh < ch) {
+                                ui.horizontal(|ui| {
+                                    for hh in HEIGHTS.into_iter().filter(|&hh| hh < ch) {
+                                        let on = (ch as f32 * scale - hh as f32).abs() < 1.0;
+                                        if ui.selectable_label(on, format!("{hh}p")).clicked() {
+                                            scale = hh as f32 / ch as f32;
+                                        }
+                                    }
+                                });
+                            }
                             ui.horizontal(|ui| {
                                 for p in [100u32, 75, 50, 25] {
                                     let on = (scale * 100.0 - p as f32).abs() < 0.01;
@@ -1117,6 +1169,11 @@ impl MediaEdit {
                                 self.change(e, "scale");
                             }
                         });
+                        // vidéo : la vitesse finale ici, en attendant le mode Annoter (étape suivante)
+                        if self.video {
+                            self.out_speed(ui);
+                            return;
+                        }
                         if pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tr("Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale")).clicked() {
                             self.annot = true;
                             self.playing = false;
@@ -1192,7 +1249,7 @@ impl MediaEdit {
         if do_crop {
             self.playing = false;
             let [x, y, cw, ch] = self.edit.crop.unwrap_or([0, 0, w, h]);
-            self.cropping = Some(Cropping { rect: [x as f32, y as f32, cw as f32, ch as f32], grab: None });
+            self.cropping = Some(Cropping { rect: [x as f32, y as f32, cw as f32, ch as f32], grab: None, ratio: None });
         }
         self.refresh_frames(&an);
         let n = self.frames.len();
@@ -1329,7 +1386,7 @@ impl MediaEdit {
         // ---------- boutons de lecture, et de chaque côté les infos et le poids ----------
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
         let (go, bar) = self.transport(ui, row, &an, ready && self.cropping.is_none());
-        self.info_and_weight(ui, row, bar, n, self.edit.out_size(w, h));
+        self.info_and_weight(ui, row, bar, n, out_size_of(&self.edit, (w, h), self.video));
         if let Some(go) = go {
             // image par image ou à la fin : la lecture s'arrête ; au début ou de 5 s : elle continue de là
             if matches!(go, Go::Prev | Go::Next | Go::End) {
@@ -1362,7 +1419,13 @@ impl MediaEdit {
         let Some(c) = self.cropping.take() else { return };
         let [x, y, cw, ch] = c.rect;
         let r = [x.round().max(0.0) as u32, y.round().max(0.0) as u32, cw.round().max(1.0) as u32, ch.round().max(1.0) as u32];
-        let r = [r[0].min(w - 1), r[1].min(h - 1), r[2].min(w - r[0].min(w - 1)), r[3].min(h - r[1].min(h - 1))];
+        let mut r = [r[0].min(w - 1), r[1].min(h - 1), r[2].min(w - r[0].min(w - 1)), r[3].min(h - r[1].min(h - 1))];
+        // vidéo : en nombres pairs (ce que les encodeurs demandent)
+        if self.video {
+            r = [r[0] & !1, r[1] & !1, (r[2] & !1).max(16), (r[3] & !1).max(16)];
+            r[2] = r[2].min((w - r[0]) & !1);
+            r[3] = r[3].min((h - r[1]) & !1);
+        }
         let mut e = self.edit.clone();
         e.crop = if r == [0, 0, w, h] { None } else { Some(r) };
         self.change(e, "crop");
@@ -1371,8 +1434,8 @@ impl MediaEdit {
     /// Recadrage : l'image entière, le rectangle gardé (le reste assombri), ses poignées et sa taille.
     fn crop_ui(&mut self, ui: &mut egui::Ui, area: Rect, an: &Media) {
         let (w, h) = (an.w as f32, an.h as f32);
-        let s = ((area.width() - 24.0) / w).min((area.height() - 64.0) / h).clamp(0.01, 2.0);
-        let img = Rect::from_center_size(area.center() + vec2(0.0, 18.0), vec2(w, h) * s);
+        let s = ((area.width() - 24.0) / w).min((area.height() - 76.0) / h).clamp(0.01, 2.0);
+        let img = Rect::from_center_size(area.center() + vec2(0.0, 24.0), vec2(w, h) * s);
         if let Some(t) = &self.tex {
             ui.painter().image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
@@ -1404,7 +1467,9 @@ impl MediaEdit {
             ui.ctx().set_cursor_icon(icon);
         }
         if resp.drag_started() {
-            if let Some(p) = resp.interact_pointer_pos() {
+            // là où le bouton a été enfoncé (le glisser ne démarre que quelques pixels plus loin : une
+            // poignée prise au bord serait sinon manquée)
+            if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
                 // en dehors du rectangle : on en trace un nouveau
                 let g = hit(p).unwrap_or_else(|| {
                     let q = (p - img.min) / s;
@@ -1441,6 +1506,68 @@ impl MediaEdit {
                     }
                 }
             }
+            // proportions imposées : un coin suit la souris en gardant le format (le coin opposé ne
+            // bouge pas) ; un bord fait suivre l'autre dimension, centrée ; toujours dans l'image
+            if let (Some((rw, rh)), true) = (c.ratio, g != 0) {
+                let r = rw as f32 / rh as f32;
+                let [px, py, pw, ph] = r0;
+                match g {
+                    1 | 3 | 5 | 7 => {
+                        let anchor = match g {
+                            1 => (px + pw, py + ph),
+                            3 => (px, py + ph),
+                            7 => (px + pw, py),
+                            _ => (px, py),
+                        };
+                        let moving = match g {
+                            1 => (px, py),
+                            3 => (px + pw, py),
+                            7 => (px, py + ph),
+                            _ => (px + pw, py + ph),
+                        };
+                        let (dx, dy) = (moving.0 + d.x - anchor.0, moving.1 + d.y - anchor.1);
+                        let (sx, sy) = (if dx < 0.0 { -1.0 } else { 1.0 }, if dy < 0.0 { -1.0 } else { 1.0 });
+                        let (mut wv, mut hv) = (dx.abs(), dy.abs());
+                        if wv / r >= hv {
+                            hv = wv / r;
+                        } else {
+                            wv = hv * r;
+                        }
+                        let maxw = if sx > 0.0 { w - anchor.0 } else { anchor.0 };
+                        let maxh = if sy > 0.0 { h - anchor.1 } else { anchor.1 };
+                        let k = (maxw / wv.max(1e-3)).min(maxh / hv.max(1e-3)).min(1.0);
+                        (wv, hv) = (wv * k, hv * k);
+                        x0 = if sx > 0.0 { anchor.0 } else { anchor.0 - wv };
+                        y0 = if sy > 0.0 { anchor.1 } else { anchor.1 - hv };
+                        (x1, y1) = (x0 + wv, y0 + hv);
+                    }
+                    2 | 6 => {
+                        // hauteur tirée, le bord opposé fixe ; largeur au format, centrée
+                        let (top, bottom) = (py, py + ph);
+                        let mut hv = if g == 2 { (bottom - (py + d.y)).clamp(0.0, bottom) } else { (bottom + d.y - top).clamp(0.0, h - top) };
+                        let mut wv = hv * r;
+                        if wv > w {
+                            (wv, hv) = (w, w / r);
+                        }
+                        let cx = (px + pw / 2.0 - wv / 2.0).clamp(0.0, w - wv);
+                        (x0, x1) = (cx, cx + wv);
+                        (y0, y1) = if g == 2 { (bottom - hv, bottom) } else { (top, top + hv) };
+                    }
+                    4 | 8 => {
+                        // largeur tirée, le bord opposé fixe ; hauteur au format, centrée
+                        let (left, right) = (px, px + pw);
+                        let mut wv = if g == 8 { (right - (px + d.x)).clamp(0.0, right) } else { (right + d.x - left).clamp(0.0, w - left) };
+                        let mut hv = wv / r;
+                        if hv > h {
+                            (wv, hv) = (h * r, h);
+                        }
+                        let cy = (py + ph / 2.0 - hv / 2.0).clamp(0.0, h - hv);
+                        (y0, y1) = (cy, cy + hv);
+                        (x0, x1) = if g == 8 { (right - wv, right) } else { (left, left + wv) };
+                    }
+                    _ => {}
+                }
+            }
             let (ax, bx) = (x0.min(x1).clamp(0.0, w), x0.max(x1).clamp(0.0, w));
             let (ay, by) = (y0.min(y1).clamp(0.0, h), y0.max(y1).clamp(0.0, h));
             c.rect = [ax.round(), ay.round(), (bx - ax).round().max(8.0).min(w - ax.round()), (by - ay).round().max(8.0).min(h - ay.round())];
@@ -1467,8 +1594,8 @@ impl MediaEdit {
         let tag = Rect::from_min_size(pos2(sr.min.x, (sr.max.y + 6.0).min(img.max.y - g.size().y - 6.0)), g.size() + vec2(12.0, 6.0));
         p.rect_filled(tag, 6.0, Color32::from_black_alpha(180));
         p.galley(tag.min + vec2(6.0, 3.0), g, Color32::WHITE);
-        // en haut : Valider · Tout · Annuler
-        let bar = Rect::from_min_size(pos2(area.center().x - 170.0, area.min.y + 4.0), vec2(340.0, 30.0));
+        // en haut : Valider · les formats (libre, 16:9…) · Tout · Annuler
+        let bar = Rect::from_min_size(pos2(area.center().x - 340.0, area.min.y + 2.0), vec2(680.0, 42.0)).intersect(area);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
         child.spacing_mut().item_spacing = vec2(8.0, 0.0);
         let (an_w, an_h) = (an.w as f32, an.h as f32);
@@ -1476,10 +1603,20 @@ impl MediaEdit {
             self.apply_crop(an.w as u32, an.h as u32);
             return;
         }
-        if pill(&mut child, icons::CROP, tr("Tout")).on_hover_text(tr("Toute l'image")).clicked() {
-            if let Some(c) = self.cropping.as_mut() {
-                c.rect = [0.0, 0.0, an_w, an_h];
+        let Some(c) = self.cropping.as_mut() else { return };
+        let mut ratio = c.ratio;
+        let options: Vec<(Option<(u32, u32)>, &str)> = RATIOS.iter().map(|&(r, l)| (r, if r.is_none() { tr("Libre") } else { l })).collect();
+        if crate::gallery::form::segmented(&mut child, &mut ratio, &options) {
+            c.ratio = ratio;
+            // un format choisi : le plus grand rectangle à ce format, là où était le rectangle
+            if let Some((rw, rh)) = ratio {
+                let center = pos2(c.rect[0] + c.rect[2] / 2.0, c.rect[1] + c.rect[3] / 2.0);
+                c.rect = fit_ratio(rw as f32 / rh as f32, (an_w, an_h), center);
             }
+        }
+        if pill(&mut child, icons::CROP, tr("Tout")).on_hover_text(tr("Toute l'image")).clicked() {
+            c.rect = [0.0, 0.0, an_w, an_h];
+            c.ratio = None;
         }
         if pill(&mut child, icons::CLOSE, tr("Annuler")).on_hover_text(tr("Échap")).clicked() {
             self.cropping = None;

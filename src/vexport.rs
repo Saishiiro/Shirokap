@@ -116,6 +116,12 @@ pub struct Plan {
     pub clip: bool,
     /// le son n'est pas modifié (vitesse normale) : il est recopié tel quel
     pub copy_audio: bool,
+    /// la taille des images dans l'éditeur, la zone gardée (dans ces pixels), la taille de sortie par
+    /// rapport à elle, la vitesse (×0,25 à ×4)
+    pub frame: (u32, u32),
+    pub crop: Option<[u32; 4]>,
+    pub scale: f32,
+    pub speed: f32,
     /// l'original remplacé est d'abord mis là (caché) au lieu d'être écrasé : l'éditeur, qui reste
     /// ouvert, continue de le lire
     pub keep: Option<PathBuf>,
@@ -557,13 +563,31 @@ fn frame_ms(start: &[u32], ms: f64) -> u32 {
     start.get(near).copied().unwrap_or(0)
 }
 
+/// La zone gardée de l'image décodée (`fw` × `fh`) et la taille de sortie, toutes deux paires (les
+/// encodeurs le demandent) et d'au moins 16 × 16 : d'après le recadrage et la taille du montage, faits
+/// sur les images de l'éditeur (`frame`, en principe la même taille).
+fn shape(crop: Option<[u32; 4]>, scale: f32, frame: (u32, u32), (fw, fh): (u32, u32)) -> ([u32; 4], (u32, u32)) {
+    let [x, y, w, h] = crop.unwrap_or([0, 0, frame.0, frame.1]);
+    let (kx, ky) = (fw as f64 / frame.0.max(1) as f64, fh as f64 / frame.1.max(1) as f64);
+    let even = |v: f64| ((v / 2.0).round().max(0.0) as u32) * 2;
+    let x = even(x as f64 * kx).min(fw.saturating_sub(16) & !1);
+    let y = even(y as f64 * ky).min(fh.saturating_sub(16) & !1);
+    let w = even(w as f64 * kx).min((fw - x) & !1).max(16.min(fw & !1));
+    let h = even(h as f64 * ky).min((fh - y) & !1).max(16.min(fh & !1));
+    let s = (scale as f64).clamp(0.01, 1.0);
+    let ow = even(w as f64 * s).min(w).max(16.min(w));
+    let oh = even(h as f64 * s).min(h).max(16.min(h));
+    ([x, y, w, h], (ow, oh))
+}
+
 /// Recopie une image décodée (NV12) dans un échantillon neuf, rangée sans marge : `w` × `h` octets de
 /// luminance, puis la moitié pour les couleurs. Le décodeur peut rendre des lignes plus longues que
 /// l'image (alignement) et des images plus hautes (1088 lignes pour 1080), ce que des encodeurs refusent.
-/// `first` : note dans le journal comment les images arrivent.
-unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, first: bool) -> Result<IMFSample, String> {
+/// `first` : note dans le journal comment les images arrivent. `reshape` : la zone gardée et la taille de
+/// sortie, si l'image est recadrée ou réduite (`nv12.rs`).
+unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, first: bool, reshape: Option<([usize; 4], (usize, usize))>) -> Result<IMFSample, String> {
     let buf = if s.GetBufferCount().unwrap_or(0) == 1 { s.GetBufferByIndex(0) } else { s.ConvertToContiguousBuffer() }.map_err(hr("video buffer"))?;
-    let out_len = w * h * 3 / 2;
+    let out_len = reshape.map_or(w * h, |(_, (ow, oh))| ow * oh) * 3 / 2;
     // l'échantillon neuf, rempli directement
     let ob = MFCreateMemoryBuffer(out_len as u32).map_err(hr("video buffer"))?;
     let mut op = std::ptr::null_mut();
@@ -576,15 +600,19 @@ unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, fir
             return Err(format!("video buffer: {len} bytes, pitch {pitch}, for {w} x {h}"));
         }
         let data = std::slice::from_raw_parts(src, len);
+        if first {
+            log(&format!("video export: decoded frames {w} x {h}, pitch {pitch}, {rows} rows, {len} bytes"));
+        }
+        if let Some((crop, size)) = reshape {
+            crate::nv12::crop_scale(data, pitch, rows, crop, size, out);
+            return Ok(());
+        }
         for y in 0..h {
             out[y * w..(y + 1) * w].copy_from_slice(&data[y * pitch..y * pitch + w]);
         }
         let uv = pitch * rows;
         for y in 0..h / 2 {
             out[w * h + y * w..w * h + (y + 1) * w].copy_from_slice(&data[uv + y * pitch..uv + y * pitch + w]);
-        }
-        if first {
-            log(&format!("video export: decoded frames {w} x {h}, pitch {pitch}, {rows} rows, {len} bytes"));
         }
         Ok(())
     };
@@ -800,6 +828,52 @@ struct Track {
     /// où en est la lecture de ce flux (ms depuis la première image), fini
     at: f64,
     done: bool,
+    /// vitesse changée : le son passe par l'étirement (même hauteur), écrit à la suite
+    stretch: Option<Stretched>,
+}
+
+/// Le son d'une piste à une autre vitesse : l'étirement, jusqu'où le son a été donné (secondes du
+/// montage, avant la vitesse) et combien d'échantillons sont écrits.
+struct Stretched {
+    s: crate::stretch::Stretch,
+    fed: f64,
+    written: u64,
+}
+
+/// Vitesse changée : `seg` (PCM 16 bits, `ch` canaux), qui commence à `at` (secondes du montage), passe
+/// par l'étirement ; ce qui en sort est écrit à la suite. Un trou dans le son (passage sans paquets) est
+/// comblé de silence, pour que le son reste avec l'image.
+unsafe fn write_stretched(t: &mut Track, seg: &[u8], at: f64) -> windows::core::Result<()> {
+    let (ch, rate) = (t.ch, t.rate);
+    let Some(st) = t.stretch.as_mut() else { return Ok(()) };
+    let mut skip = 0;
+    if at > st.fed + 0.002 {
+        st.s.push(&vec![0.0; ((at - st.fed) * rate).round() as usize * ch]);
+    } else if at < st.fed - 0.002 {
+        // déjà donné (arrondis) : le début est sauté
+        skip = (((st.fed - at) * rate).round() as usize * ch * 2).min(seg.len());
+    }
+    let pcm: Vec<f32> = seg[skip..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+    st.fed = st.fed.max(at) + (seg.len() - skip) as f64 / (2 * ch) as f64 / rate;
+    st.s.push(&pcm);
+    let mut out = Vec::new();
+    st.s.pull(&mut out);
+    flush_stretched(t, &out, u64::MAX)
+}
+
+/// Écrit le son étiré `out` (au plus jusqu'à `cap` échantillons en tout), à la suite de ce qui l'est déjà.
+unsafe fn flush_stretched(t: &mut Track, out: &[f32], cap: u64) -> windows::core::Result<()> {
+    let (ch, rate) = (t.ch, t.rate);
+    let Some(st) = t.stretch.as_mut() else { return Ok(()) };
+    let n = ((out.len() / ch) as u64).min(cap.saturating_sub(st.written)) as usize;
+    if n == 0 {
+        return Ok(());
+    }
+    let bytes: Vec<u8> = out[..n * ch].iter().flat_map(|&x| ((x * 32767.0).round().clamp(-32768.0, 32767.0) as i16).to_le_bytes()).collect();
+    let ts = (st.written as f64 / rate * 1e7).round() as i64;
+    let dur = (n as f64 / rate * 1e7).round() as i64;
+    st.written += n as u64;
+    write_pcm(&t.w, t.out, &bytes, ts, dur)
 }
 
 /// Copie du son : les paquets gardés d'une piste (`packets` : début et durée en secondes, temps du film)
@@ -871,8 +945,21 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
     if (fw, fh) != (dw, dh) {
         log(&format!("video export: decoded {dw} x {dh}, kept {fw} x {fh}"));
     }
+    // recadrage et taille de sortie
+    let (crop, (ow, oh)) = shape(p.crop, p.scale, p.frame, (fw, fh));
+    let reshape = (crop != [0, 0, fw, fh] || (ow, oh) != (fw, fh)).then_some(([crop[0] as usize, crop[1] as usize, crop[2] as usize, crop[3] as usize], (ow as usize, oh as usize)));
+    if reshape.is_some() {
+        log(&format!("video export: kept {} x {} at {}, {}, written as {ow} x {oh}", crop[2], crop[3], crop[0], crop[1]));
+    }
     let (fw, fh) = (fw as usize, fh as usize);
-    let size = ((fw as u64) << 32) | fh as u64;
+    let size = ((ow as u64) << 32) | oh as u64;
+    // vitesse : au ralenti, les images restent plus longtemps (moins d'images par seconde) ; en accéléré,
+    // pas plus que l'original (les autres sont sautées)
+    let speed = (p.speed as f64).clamp(0.25, 4.0);
+    let orate = if speed < 1.0 { (((rate.0 as f64 * speed) * 1000.0).round() as u32, rate.1 * 1000) } else { rate };
+    if speed != 1.0 {
+        log(&format!("video export: speed x{speed}, {:.1} images per second", orate.0 as f64 / orate.1 as f64));
+    }
     // longueur d'une ligne dans les images décodées (si le décodeur la donne)
     let stride_hint = vin.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|v| (v as i32).unsigned_abs() as usize).unwrap_or(dw as usize);
     // ce que l'encodeur reçoit : des images NV12 rangées sans marge (recopiées une à une, `nv12_sample`)
@@ -881,12 +968,12 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
         mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
         mt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
         mt.SetUINT64(&MF_MT_FRAME_SIZE, size)?;
-        mt.SetUINT64(&MF_MT_FRAME_RATE, ((rate.0 as u64) << 32) | rate.1 as u64)?;
+        mt.SetUINT64(&MF_MT_FRAME_RATE, ((orate.0 as u64) << 32) | orate.1 as u64)?;
         mt.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1u64 << 32) | 1)?;
         mt.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
-        mt.SetUINT32(&MF_MT_DEFAULT_STRIDE, fw as u32)?;
+        mt.SetUINT32(&MF_MT_DEFAULT_STRIDE, ow)?;
         mt.SetUINT32(&MF_MT_FIXED_SIZE_SAMPLES, 1)?;
-        mt.SetUINT32(&MF_MT_SAMPLE_SIZE, (fw * fh * 3 / 2) as u32)?;
+        mt.SetUINT32(&MF_MT_SAMPLE_SIZE, ow * oh * 3 / 2)?;
         mt.SetUINT32(&MF_MT_ALL_SAMPLES_INDEPENDENT, 1)?;
         Ok(mt)
     })()
@@ -910,7 +997,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
         vout.SetUINT32(&MF_MT_AVG_BITRATE, bitrate)?;
         vout.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
         vout.SetUINT64(&MF_MT_FRAME_SIZE, size)?;
-        vout.SetUINT64(&MF_MT_FRAME_RATE, ((rate.0 as u64) << 32) | rate.1 as u64)?;
+        vout.SetUINT64(&MF_MT_FRAME_RATE, ((orate.0 as u64) << 32) | orate.1 as u64)?;
         vout.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1u64 << 32) | 1)?;
         if codec == Codec::H264 {
             vout.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
@@ -928,7 +1015,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
     let mut params = None;
     let _ = MFCreateAttributes(&mut params, 2);
     if let Some(pa) = &params {
-        let _ = pa.SetUINT32(&CODECAPI_AVEncMPVGOPSize, ((rate.0 as f64 / rate.1 as f64) * 2.0).round().max(1.0) as u32);
+        let _ = pa.SetUINT32(&CODECAPI_AVEncMPVGOPSize, ((orate.0 as f64 / orate.1 as f64) * 2.0).round().max(1.0) as u32);
         let _ = pa.SetUINT32(&CODECAPI_AVEncCommonMeanBitRate, bitrate);
     }
     if w.SetInputMediaType(vi, &enc_in, params.as_ref()).is_err() {
@@ -940,14 +1027,15 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
         Some(pk) if src_avg > 0.0 => (pk as f64 * bitrate as f64 / src_avg * 1.1).min(150e6) as u32,
         _ => 0,
     };
-    let fps = rate.0 as f64 / rate.1 as f64;
-    let start = if boost { boost_rate(bitrate, (fw as u32, fh as u32), fps) } else { bitrate };
+    let fps = orate.0 as f64 / orate.1 as f64;
+    let start = if boost { boost_rate(bitrate, (ow, oh), fps) } else { bitrate };
     let max = rate_control(&w, vi, bitrate, start, peak, (fps * 2.0).round().max(1.0) as u32);
     // le débit de la première image (et de la première après chaque coupe), à ramener ensuite : les
     // images que l'encodeur doit avoir rendues pour ça, et celles envoyées depuis
     let mut boosted = (start != bitrate && max > 0).then_some((1u64, 0u32));
-    // images envoyées à l'encodeur, morceau de la dernière, places des coupes dans le résultat
-    let (mut written, mut last_piece, mut cuts) = (0u64, None::<usize>, Vec::new());
+    // images envoyées à l'encodeur, morceau de la dernière, places des coupes dans le résultat ; en
+    // accéléré, la place de la prochaine image gardée (100 ns)
+    let (mut written, mut last_piece, mut cuts, mut next_slot) = (0u64, None::<usize>, Vec::new(), 0i64);
 
     // les pistes audio dans l'ordre du fichier : la première avec la vidéo, chacune des autres à part
     let mut tracks: Vec<Track> = Vec::new();
@@ -978,7 +1066,8 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
         aw.SetInputMediaType(out, &pcm, None).map_err(hr("audio encoder input"))?;
         let rate = pcm.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).map_err(hr("audio type"))? as f64;
         let ch = pcm.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).map_err(hr("audio type"))?.max(1) as usize;
-        tracks.push(Track { stream: s, rate, ch, w: aw, out, at: f64::MIN, done: false });
+        let stretch = (speed != 1.0).then(|| Stretched { s: crate::stretch::Stretch::new(ch, rate as u32, speed), fed: 0.0, written: 0 });
+        tracks.push(Track { stream: s, rate, ch, w: aw, out, at: f64::MIN, done: false, stretch });
     }
     w.BeginWriting().map_err(hr("begin"))?;
     for t in tracks.iter().skip(1) {
@@ -1076,8 +1165,16 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
                     v_at = f as f64;
                     // l'instant exact (le rythme des images est gardé), décalé là où le morceau commence
                     let out = out_at[i] + (ms - p.pieces[i].0 as f64);
-                    let t = ((out * 1e4).round() as i64).max(last_v + 1).max(0);
+                    let t = ((out / speed * 1e4).round() as i64).max(last_v + 1).max(0);
                     let d = s.GetSampleDuration().ok().filter(|&d| d > 0).unwrap_or(frame_dur);
+                    let d = if speed > 1.0 { frame_dur } else { (d as f64 / speed).round() as i64 };
+                    // en accéléré : une image par place de l'original (60 par seconde pour une vidéo à
+                    // 60), la plus proche ; les autres sont sautées
+                    if speed > 1.0 && last_v >= 0 && t + frame_dur / 2 < next_slot {
+                        progress.store(((out / out_total) * 1000.0).clamp(0.0, 999.0) as u32, Ordering::Release);
+                        continue;
+                    }
+                    next_slot = next_slot.max(t) + frame_dur;
                     // première image après une coupe : l'image change d'un coup, mais un encodeur à
                     // débit constant n'a pour elle que les octets d'une image ordinaire (très floue
                     // pendant un instant). Comme la toute première : une image clé, et le débit d'une
@@ -1098,7 +1195,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
                         }
                         cuts.push(written as usize);
                     }
-                    let n = nv12_sample(&s, fw, fh, stride_hint, last_v < 0)?;
+                    let n = nv12_sample(&s, fw, fh, stride_hint, last_v < 0, reshape)?;
                     n.SetSampleTime(t).map_err(hr("video sample"))?;
                     n.SetSampleDuration(d).map_err(hr("video sample"))?;
                     if cut {
@@ -1176,6 +1273,10 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
                     // fondu aux coupes, pas au tout début ni à la toute fin de la vidéo
                     fade(&mut seg, t.ch, t.rate, first, (a_s, pb), a > 0, b < p.total);
                     let out = out_at[i] / 1000.0 + (first - a_s);
+                    if t.stretch.is_some() {
+                        write_stretched(t, &seg, out).map_err(hr("encode audio"))?;
+                        continue;
+                    }
                     let dur = ((f1 - f0) as f64 / t.rate * 1e7) as i64;
                     write_pcm(&t.w, t.out, &seg, (out * 1e7).round().max(0.0) as i64, dur).map_err(hr("encode audio"))?;
                 }
@@ -1188,6 +1289,19 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
         if video_done && tracks.iter().all(|t| t.done) {
             break;
         }
+    }
+    // le son étiré : la fin, retenue par l'étirement (un peu de silence la pousse dehors), pas plus long
+    // que le montage à cette vitesse
+    let len_s = out_total / 1000.0;
+    for t in tracks.iter_mut().filter(|t| t.stretch.is_some()) {
+        let cap = (len_s / speed * t.rate).round() as u64;
+        let mut out = Vec::new();
+        if let Some(st) = t.stretch.as_mut() {
+            let gap = (len_s - st.fed).max(0.0) + 0.1;
+            st.s.push(&vec![0.0; (gap * t.rate) as usize * t.ch]);
+            st.s.pull(&mut out);
+        }
+        flush_stretched(t, &out, cap).map_err(hr("encode audio"))?;
     }
     progress.store(1000, Ordering::Release);
     drop(r);
@@ -1203,12 +1317,34 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
     for t in tracks.iter().skip(1) {
         t.w.Finalize().map_err(hr("finalize audio"))?;
     }
-    Ok((tracks.len(), (fw as u32, fh as u32)))
+    Ok((tracks.len(), (ow, oh)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_shape() {
+        // rien de changé
+        assert_eq!(shape(None, 1.0, (1920, 1080), (1920, 1080)), ([0, 0, 1920, 1080], (1920, 1080)));
+        // 720p
+        assert_eq!(shape(None, 720.0 / 1080.0, (1920, 1080), (1920, 1080)), ([0, 0, 1920, 1080], (1280, 720)));
+        // recadrage impair : arrondi pair, dans l'image
+        let ([x, y, w, h], (ow, oh)) = shape(Some([101, 33, 607, 1047]), 1.0, (1920, 1080), (1920, 1080));
+        assert!(x % 2 == 0 && y % 2 == 0 && w % 2 == 0 && h % 2 == 0 && ow == w && oh == h);
+        assert!(x + w <= 1920 && y + h <= 1080 && (w as i32 - 607).abs() <= 2 && (h as i32 - 1047).abs() <= 2);
+        // un recadrage qui déborderait (arrondi au bord) reste dans l'image
+        let ([x, y, w, h], _) = shape(Some([1913, 1075, 7, 5]), 1.0, (1920, 1080), (1920, 1080));
+        assert!(x + w <= 1920 && y + h <= 1080 && w >= 16 && h >= 16, "{x} {y} {w} {h}");
+        // éditeur et vidéo décodée de tailles différentes : le recadrage suit
+        assert_eq!(shape(Some([480, 270, 960, 540]), 1.0, (1920, 1080), (960, 540)).0, [240, 136, 480, 270]);
+        // une largeur impaire (écran de 1366 × 768 filmé en 1365) : paire en sortie
+        assert_eq!(shape(None, 1.0, (1365, 768), (1365, 768)), ([0, 0, 1364, 768], (1364, 768)));
+        // 9:16 réduit en 720 de haut
+        let (_, (ow, oh)) = shape(Some([656, 0, 608, 1080]), 720.0 / 1080.0, (1920, 1080), (1920, 1080));
+        assert_eq!((ow, oh), (406, 720));
+    }
 
     /// Les paquets d'une source (début, durée, ms) : un toutes les 1024/48000 s, décalés de `off`.
     fn packets(n: usize, off: f64) -> Vec<(f64, f64)> {
