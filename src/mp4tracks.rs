@@ -196,6 +196,79 @@ fn video_bytes_in(moov: &[u8]) -> Option<u64> {
     None
 }
 
+/// Taille de chaque image de la vidéo (octets), d'après l'index.
+fn video_sizes_in(moov: &[u8]) -> Option<Vec<u32>> {
+    for trak in boxes(moov, 0, moov.len()).into_iter().filter(|b| &b.kind == b"trak") {
+        let Some(mdia) = boxes(moov, trak.body, trak.end).into_iter().find(|b| &b.kind == b"mdia") else { continue };
+        let mi = boxes(moov, mdia.body, mdia.end);
+        if !mi.iter().any(|h| &h.kind == b"hdlr" && h.body + 12 <= h.end && &moov[h.body + 8..h.body + 12] == b"vide") {
+            continue;
+        }
+        let minf = mi.iter().find(|b| &b.kind == b"minf")?;
+        let stbl = boxes(moov, minf.body, minf.end).into_iter().find(|b| &b.kind == b"stbl")?;
+        let stsz = boxes(moov, stbl.body, stbl.end).into_iter().find(|b| &b.kind == b"stsz")?;
+        let (same, n) = (be32(moov, stsz.body + 4)?, be32(moov, stsz.body + 8)? as usize);
+        if n > 10_000_000 {
+            return None;
+        }
+        if same != 0 {
+            return Some(vec![same; n]);
+        }
+        let end = (stsz.body + 12 + 4 * n).min(stsz.end);
+        return Some((stsz.body + 12..end).step_by(4).filter_map(|at| be32(moov, at)).collect());
+    }
+    None
+}
+
+/// Le débit le plus haut de la vidéo sur une seconde (bits par seconde) : une image clé, un passage
+/// qui bouge beaucoup… L'encodeur de l'éditeur doit pouvoir monter jusque-là pour garder la qualité.
+pub fn video_peak_bitrate(path: &Path) -> Option<u64> {
+    let mut f = File::open(path).ok()?;
+    let all = moovs(&mut f).ok()?;
+    let m = all.iter().map(|(_, _, m)| m).max_by_key(|m| video_in(m).map_or(0, |(_, d)| d.len()))?;
+    let (scale, d) = video_in(m)?;
+    let sizes = video_sizes_in(m)?;
+    let (mut best, mut sum, mut j, mut span) = (0u64, 0u64, 0usize, 0u64);
+    for (i, (&s, &dt)) in sizes.iter().zip(&d).enumerate() {
+        sum += s as u64;
+        span += dt as u64;
+        // la fenêtre : une seconde au plus
+        while span > scale as u64 && j < i {
+            sum -= sizes[j] as u64;
+            span -= d[j] as u64;
+            j += 1;
+        }
+        best = best.max(sum);
+    }
+    (best > 0).then_some(best * 8)
+}
+
+/// La taille de l'image de la vidéo annoncée par le fichier (largeur, hauteur) : celle qu'on voit,
+/// sans les lignes que le décodeur ajoute pour arrondir (1920 × 1088 décodé pour 1920 × 1080).
+pub fn video_size(path: &Path) -> Option<(u32, u32)> {
+    let mut f = File::open(path).ok()?;
+    let all = moovs(&mut f).ok()?;
+    for (_, _, moov) in &all {
+        for trak in boxes(moov, 0, moov.len()).into_iter().filter(|b| &b.kind == b"trak") {
+            let Some(mdia) = boxes(moov, trak.body, trak.end).into_iter().find(|b| &b.kind == b"mdia") else { continue };
+            let mi = boxes(moov, mdia.body, mdia.end);
+            if !mi.iter().any(|h| &h.kind == b"hdlr" && h.body + 12 <= h.end && &moov[h.body + 8..h.body + 12] == b"vide") {
+                continue;
+            }
+            let minf = mi.iter().find(|b| &b.kind == b"minf")?;
+            let stbl = boxes(moov, minf.body, minf.end).into_iter().find(|b| &b.kind == b"stbl")?;
+            let stsd = boxes(moov, stbl.body, stbl.end).into_iter().find(|b| &b.kind == b"stsd")?;
+            // version et drapeaux, nombre d'entrées, puis la première : 6 + 2 + 16 octets, largeur et hauteur
+            let entry = boxes(moov, stsd.body + 8, stsd.end).into_iter().next()?;
+            let at = entry.body + 24;
+            let get16 = |i: usize| moov.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as u32);
+            let (w, h) = (get16(at)?, get16(at + 2)?);
+            return (w > 0 && h > 0).then_some((w, h));
+        }
+    }
+    None
+}
+
 /// Le débit moyen de la vidéo seule (bits par seconde), d'après l'index : son poids et sa durée.
 pub fn video_bitrate(path: &Path) -> Option<u64> {
     let mut f = File::open(path).ok()?;

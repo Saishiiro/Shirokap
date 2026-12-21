@@ -275,14 +275,22 @@ unsafe fn pcm_type(r: &IMFSourceReader, s: u32) -> Option<IMFMediaType> {
 }
 
 /// AAC à 192 kb/s, pour un son décodé en `pcm`.
-unsafe fn aac_type(pcm: &IMFMediaType) -> windows::core::Result<IMFMediaType> {
+/// Débit de l'AAC (octets par seconde) : le plus proche au-dessus de celui de la piste d'origine
+/// (`src_bps`, bits par seconde), parmi ceux que l'encodeur de Windows accepte (96, 128, 160 ou
+/// 192 kb/s). Sans le connaître : 192 kb/s.
+fn aac_bytes(src_bps: Option<f64>) -> u32 {
+    let Some(need) = src_bps.map(|b| b / 8.0) else { return 24000 };
+    [12000, 16000, 20000, 24000].into_iter().find(|&b| b as f64 >= need * 0.95).unwrap_or(24000)
+}
+
+unsafe fn aac_type(pcm: &IMFMediaType, bytes: u32) -> windows::core::Result<IMFMediaType> {
     let mt = MFCreateMediaType()?;
     mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
     mt.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_AAC)?;
     mt.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
     mt.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, pcm.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)?)?;
     mt.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, pcm.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)?)?;
-    mt.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 24000)?;
+    mt.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bytes)?;
     Ok(mt)
 }
 
@@ -487,7 +495,12 @@ unsafe fn seek_to(r: &IMFSourceReader, secs: f64) {
 /// limité ; sinon débit constant), et une image clé toutes les `gop` images. Sans réglage explicite,
 /// certains encodeurs de carte graphique visent une qualité et donnent un fichier deux fois plus lourd.
 /// Ce que l'encodeur a vraiment pris est noté dans le journal.
-unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, gop: u32) {
+/// Réglages de l'encodeur vidéo : débit moyen, plafond (`peak` : celui de l'original sur une
+/// seconde, ramené au nouveau format), mémoire tampon pleine au départ et qualité minimale. Sans ces
+/// deux derniers, un encodeur de carte graphique donnait à la toute première image, sur une vidéo au
+/// débit moyen faible (bureau immobile), une poignée d'octets : une image très floue, nette quelques
+/// images plus loin.
+unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, peak: u32, gop: u32, codec: Codec) {
     use windows::core::Interface;
     use windows::Win32::System::Variant::VARIANT;
     let mut api: *mut core::ffi::c_void = std::ptr::null_mut();
@@ -497,21 +510,55 @@ unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, gop: u32) {
     }
     let api = ICodecAPI::from_raw(api);
     let set = |key: &GUID, v: u32| api.SetValue(key, &VARIANT::from(v)).is_ok();
+    let max = peak.max(bitrate.saturating_mul(3) / 2).min(150_000_000);
     let vbr = set(&CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32);
     if vbr {
-        set(&CODECAPI_AVEncCommonMaxBitRate, bitrate.saturating_mul(3) / 2);
+        set(&CODECAPI_AVEncCommonMaxBitRate, max);
     } else {
         set(&CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_CBR.0 as u32);
     }
     set(&CODECAPI_AVEncCommonMeanBitRate, bitrate);
     set(&CODECAPI_AVEncMPVGOPSize, gop);
+    // mémoire tampon : deux secondes au débit le plus haut, pleine dès le départ (la première image, une
+    // image clé, peut en prendre une bonne part)
+    let buffer = max.saturating_mul(2);
+    let buf_ok = set(&CODECAPI_AVEncCommonBufferSize, buffer);
+    let level_ok = set(&CODECAPI_AVEncCommonBufferInLevel, buffer);
+    // qualité minimale : un plafond de quantification (0 à 51 en H.264 et HEVC, 0 à 255 en AV1)
+    let qp = if codec == Codec::Av1 { 160 } else { 38 };
+    let qp_ok = set(&CODECAPI_AVEncVideoMaxQP, qp);
     let get = |key: &GUID| api.GetValue(key).ok().and_then(|v| u32::try_from(&v).ok());
     log(&format!(
-        "video export: encoder rate control {:?}, mean {:?} kb/s, key frame every {:?} frames",
+        "video export: encoder rate control {:?}, mean {:?} kb/s, max {:?} kb/s, key frame every {:?} frames, buffer {} ({}), max QP {qp} ({})",
         get(&CODECAPI_AVEncCommonRateControlMode),
         get(&CODECAPI_AVEncCommonMeanBitRate).map(|b| b / 1000),
-        get(&CODECAPI_AVEncMPVGOPSize)
+        get(&CODECAPI_AVEncCommonMaxBitRate).map(|b| b / 1000),
+        get(&CODECAPI_AVEncMPVGOPSize),
+        buffer / 1000,
+        if buf_ok && level_ok { "ok" } else if buf_ok { "size only" } else { "refused" },
+        if qp_ok { "ok" } else { "refused" }
     ));
+}
+
+/// La taille de l'image qu'on voit, pour une image décodée de `decoded` : la zone d'affichage donnée par
+/// Media Foundation, sinon la taille annoncée dans le fichier si elle est un peu plus petite (lignes
+/// d'arrondi du décodeur), sinon la taille décodée. Toujours paire (NV12).
+unsafe fn shown_size(vin: &IMFMediaType, src: &Path, decoded: (u32, u32)) -> (u32, u32) {
+    let (dw, dh) = decoded;
+    let even = |(w, h): (u32, u32)| (w & !1, h & !1);
+    let fits = |(w, h): (u32, u32)| w > 0 && h > 0 && w <= dw && h <= dh && dw - w < 64 && dh - h < 64;
+    let mut area = MFVideoArea::default();
+    let blob = std::slice::from_raw_parts_mut(&mut area as *mut MFVideoArea as *mut u8, std::mem::size_of::<MFVideoArea>());
+    if vin.GetBlob(&MF_MT_MINIMUM_DISPLAY_APERTURE, blob, None).is_ok() && area.OffsetX.value == 0 && area.OffsetY.value == 0 {
+        let a = (area.Area.cx.max(0) as u32, area.Area.cy.max(0) as u32);
+        if fits(a) {
+            return even(a);
+        }
+    }
+    match crate::mp4tracks::video_size(src) {
+        Some(s) if fits(s) => even(s),
+        _ => decoded,
+    }
 }
 
 /// Le numéro du premier flux vidéo.
@@ -549,10 +596,18 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
     let Source { mut r, vs, vin, pcms } = open_source(&p.src, &order)?;
     let rate = vin.GetUINT64(&MF_MT_FRAME_RATE).ok().map(|v| ((v >> 32) as u32, v as u32)).filter(|&(n, d)| n > 0 && d > 0).unwrap_or((60, 1));
     let frame_dur = (1e7 * rate.1 as f64 / rate.0 as f64) as i64;
-    let size = vin.GetUINT64(&MF_MT_FRAME_SIZE).map_err(hr("video size"))?;
-    let (fw, fh) = ((size >> 32) as usize, (size & 0xffff_ffff) as usize);
+    let decoded = vin.GetUINT64(&MF_MT_FRAME_SIZE).map_err(hr("video size"))?;
+    let (dw, dh) = ((decoded >> 32) as u32, (decoded & 0xffff_ffff) as u32);
+    // la taille qu'on voit : le décodeur arrondit souvent la hauteur (1088 pour 1080) ; les lignes en
+    // plus ne sont pas recopiées
+    let (fw, fh) = shown_size(&vin, &p.src, (dw, dh));
+    if (fw, fh) != (dw, dh) {
+        log(&format!("video export: decoded {dw} x {dh}, kept {fw} x {fh}"));
+    }
+    let (fw, fh) = (fw as usize, fh as usize);
+    let size = ((fw as u64) << 32) | fh as u64;
     // longueur d'une ligne dans les images décodées (si le décodeur la donne)
-    let stride_hint = vin.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|v| (v as i32).unsigned_abs() as usize).unwrap_or(fw);
+    let stride_hint = vin.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|v| (v as i32).unsigned_abs() as usize).unwrap_or(dw as usize);
     // ce que l'encodeur reçoit : des images NV12 rangées sans marge (recopiées une à une, `nv12_sample`)
     let enc_in = (|| -> windows::core::Result<IMFMediaType> {
         let mt = MFCreateMediaType()?;
@@ -587,7 +642,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
         vout.SetGUID(&MF_MT_SUBTYPE, &codec.guid())?;
         vout.SetUINT32(&MF_MT_AVG_BITRATE, bitrate)?;
         vout.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
-        vout.SetUINT64(&MF_MT_FRAME_SIZE, vin.GetUINT64(&MF_MT_FRAME_SIZE)?)?;
+        vout.SetUINT64(&MF_MT_FRAME_SIZE, size)?;
         vout.SetUINT64(&MF_MT_FRAME_RATE, ((rate.0 as u64) << 32) | rate.1 as u64)?;
         vout.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1u64 << 32) | 1)?;
         if codec == Codec::H264 {
@@ -612,11 +667,20 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
     if w.SetInputMediaType(vi, &enc_in, params.as_ref()).is_err() {
         w.SetInputMediaType(vi, &enc_in, None).map_err(hr("video encoder input"))?;
     }
-    rate_control(&w, vi, bitrate, ((rate.0 as f64 / rate.1 as f64) * 2.0).round().max(1.0) as u32);
+    // le plafond : celui de l'original sur une seconde, au même rapport que le débit moyen (autre format)
+    let src_avg = crate::mp4tracks::video_bitrate(&p.src).unwrap_or(0) as f64;
+    let peak = match crate::mp4tracks::video_peak_bitrate(&p.src) {
+        Some(pk) if src_avg > 0.0 => (pk as f64 * bitrate as f64 / src_avg * 1.1).min(150e6) as u32,
+        _ => 0,
+    };
+    rate_control(&w, vi, bitrate, peak, ((rate.0 as f64 / rate.1 as f64) * 2.0).round().max(1.0) as u32, codec);
 
     // les pistes audio dans l'ordre du fichier : la première avec la vidéo, chacune des autres à part
     let mut tracks: Vec<Track> = Vec::new();
-    for (&s, pcm) in order.iter().zip(pcms) {
+    // le débit de chaque piste d'origine (dans l'ordre du fichier) : le son exporté n'en prend pas plus
+    // qu'il ne faut (un micro presque muet à 192 kb/s pesait plus que l'image)
+    let src_audio = crate::mp4tracks::audio_tracks(&p.src, 3000).filter(|f| f.len() == order.len());
+    for (k, (&s, pcm)) in order.iter().zip(pcms).enumerate() {
         let Some(pcm) = pcm else {
             log(&format!("video export: audio stream {s} not decodable, left out"));
             let _ = r.SetStreamSelection(s, false);
@@ -631,7 +695,12 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
         if let Some(path) = path {
             temps.push(path);
         }
-        let out = aw.AddStream(&aac_type(&pcm).map_err(hr("audio out"))?).map_err(hr("audio encoder"))?;
+        let sr = pcm.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).unwrap_or(48000) as f64;
+        // un paquet AAC : 1024 échantillons
+        let src_bps = src_audio.as_ref().and_then(|f| f.get(k)).map(|t| &t.1).filter(|s| !s.is_empty()).map(|s| s.iter().map(|&x| x as f64).sum::<f64>() / s.len() as f64 * 8.0 * sr / 1024.0);
+        let bytes = aac_bytes(src_bps);
+        log(&format!("video export: audio track {k}: source {:.0} kb/s, exported at {} kb/s", src_bps.unwrap_or(0.0) / 1000.0, bytes * 8 / 1000));
+        let out = aw.AddStream(&aac_type(&pcm, bytes).map_err(hr("audio out"))?).map_err(hr("audio encoder"))?;
         aw.SetInputMediaType(out, &pcm, None).map_err(hr("audio encoder input"))?;
         let rate = pcm.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).map_err(hr("audio type"))? as f64;
         let ch = pcm.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).map_err(hr("audio type"))?.max(1) as usize;

@@ -73,14 +73,16 @@ fn kind_button(ui: &mut egui::Ui, rect: Rect, icon: &str, name: &str, count: usi
     let hk = ui.ctx().animate_bool_with_time_and_easing(resp.id.with("hov"), resp.hovered(), crate::motion::t(anim::HOVER), egui::emath::easing::cubic_out);
     let r = rect.translate(vec2(0.0, -2.0 * hk)); // se soulève un peu au survol
     let p = ui.painter();
-    p.rect_filled(r, 14.0, v.widgets.inactive.bg_fill.lerp_to_gamma(v.widgets.hovered.bg_fill, hk));
-    p.rect_stroke(r, 14.0, Stroke::new(1.0_f32, v.widgets.inactive.bg_stroke.color.lerp_to_gamma(acc, hk)));
+    p.rect_filled(r, 18.0, v.widgets.inactive.bg_fill.lerp_to_gamma(v.widgets.hovered.bg_fill, hk));
+    p.rect_stroke(r, 18.0, Stroke::new(1.0_f32, v.widgets.inactive.bg_stroke.color.lerp_to_gamma(acc, hk)));
     // pastille : teinte légère de l'accent, pleine au survol (l'icône prend alors la couleur qui se lit dessus)
-    let tile = Rect::from_center_size(pos2(r.center().x, r.min.y + 28.0), vec2(34.0, 34.0));
-    p.rect_filled(tile, 10.0, acc.gamma_multiply(0.16 + 0.84 * hk));
-    p.text(tile.center(), Align2::CENTER_CENTER, icon, FontId::proportional(17.0), v.text_color().lerp_to_gamma(on_accent(acc), hk));
-    p.text(pos2(r.center().x, r.min.y + 60.0), Align2::CENTER_CENTER, name, FontId::new(14.0, egui::FontFamily::Name("bold".into())), v.text_color());
-    p.text(pos2(r.center().x, r.min.y + 79.0), Align2::CENTER_CENTER, count.to_string(), FontId::proportional(12.5), v.weak_text_color());
+    // (tailles proportionnelles à la hauteur du bouton)
+    let u = r.height() / 128.0;
+    let tile = Rect::from_center_size(pos2(r.center().x, r.min.y + 40.0 * u), vec2(46.0, 46.0) * u);
+    p.rect_filled(tile, 13.0 * u, acc.gamma_multiply(0.16 + 0.84 * hk));
+    p.text(tile.center(), Align2::CENTER_CENTER, icon, FontId::proportional(22.0 * u), v.text_color().lerp_to_gamma(on_accent(acc), hk));
+    p.text(pos2(r.center().x, r.min.y + 84.0 * u), Align2::CENTER_CENTER, name, FontId::new(16.5 * u, egui::FontFamily::Name("bold".into())), v.text_color());
+    p.text(pos2(r.center().x, r.min.y + 106.0 * u), Align2::CENTER_CENTER, count.to_string(), FontId::proportional(14.0 * u), v.weak_text_color());
     resp
 }
 
@@ -91,25 +93,26 @@ fn home_page(ui: &mut egui::Ui, area: Rect, still: bool, totals: &[usize; 5]) ->
     // les boutons : une rangée (plus étroits si la fenêtre l'est)
     let kinds = kinds();
     let n = kinds.len() as f32;
-    let gap = 12.0;
-    let bw = ((area.width() - 48.0 - gap * (n - 1.0)) / n).clamp(76.0, 120.0);
-    let bh = 96.0;
+    // (assez grands pour remplir la page sur un grand écran, plus petits dans une petite fenêtre)
+    let gap = 20.0;
+    let bw = ((area.width() - 48.0 - gap * (n - 1.0)) / n).clamp(84.0, 168.0);
+    let bh = (bw * 0.8).clamp(96.0, 132.0);
     // le logo, puis les boutons dessous : l'ensemble centré, le logo donc un peu au-dessus du milieu
-    let s = (area.width().min(area.height()) * 0.2).clamp(84.0, 150.0);
-    let space = 0.65 * s + 46.0; // du centre du logo au haut des boutons (place pour le halo)
+    let s = (area.width().min(area.height()) * 0.24).clamp(96.0, 210.0);
+    let space = 0.65 * s + 72.0; // du centre du logo au haut des boutons (place pour le halo)
     let c = pos2(area.center().x, area.center().y - (0.65 * s + space + bh) / 2.0 + 0.65 * s);
     let p = ui.painter();
     if still {
         draw_logo(p, c, s, acc);
     } else {
-        // une respiration toutes les 5 secondes : le logo gonfle à peine, un halo l'entoure
+        // une respiration toutes les 5 secondes : le logo gonfle un peu, un halo l'entoure et s'élargit
         let t = ui.ctx().input(|i| i.time) as f32;
         let b = 0.5 - 0.5 * (t * std::f32::consts::TAU / 5.0).cos();
-        for i in 0..12 {
-            let k = i as f32 / 11.0;
-            p.circle_filled(c, s * (0.6 + 0.4 * k) * (0.97 + 0.06 * b), acc.gamma_multiply(0.028 * (1.0 - k) * (0.45 + 0.55 * b)));
+        for i in 0..14 {
+            let k = i as f32 / 13.0;
+            p.circle_filled(c, s * (0.6 + 0.5 * k) * (0.95 + 0.12 * b), acc.gamma_multiply(0.045 * (1.0 - k) * (0.35 + 0.65 * b)));
         }
-        draw_logo(p, c, s * (1.0 + 0.035 * b), acc);
+        draw_logo(p, c, s * (1.0 + 0.06 * b), acc);
         // pas d'animation quand la fenêtre est derrière les autres ou réduite
         if ui.ctx().input(|i| i.focused) {
             ui.ctx().request_repaint_after(FRAME);

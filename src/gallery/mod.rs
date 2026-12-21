@@ -107,6 +107,9 @@ struct App {
     look_key: Option<(bool, [u8; 3])>, // (thème sombre, fond) déjà appliqués à la barre de titre
     cmd: Option<palette::CmdPalette>, // palette de commandes ouverte (Ctrl+K)
     recent: Vec<String>, // dernières commandes lancées depuis la palette (les plus récentes d'abord)
+    /// pages visitées (pour les boutons pouce de la souris : précédente, suivante) et la page actuelle
+    places: Vec<Place>,
+    place_at: usize,
     eco: Option<bool>,   // mode efficacité de Windows appliqué (galerie en arrière-plan)
     vis_cache: Option<(u64, std::rc::Rc<VisGroups>)>, // captures affichées et leurs groupes par jour, recalculés seulement si besoin
     thumb_rects: HashMap<usize, Rect>, // position des miniatures affichées (pour l'image qui vole)
@@ -260,6 +263,8 @@ impl App {
             reveal_req: None,
             cmd: None,
             recent: palette::load_recent(),
+            places: Vec::new(),
+            place_at: 0,
             eco: None,
             vis_cache: None,
             thumb_rects: HashMap::new(),
@@ -1329,6 +1334,7 @@ impl eframe::App for App {
         // palette de commandes : son clavier passe avant les autres raccourcis
         let pending = self.palette_keys(ctx);
         self.run_pending_cmd(ctx, pending);
+        self.mouse_back_forward(ctx);
 
         // changement d'onglet : le contenu apparaît en fondu en remontant
         if self.tab != self.shown_tab {
@@ -1504,6 +1510,89 @@ pub(crate) mod anim {
     pub const THEME: f32 = 0.4;
     /// changement de thème (cercle qui révèle le nouveau thème)
     pub const REVEAL: f32 = 0.8;
+}
+
+/// Une page de l'appli, pour revenir en arrière ou en avant avec les boutons pouce de la souris :
+/// l'onglet, et dans la galerie sa page « Galerie » ou le type de captures, dans les paramètres la
+/// rubrique.
+#[derive(Clone, Copy, PartialEq)]
+struct Place {
+    tab: Tab,
+    home: bool,
+    kind: u8,
+    cat: SetCat,
+}
+
+/// Pages retenues au plus (les plus anciennes sont oubliées).
+const PLACES_KEPT: usize = 50;
+
+impl App {
+    /// La page affichée (seulement ce qui compte pour son onglet).
+    fn place(&self) -> Place {
+        let gallery = self.tab == Tab::Gallery;
+        Place {
+            tab: self.tab,
+            home: gallery && self.home,
+            kind: if gallery && !self.home { self.kind } else { 0 },
+            cat: if self.tab == Tab::Settings { self.set_cat } else { SetCat::Quick },
+        }
+    }
+
+    /// Boutons pouce de la souris : page précédente (le plus près du poignet) ou suivante, comme dans un
+    /// navigateur. Dans la visionneuse ou le comparateur, « précédente » revient à la grille. Rien
+    /// pendant l'édition d'une capture (le travail en cours reste à l'abri), quand une fenêtre de
+    /// confirmation, une liste ou la palette est ouverte, ou pendant l'enregistrement d'un raccourci.
+    fn mouse_back_forward(&mut self, ctx: &egui::Context) {
+        // la page actuelle, notée si elle a changé (les pages « suivantes » sont alors oubliées)
+        let here = self.place();
+        if self.places.get(self.place_at) != Some(&here) {
+            self.places.truncate(self.place_at + 1);
+            self.places.push(here);
+            if self.places.len() > PLACES_KEPT {
+                self.places.remove(0);
+            }
+            self.place_at = self.places.len() - 1;
+        }
+        let (back, fwd) = ctx.input(|i| (i.pointer.button_pressed(egui::PointerButton::Extra1), i.pointer.button_pressed(egui::PointerButton::Extra2)));
+        if !back && !fwd {
+            return;
+        }
+        let busy = self.editor.is_some()
+            || self.cmd.is_some()
+            || self.confirm_trash.is_some()
+            || self.confirm_log
+            || self.show_licenses
+            || self.show_welcome
+            || self.rename_dlg.is_some()
+            || self.recording.is_some()
+            || self.admin_notice.is_some()
+            || ctx.memory(|m| m.any_popup_open());
+        if busy {
+            return;
+        }
+        if back && (self.view.is_some() || self.compare.is_some()) {
+            // la capture ouverte (ou la comparaison) : retour à la grille
+            self.view = None;
+            self.compare = None;
+            self.slideshow = false;
+            return;
+        }
+        let to = match (back, fwd) {
+            (true, _) if self.place_at > 0 => self.place_at - 1,
+            (false, true) if self.place_at + 1 < self.places.len() => self.place_at + 1,
+            _ => return,
+        };
+        let p = self.places[to];
+        self.place_at = to;
+        self.view = None;
+        self.tab = p.tab;
+        match p.tab {
+            Tab::Gallery if p.home => self.open_home(),
+            Tab::Gallery => self.pick_kind(p.kind),
+            Tab::Settings => self.set_cat = p.cat,
+            _ => {}
+        }
+    }
 }
 
 /// Captures affichées (indices dans `items`) et leurs groupes par jour.
