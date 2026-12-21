@@ -5,7 +5,7 @@
 use eframe::egui::{self, Color32, ColorImage};
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{mpsc, Arc, Mutex},
     time::{Duration, Instant},
 };
 use windows::{
@@ -57,6 +57,30 @@ pub struct Frame {
 pub(crate) enum Read {
     Frame(Frame),
     End,
+}
+
+/// Ce que donne le décodage pendant la lecture (`Reader::read_live`).
+enum Live {
+    Frame(Frame),
+    End,
+    /// rien à montrer pour l'instant : des images déjà dépassées ont été passées (de quoi laisser
+    /// passer un déplacement demandé entre-temps)
+    Behind,
+}
+
+/// Horloge de lecture du lecteur, partagée avec son fil de décodage.
+#[derive(Clone, Copy)]
+struct Clock {
+    base: f64,
+    since: Option<Instant>,
+    rate: f64,
+}
+
+impl Clock {
+    /// Position de lecture (secondes), et la vitesse ; None en pause.
+    fn now(&self) -> Option<(f64, f64)> {
+        self.since.map(|t| (self.base + t.elapsed().as_secs_f64() * self.rate, self.rate))
+    }
 }
 
 impl Reader {
@@ -148,6 +172,48 @@ impl Reader {
             }
             return self.convert(&sample, pts).map(Read::Frame);
         }
+    }
+
+    /// Image suivante pour la lecture, comme `read_from`. Quand le décodage ne suit plus (lecture rapide
+    /// d'une vidéo à beaucoup d'images par seconde), l'image prenait du retard sur le son, de plus en
+    /// plus : une image déjà dépassée par l'horloge n'est plus recopiée (sauf, à peine en retard, une
+    /// tous les 100 ms, pour que l'image bouge encore), et plus d'une seconde de retard fait sauter plus
+    /// loin d'un coup (vers l'image clé d'avant l'horloge, un peu en avance). `sent` : quand la dernière image est
+    /// partie ; `jumped` : le dernier saut ; `last` oublié après un saut (le prochain déplacement repart
+    /// de l'image clé).
+    fn read_live(&mut self, from: f64, clock: &Mutex<Clock>, sent: &mut Instant, jumped: &mut Option<Instant>, last: &mut Option<f64>) -> Option<Live> {
+        let dur = 1.0 / if self.fps > 0.0 { self.fps } else { 30.0 };
+        for _ in 0..30 {
+            let (mut flags, mut ts, mut sample) = (0u32, 0i64, None);
+            unsafe { self.r.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).ok()? };
+            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                return Some(Live::End);
+            }
+            if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0 {
+                self.read_format()?;
+            }
+            let Some(sample) = sample else { continue }; // trou dans le flux
+            let pts = ts as f64 / 1e7;
+            if pts < from {
+                continue;
+            }
+            if let Some((now, rate)) = clock.lock().ok().and_then(|c| c.now()) {
+                let late = now - (pts + dur);
+                // (une image un peu en retard part quand même s'il n'en est pas parti depuis 100 ms ;
+                // très en retard, jamais : elle se verrait à côté du son)
+                if late > 0.0 && (late > 0.3 || sent.elapsed() < Duration::from_millis(100)) {
+                    if late > 1.0 && !matches!(jumped, Some(t) if t.elapsed() < Duration::from_millis(500)) {
+                        self.seek((now + 0.5 * rate).min(self.duration - 0.05));
+                        *jumped = Some(Instant::now());
+                        *last = None;
+                    }
+                    continue;
+                }
+            }
+            *sent = Instant::now();
+            return self.convert(&sample, pts).map(Live::Frame);
+        }
+        Some(Live::Behind)
     }
 
     /// Pixels BGRA de Media Foundation → image egui (opaque).
@@ -292,6 +358,8 @@ pub struct Player {
     /// vitesse de lecture (1 = normale) ; le son garde sa hauteur
     rate: f64,
     path: std::path::PathBuf,
+    /// l'horloge (base, since, rate), recopiée pour le fil de décodage
+    clock: Arc<Mutex<Clock>>,
 }
 
 /// Une piste audio du lecteur : jouée ou non, son volume, et le fil qui la joue quand elle l'est.
@@ -311,8 +379,11 @@ impl Player {
         let (info_tx, info_rx) = mpsc::channel::<Option<(f64, Vec<u32>)>>();
         let path = path.to_path_buf();
         let path_decode = path.clone();
+        let clock = Arc::new(Mutex::new(Clock { base: 0.0, since: None, rate: 1.0 }));
+        let clock_decode = clock.clone();
         std::thread::spawn(move || {
             crate::common::thread_role("video decode");
+            let (mut sent, mut jumped) = (Instant::now(), None);
             let path = path_decode;
             let Some(mut r) = Reader::open(&path, MAX) else {
                 let _ = info_tx.send(None);
@@ -342,9 +413,11 @@ impl Player {
                     go_to(&r, t, from, &mut last, ended);
                     ended = false;
                 }
-                // depuis l'image clé d'avant : on saute jusqu'à l'instant demandé
-                match r.read_from(skip_to) {
-                    Some(Read::Frame(f)) => {
+                // depuis l'image clé d'avant : on saute jusqu'à l'instant demandé (et celles que l'horloge a
+                // déjà dépassées)
+                match r.read_live(skip_to, &clock_decode, &mut sent, &mut jumped, &mut last) {
+                    Some(Live::Behind) => {}
+                    Some(Live::Frame(f)) => {
                         last = Some(f.pts);
                         let mut msg = Msg::Frame(gen, f);
                         loop {
@@ -368,7 +441,7 @@ impl Player {
                             }
                         }
                     }
-                    Some(Read::End) | None => {
+                    Some(Live::End) | None => {
                         ended = true;
                         if tx.send(Msg::End(gen)).is_err() {
                             return;
@@ -380,7 +453,7 @@ impl Player {
         let (duration, order) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
         let n = order.len();
         let tracks = order.into_iter().map(|stream| Track { stream, on: false, volume: 1.0, sound: None }).collect();
-        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone() };
+        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock };
         if n > 0 {
             p.set_track(0, true);
         }
@@ -389,6 +462,13 @@ impl Player {
 
     pub fn playing(&self) -> bool {
         self.since.is_some()
+    }
+
+    /// Recopie l'horloge pour le fil de décodage (après chaque changement de `base`, `since` ou `rate`).
+    fn share_clock(&self) {
+        if let Ok(mut c) = self.clock.lock() {
+            *c = Clock { base: self.base, since: self.since, rate: self.rate };
+        }
     }
 
     /// Position de lecture (secondes).
@@ -409,6 +489,7 @@ impl Player {
             self.seek(0.0); // fini : on recommence
         }
         self.since = Some(Instant::now());
+        self.share_clock();
         self.to_sound(|| ACmd::Play(self.base, Instant::now()));
     }
 
@@ -464,6 +545,7 @@ impl Player {
     pub fn pause(&mut self) {
         self.base = self.pos();
         self.since = None;
+        self.share_clock();
         self.to_sound(|| ACmd::Pause);
     }
 
@@ -490,6 +572,7 @@ impl Player {
             self.since = Some(Instant::now());
         }
         self.rate = rate;
+        self.share_clock();
         let base = self.base;
         self.to_sound(|| ACmd::Rate(rate));
         if playing {
@@ -521,6 +604,7 @@ impl Player {
             self.since = Some(Instant::now());
             self.to_sound(|| ACmd::Play(t, Instant::now()));
         }
+        self.share_clock();
         self.pending = None;
         self.waiting = true;
         self.ended = false;
@@ -566,6 +650,7 @@ impl Player {
             if self.ended && self.pending.is_none() && now >= self.duration - 0.02 {
                 self.base = self.duration;
                 self.since = None; // fin de la vidéo : pause sur la dernière image
+                self.share_clock();
                 self.to_sound(|| ACmd::Pause);
             }
             ctx.request_repaint_after(Duration::from_millis(8));
@@ -776,6 +861,8 @@ struct AudioOut {
     raw: Vec<f32>,
     volume: f32,
     ended: bool,
+    /// délai de la carte son (secondes) : le son mis dans son tampon s'entend après
+    latency: f64,
 }
 
 impl AudioOut {
@@ -814,12 +901,17 @@ impl AudioOut {
             let frames = client.GetBufferSize().ok()?;
             let render: IAudioRenderClient = client.GetService().ok()?;
             let stretch = crate::stretch::Stretch::new(ch as usize, rate, speed);
-            Some(AudioOut { r, stream, rate, ch: ch as usize, client, render, frames, queue: Default::default(), stretch, raw: Vec::new(), volume, ended: false })
+            let latency = client.GetStreamLatency().map(|l| l as f64 / 1e7).unwrap_or(0.0).clamp(0.0, 0.2);
+            Some(AudioOut { r, stream, rate, ch: ch as usize, client, render, frames, queue: Default::default(), stretch, raw: Vec::new(), volume, ended: false, latency })
         }
     }
 
-    /// Repart de `t` : la piste est relue depuis là, l'ancien son est jeté.
-    fn restart(&mut self, t: f64) {
+    /// Repart de l'instant `t` demandé au moment `at` (la lecture a avancé depuis) : la piste est relue
+    /// depuis là, l'ancien son est jeté.
+    fn restart(&mut self, t: f64, at: Instant) {
+        let speed = self.stretch.speed();
+        let then = at.elapsed();
+        let t = t + then.as_secs_f64() * speed;
         unsafe {
             let _ = self.client.Stop();
             let _ = self.client.Reset();
@@ -827,12 +919,22 @@ impl AudioOut {
             let _ = self.r.SetCurrentPosition(&windows::core::GUID::zeroed(), &pos);
         }
         self.queue.clear();
-        self.stretch.reset(self.stretch.speed());
+        self.stretch.reset(speed);
         self.ended = false;
         // les premiers morceaux peuvent commencer avant `t` : leur début est sauté
         while !self.ended && self.queue.is_empty() {
             self.decode(Some(t));
         }
+        // l'image a continué pendant le déplacement et le premier décodage, et la carte son fera
+        // entendre ce son un peu plus tard : autant de son sauté au début. Sans ça, le son partait en
+        // retard sur l'image, d'autant plus que la lecture est rapide (×4 : 4 fois ce délai). La file est
+        // déjà à la vitesse de lecture : une seconde de file, une seconde entendue.
+        let late = (at.elapsed() - then).as_secs_f64() + self.latency;
+        let drop = (late * self.rate as f64) as usize * self.ch;
+        while !self.ended && self.queue.len() < drop + self.ch {
+            self.decode(None);
+        }
+        self.queue.drain(..drop.min(self.queue.len()));
         self.fill();
         unsafe {
             let _ = self.client.Start();
@@ -903,20 +1005,30 @@ impl AudioOut {
                     Err(_) => break,
                 }
             };
-            match c {
-                Some(ACmd::Play(t, at)) => {
-                    self.restart(t + at.elapsed().as_secs_f64() * self.stretch.speed());
-                    playing = true;
-                }
-                Some(ACmd::Rate(r)) => self.stretch.reset(r),
-                Some(ACmd::Pause) => {
-                    unsafe {
-                        let _ = self.client.Stop();
+            // les demandes arrivées entre-temps aussi (des changements de vitesse en rafale : une seule
+            // reprise, à la dernière, au lieu d'une par demande, chacune avec son retard)
+            let mut cmds: Vec<ACmd> = c.into_iter().collect();
+            while let Ok(c) = rx.try_recv() {
+                cmds.push(c);
+            }
+            let mut start = None;
+            for c in cmds {
+                match c {
+                    ACmd::Play(t, at) => start = Some((t, at)),
+                    ACmd::Rate(r) => self.stretch.reset(r),
+                    ACmd::Pause => {
+                        unsafe {
+                            let _ = self.client.Stop();
+                        }
+                        playing = false;
+                        start = None;
                     }
-                    playing = false;
+                    ACmd::Volume(v) => self.volume = v,
                 }
-                Some(ACmd::Volume(v)) => self.volume = v,
-                None => {}
+            }
+            if let Some((t, at)) = start {
+                self.restart(t, at);
+                playing = true;
             }
             if playing {
                 self.fill();
