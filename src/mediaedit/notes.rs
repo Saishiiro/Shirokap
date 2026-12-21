@@ -6,8 +6,9 @@ use super::*;
 use crate::annot::{op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, Op, SHAPES};
 use crate::picker::{color_button, on_accent};
 
-/// Lignes de barres d'annotations visibles sous la frise (au-delà, une barre de défilement à droite).
-pub(super) const LANES_SHOWN: usize = 5;
+/// Lignes de barres d'annotations sous la frise, leur place toujours prévue (au-delà, une barre de
+/// défilement à droite).
+pub(super) const LANES_SHOWN: usize = 4;
 pub(super) const LANE_H: f32 = 20.0;
 
 /// Outils du mode « Annoter ».
@@ -106,13 +107,13 @@ impl MediaEdit {
         (n, self.lane_scroll.min(n.saturating_sub(LANES_SHOWN)))
     }
 
-    /// Hauteur des barres d'annotations sous la frise (rien s'il n'y a pas d'annotation).
+    /// Hauteur des barres d'annotations sous la frise : la place de `LANES_SHOWN` lignes, toujours
+    /// prévue (rien ne bouge quand on en ajoute une), là où on peut annoter (pas encore les vidéos).
     pub(super) fn lanes_height(&self) -> f32 {
-        let n = self.lane_view().0.min(LANES_SHOWN);
-        if n == 0 {
+        if self.video && self.edit.notes.is_empty() {
             0.0
         } else {
-            n as f32 * LANE_H + 8.0
+            LANES_SHOWN as f32 * LANE_H + 8.0
         }
     }
 
@@ -160,6 +161,11 @@ impl MediaEdit {
         let on = on_accent(acc);
         let (n_lanes, scroll) = self.lane_view();
         let p = p.with_clip_rect(lanes.expand2(vec2(6.0, 2.0)));
+        // la place des lignes, même vides : un fond à peine marqué ; sans annotation, ce qu'elle accueillera
+        p.rect_filled(lanes.expand2(vec2(4.0, 0.0)), 6.0, text.gamma_multiply(0.018));
+        if n_lanes == 0 {
+            p.text(lanes.center(), Align2::CENTER_CENTER, format!("{}  {}", icons::ANNOTATE, tr("Les annotations apparaîtront ici")), FontId::proportional(12.5), v.weak_text_color());
+        }
         // les lignes : une bande discrète chacune, pour voir où poser une barre
         for k in 0..n_lanes.min(LANES_SHOWN) {
             let y = lanes.top() + k as f32 * LANE_H;

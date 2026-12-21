@@ -1295,8 +1295,10 @@ impl MediaEdit {
         self.refresh_frames(&an);
 
         // ---------- image ----------
-        // boutons de lecture, ligne d'infos, frise et barres des annotations (et leurs espacements)
-        let bottom = 256.0 + self.lanes_height();
+        // boutons de lecture (avec les infos et le poids de chaque côté), frise et barres des annotations
+        // (et leurs espacements) : une hauteur fixe, la place des annotations comprise (l'image ne
+        // rétrécit pas quand on en ajoute)
+        let bottom = 206.0 + self.lanes_height();
         let avail = ui.available_size();
         let sense = if self.annot && self.cropping.is_none() { Sense::click_and_drag() } else { Sense::hover() };
         let (area, aresp) = ui.allocate_exact_size(vec2(avail.x, (avail.y - bottom).max(80.0)), sense);
@@ -1329,9 +1331,11 @@ impl MediaEdit {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
 
-        // ---------- boutons de lecture ----------
+        // ---------- boutons de lecture, et de chaque côté les infos et le poids ----------
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
-        if let Some(go) = self.transport(ui, row, &an, ready && self.cropping.is_none()) {
+        let (go, bar) = self.transport(ui, row, &an, ready && self.cropping.is_none());
+        self.info_and_weight(ui, row, bar, n, self.edit.out_size(w, h));
+        if let Some(go) = go {
             // image par image ou à la fin : la lecture s'arrête ; au début ou de 5 s : elle continue de là
             if matches!(go, Go::Prev | Go::Next | Go::End) {
                 self.playing = false;
@@ -1346,42 +1350,6 @@ impl MediaEdit {
                 Go::End => self.cur = last,
             }
         }
-
-        // ---------- infos : durée, images, taille … poids ----------
-        let (ow, oh) = self.edit.out_size(w, h);
-        contained(ui, |ui| {
-            split_row(
-                ui,
-                "gifedit_info",
-                |ui| {
-                    let info = trf("{0}  ·  {1} images  ·  {2} × {3}", &[&fmt(self.edit.out_ms(self.edit.len())), &n, &ow, &oh]);
-                    ui.label(egui::RichText::new(info).color(ui.visuals().weak_text_color()));
-                    // l'enregistrement a échoué : dit ici (le détail est dans le journal) ; réussi : dit aussi,
-                    // tant que le montage n'a pas changé depuis
-                    if let Some(e) = &self.error {
-                        ui.label(egui::RichText::new(format!("{}  {e}", icons::ALERT)).color(ui.visuals().error_fg_color));
-                    } else if let Some(n) = self.notice.as_ref().filter(|_| self.saved.as_ref() == Some(&self.edit)) {
-                        ui.label(egui::RichText::new(format!("{}  {n}", icons::SUCCESS)).color(ui.visuals().text_color()));
-                    }
-                },
-                |ui| {
-                    // à la demande et pas encore calculé : un bouton « Calculer » à la place du résultat
-                    let ask = !self.auto_est && self.est.is_none() && self.est_rx.is_none() && self.est_for.as_ref() != Some(&self.edit);
-                    let after = match self.est {
-                        _ if ask => String::new(),
-                        Some(b) => format!("≈ {}", human(b)),
-                        None => tr("calcul…").to_string(),
-                    };
-                    let txt = format!("{}  {} {} → {}", icons::WEIGHT, tr("Poids"), human(self.orig), after);
-                    let tip = if self.video { tr("Poids de la vidéo d'origine, et poids estimé de la vidéo modifiée") } else { tr("Poids du GIF d'origine, et poids estimé du GIF modifié") };
-                    ui.label(egui::RichText::new(txt).color(ui.visuals().weak_text_color())).on_hover_text(tip);
-                    let calc_tip = if self.video { tr("Calcule le poids de la vidéo modifiée") } else { tr("Calcule le poids du GIF modifié") };
-                    if ask && ui.link(tr("Calculer")).on_hover_text(calc_tip).clicked() {
-                        self.est_ask = true;
-                    }
-                },
-            );
-        });
 
         // ---------- frise ----------
         ui.add_space(4.0);
@@ -1525,7 +1493,7 @@ impl MediaEdit {
 
     /// Boutons de lecture, en pilule centrée dans `row` (une vidéo : avec son volume). Renvoie le bouton
     /// cliqué.
-    fn transport(&mut self, ui: &mut egui::Ui, row: Rect, an: &Media, ready: bool) -> Option<Go> {
+    fn transport(&mut self, ui: &mut egui::Ui, row: Rect, an: &Media, ready: bool) -> (Option<Go>, Rect) {
         let v = ui.visuals().clone();
         let (text, fill) = (v.text_color(), v.widgets.inactive.weak_bg_fill);
         let acc = accent_of(&v);
@@ -1621,7 +1589,66 @@ impl MediaEdit {
                 self.vol_out = Some((self.vol, self.muted, commit));
             }
         }
-        out
+        (out, bar)
+    }
+
+    /// De chaque côté des boutons de lecture : à gauche la durée, le nombre d'images et la taille du
+    /// résultat (et dessous, le résultat du dernier enregistrement ou son échec), à droite son poids
+    /// estimé. Plus court quand la place manque, le détail au survol. (Ils étaient sur une ligne à eux,
+    /// sous les boutons : la place va à l'image.)
+    fn info_and_weight(&mut self, ui: &mut egui::Ui, row: Rect, bar: Rect, n: usize, (ow, oh): (u32, u32)) {
+        let v = ui.visuals().clone();
+        let weak = v.weak_text_color();
+        let font = FontId::proportional(13.5);
+        let width = |t: &str| ui.painter().layout_no_wrap(t.to_string(), font.clone(), weak).size().x;
+        // ----- à gauche -----
+        let left = Rect::from_min_max(pos2(row.left() + 4.0, bar.top()), pos2(bar.left() - 16.0, bar.bottom()));
+        if left.width() > 24.0 {
+            let dur = fmt(self.edit.out_ms(self.edit.len()));
+            let full = trf("{0}  ·  {1} images  ·  {2} × {3}", &[&dur, &n, &ow, &oh]);
+            let info = [full.clone(), format!("{dur}  ·  {ow} × {oh}"), dur.clone()].into_iter().find(|t| width(t) <= left.width()).unwrap_or_default();
+            // le dernier enregistrement (tant que le montage n'a pas changé depuis), ou son échec
+            let status = if let Some(e) = &self.error {
+                Some((format!("{}  {e}", icons::ALERT), v.error_fg_color))
+            } else {
+                self.notice.as_ref().filter(|_| self.saved.as_ref() == Some(&self.edit)).map(|n| (format!("{}  {n}", icons::SUCCESS), v.text_color()))
+            };
+            let p = ui.painter_at(left);
+            let y = if status.is_some() { left.center().y - 10.0 } else { left.center().y };
+            p.text(pos2(left.left(), y), Align2::LEFT_CENTER, &info, font.clone(), weak);
+            if let Some((t, c)) = &status {
+                p.text(pos2(left.left(), y + 20.0), Align2::LEFT_CENTER, t, FontId::proportional(13.0), *c);
+            }
+            let tip = match &status {
+                Some((t, _)) => format!("{full}\n{t}"),
+                None => full,
+            };
+            ui.interact(left, ui.id().with("gifedit_info"), Sense::hover()).on_hover_text(tip);
+        }
+        // ----- à droite : le poids -----
+        let right = Rect::from_min_max(pos2(bar.right() + 16.0, bar.top()), pos2(row.right() - 4.0, bar.bottom()));
+        if right.width() > 24.0 {
+            // à la demande et pas encore calculé : « Calculer » à la place du résultat
+            let ask = !self.auto_est && self.est.is_none() && self.est_rx.is_none() && self.est_for.as_ref() != Some(&self.edit);
+            let after = match self.est {
+                _ if ask => String::new(),
+                Some(b) => format!("≈ {}", human(b)),
+                None => tr("calcul…").to_string(),
+            };
+            let orig = human(self.orig);
+            let link = tr("Calculer");
+            let room = right.width() - if ask { width(link) + 8.0 } else { 0.0 };
+            let options = [format!("{}  {} {orig} → {after}", icons::WEIGHT, tr("Poids")), format!("{}  {orig} → {after}", icons::WEIGHT), format!("{}  {after}", icons::WEIGHT)];
+            let txt = options.into_iter().find(|t| width(t) <= room).unwrap_or_else(|| icons::WEIGHT.to_string());
+            let tip = if self.video { tr("Poids de la vidéo d'origine, et poids estimé de la vidéo modifiée") } else { tr("Poids du GIF d'origine, et poids estimé du GIF modifié") };
+            let calc_tip = if self.video { tr("Calcule le poids de la vidéo modifiée") } else { tr("Calcule le poids du GIF modifié") };
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(egui::Layout::right_to_left(egui::Align::Center)));
+            child.spacing_mut().item_spacing.x = 8.0;
+            if ask && child.link(link).on_hover_text(calc_tip).clicked() {
+                self.est_ask = true;
+            }
+            child.label(egui::RichText::new(txt).font(font.clone()).color(weak)).on_hover_text(format!("{tip}\n{orig} → {}", if ask { "?" } else { after.as_str() }));
+        }
     }
 
     /// Frise façon éditeur de montage : toute la source en miniatures, les morceaux gardés encadrés et

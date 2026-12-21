@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 822] = [
+pub static TABLE: [[&str; 5]; 823] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -825,4 +825,5 @@ pub static TABLE: [[&str; 5]; 822] = [
     ["Désactiver la notification discrète", "Turn the discreet notification off", "Desactivar la notificación discreta", "Dezente Benachrichtigung deaktivieren", "关闭简洁通知"],
     ["Enregistrement trop court", "Recording too short", "Grabación demasiado corta", "Aufnahme zu kurz", "录制时间太短"],
     ["La vidéo n'a pas pu être lue : rien n'a été gardé.", "The video could not be read: nothing was kept.", "No se pudo leer el vídeo: no se ha guardado nada.", "Das Video konnte nicht gelesen werden: Es wurde nichts behalten.", "无法读取该视频：未保留任何内容。"],
+    ["Les annotations apparaîtront ici", "Annotations will show up here", "Las anotaciones aparecerán aquí", "Anmerkungen erscheinen hier", "注释会显示在这里"],
 ];
