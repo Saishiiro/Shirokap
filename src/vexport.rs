@@ -165,6 +165,17 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
         tries.push((Codec::H264, p.h264_bitrate, false));
         let mut n_audio = 0;
         for (i, &(codec, bitrate, hw)) in tries.iter().enumerate() {
+            // (dans le journal, pour comprendre un résultat inattendu)
+            log(&format!(
+                "video export: {} {} at {} kb/s (source {} kb/s), {} piece(s), first frame at {:.3} s{}",
+                codec.name(),
+                if hw { "(graphics card allowed)" } else { "(Windows encoder)" },
+                bitrate / 1000,
+                crate::mp4tracks::video_bitrate(&p.src).unwrap_or(0) / 1000,
+                p.pieces.len(),
+                p.t0,
+                if p.clip { ", clip" } else { "" }
+            ));
             let mut started = false;
             match unsafe { encode(p, codec, bitrate, hw, &tmp, &mut temps, &mut started, progress, cancel) } {
                 Ok(n) => {
@@ -729,6 +740,8 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, tmp: &dyn Fn(us
                     n.SetSampleDuration(d).map_err(hr("video sample"))?;
                     if last_v < 0 {
                         n.SetUINT32(&MFSampleExtension_CleanPoint, 1).map_err(hr("video sample"))?;
+                        let key = s.GetUINT32(&MFSampleExtension_CleanPoint).unwrap_or(0);
+                        log(&format!("video export: first frame written: source {ms:.1} ms (frame at {f} ms), decoded as key frame: {key}"));
                     }
                     last_v = t;
                     w.WriteSample(vi, &n).map_err(hr("encode video"))?;

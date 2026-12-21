@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 820] = [
+pub static TABLE: [[&str; 5]; 822] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -823,4 +823,6 @@ pub static TABLE: [[&str; 5]; 820] = [
     ["Désactiver l'aperçu flottant des vidéos", "Turn the floating preview for videos off", "Desactivar la vista previa flotante de vídeos", "Schwebende Vorschau für Videos deaktivieren", "关闭视频浮动预览"],
     ["Activer la notification discrète", "Turn the discreet notification on", "Activar la notificación discreta", "Dezente Benachrichtigung aktivieren", "开启简洁通知"],
     ["Désactiver la notification discrète", "Turn the discreet notification off", "Desactivar la notificación discreta", "Dezente Benachrichtigung deaktivieren", "关闭简洁通知"],
+    ["Enregistrement trop court", "Recording too short", "Grabación demasiado corta", "Aufnahme zu kurz", "录制时间太短"],
+    ["La vidéo n'a pas pu être lue : rien n'a été gardé.", "The video could not be read: nothing was kept.", "No se pudo leer el vídeo: no se ha guardado nada.", "Das Video konnte nicht gelesen werden: Es wurde nichts behalten.", "无法读取该视频：未保留任何内容。"],
 ];

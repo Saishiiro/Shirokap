@@ -534,9 +534,16 @@ impl Recorder {
         Ok(out)
     }
 
-    /// Arrête l'enregistrement en cours ; renvoie le fichier et sa durée.
+    /// Arrête l'enregistrement en cours ; renvoie le fichier et sa durée. Arrêté très vite après le
+    /// départ, il continue jusqu'à `MIN_REC` : avant, l'encodeur n'a encore rien sorti et le fichier
+    /// serait illisible.
     fn stop_rec(&mut self) -> Option<Result<(PathBuf, u64), String>> {
         let rec = self.rec.take()?;
+        let left = MIN_REC.saturating_sub(rec.since.elapsed());
+        if !left.is_zero() {
+            log(&format!("video: recording stopped after {} ms, kept going to {} ms", rec.since.elapsed().as_millis(), MIN_REC.as_millis()));
+            std::thread::sleep(left);
+        }
         let secs = rec.since.elapsed().as_secs();
         let _ = rec.out.stop();
         drop(rec.out);
@@ -544,7 +551,12 @@ impl Recorder {
         let res = capture_path(&cfg, &rec.title, &rec.app, "mp4", self.size).ok_or_else(|| "no destination".to_string());
         Some(res.and_then(|dst| {
             move_file(&rec.tmp, &dst)?;
-            crate::vdec::make_thumb(&dst);
+            // la vignette sert aussi de vérification : un enregistrement court qu'on ne peut pas lire
+            // n'est pas gardé (une longue vidéo l'est toujours, au cas où seule la vignette échoue)
+            if !crate::vdec::make_thumb(&dst) && secs < 10 {
+                let _ = fs::remove_file(&dst);
+                return Err(TOO_SHORT.to_string());
+            }
             Ok((dst, secs))
         }))
     }
@@ -600,8 +612,17 @@ fn mix_first(p: &Path) {
     }
 }
 
+/// Durée minimale d'un enregistrement.
+const MIN_REC: Duration = Duration::from_millis(2000);
+/// Erreur d'un enregistrement trop court pour être lu (annoncé à part : « error\tshort »).
+const TOO_SHORT: &str = "too short, unreadable file removed";
+
 fn report_rec(r: Result<(PathBuf, u64), String>) {
     match r {
+        Err(e) if e == TOO_SHORT => {
+            log(&format!("video: recording failed: {e}"));
+            say("error\tshort");
+        }
         Ok((p, secs)) => {
             mix_first(&p);
             log(&format!("video: recording saved: {} ({secs} s)", p.display()));

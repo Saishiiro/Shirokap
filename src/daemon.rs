@@ -980,6 +980,10 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
             true
         }
         // les problèmes sont toujours signalés, même sans notifications
+        Event::Error(what) if what == "short" => {
+            toast("info", tr("Enregistrement trop court"), tr("La vidéo n'a pas pu être lue : rien n'a été gardé."));
+            false
+        }
         Event::Error(what) => {
             let title = match what.as_str() {
                 "clip" => tr("Clip impossible"),

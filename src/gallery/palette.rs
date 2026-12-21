@@ -350,7 +350,7 @@ impl App {
             v.push(entry(icon, format!("{} › {name}", tr("Galerie")), "", Cmd::Kind(k), GO));
         }
         v.push(entry(icons::STATS, tr("Statistiques"), "", Cmd::Tab(Tab::Stats), GO));
-        v.push(entry(icons::SETTINGS, tr("Paramètres"), "", Cmd::Tab(Tab::Settings), GO));
+        // (« Paramètres » seul ouvrirait les réglages rapides, déjà juste en dessous)
         for c in [SetCat::Quick, SetCat::Shortcuts, SetCat::Capture, SetCat::Video, SetCat::Files, SetCat::Look, SetCat::Privacy, SetCat::System] {
             let (icon, name) = cat_info(c);
             v.push(entry(icon, format!("{} › {name}", tr("Paramètres")), "", Cmd::Cat(c), GO));

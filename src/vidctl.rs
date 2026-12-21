@@ -187,7 +187,7 @@ impl VideoCtl {
                                 self.rec_since = None;
                                 self.rec_asked = false;
                             }
-                            Event::Error(what) if what == "rec" => {
+                            Event::Error(what) if what == "rec" || what == "short" => {
                                 self.rec_since = None;
                                 self.rec_asked = false;
                             }
