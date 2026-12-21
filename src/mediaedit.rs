@@ -1653,7 +1653,10 @@ impl MediaEdit {
         let (text, fill) = (v.text_color(), v.widgets.inactive.weak_bg_fill);
         let acc = accent_of(&v);
         let now = self.edit.to_edit_time(an.start[self.cur.min(an.start.len() - 1)]);
-        let time = format!("{} / {}", fmt(self.edit.out_ms(now)), fmt(self.edit.out_ms(self.edit.len())));
+        // le temps à la vitesse de lecture (celle des deux réglée en dernier) : il avance comme une montre ;
+        // la durée du fichier enregistré, à la vitesse finale, est à gauche
+        let at = |ms: u32| (ms as f32 / self.rate.max(0.01)).round() as u32;
+        let time = format!("{} / {}", fmt(at(now)), fmt(at(self.edit.len())));
         let tw = ui.painter().layout_no_wrap(time.clone(), FontId::monospace(13.0), text).size().x;
         let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
         // vidéo : le bouton muet et le curseur de volume après le temps (et avant, les pistes audio s'il y
@@ -1706,7 +1709,10 @@ impl MediaEdit {
                 out = Some(go);
             }
         }
-        ui.painter().text(pos2(x + 2.0, bar.center().y), Align2::LEFT_CENTER, time, FontId::monospace(13.0), text);
+        let tr_rect = ui.painter().text(pos2(x + 2.0, bar.center().y), Align2::LEFT_CENTER, time, FontId::monospace(13.0), text);
+        if self.rate != self.edit.speed {
+            ui.interact(tr_rect, ui.id().with("clock"), Sense::hover()).on_hover_text(tr("Temps à la vitesse de lecture ; la durée du fichier enregistré est à gauche"));
+        }
         // vitesse de lecture dans l'éditeur : pour regarder plus vite ou plus lentement (le fichier garde
         // la sienne, la vitesse finale ; elle règle aussi celle-ci quand elle change)
         let rr = Rect::from_center_size(pos2(x + tw + 12.0 + rate_w / 2.0, bar.center().y), vec2(rate_w, 30.0));

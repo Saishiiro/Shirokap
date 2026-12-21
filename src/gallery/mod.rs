@@ -846,6 +846,7 @@ impl eframe::App for App {
         if self.view.is_none() {
             self.gif_play = None; // visionneuse fermée : l'animation s'arrête
             self.vplay = None; // et la vidéo (son fil de décodage avec)
+            self.vrate = 1.0; // la prochaine visionneuse repart à la vitesse normale
         }
         // réglages changés ailleurs (menu du tray) : on les reprend, sans perdre ce qui est en cours ici
         let m = config_mtime();

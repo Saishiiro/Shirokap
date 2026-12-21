@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 826] = [
+pub static TABLE: [[&str; 5]; 827] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -829,4 +829,5 @@ pub static TABLE: [[&str; 5]; 826] = [
     ["Change la durée du fichier enregistré, et l'aperçu passe à cette vitesse. La vitesse de lecture, en bas à côté du temps, change seulement l'aperçu : la dernière réglée des deux compte.", "Changes the length of the saved file, and the preview plays at this speed. The playback speed, at the bottom next to the time, only changes the preview: whichever of the two was set last counts.", "Cambia la duración del archivo guardado, y la vista previa pasa a esta velocidad. La velocidad de reproducción, abajo junto al tiempo, solo cambia la vista previa: cuenta la última de las dos que se ajustó.", "Ändert die Länge der gespeicherten Datei, und die Vorschau läuft in dieser Geschwindigkeit. Die Wiedergabegeschwindigkeit unten neben der Zeit ändert nur die Vorschau: Es zählt die zuletzt eingestellte der beiden.", "会改变保存后文件的时长，预览也会按这个速度播放。下方时间旁边的播放速度只改变预览：两者中最后调整的那个生效。"],
     ["Vitesse de lecture", "Playback speed", "Velocidad de reproducción", "Wiedergabegeschwindigkeit", "播放速度"],
     ["Vitesse de lecture (le fichier garde sa vitesse)", "Playback speed (the file keeps its speed)", "Velocidad de reproducción (el archivo mantiene su velocidad)", "Wiedergabegeschwindigkeit (die Datei behält ihre Geschwindigkeit)", "播放速度（文件保持原速度）"],
+    ["Temps à la vitesse de lecture ; la durée du fichier enregistré est à gauche", "Time at the playback speed; the length of the saved file is on the left", "Tiempo a la velocidad de reproducción; la duración del archivo guardado está a la izquierda", "Zeit bei der Wiedergabegeschwindigkeit; die Länge der gespeicherten Datei steht links", "按播放速度计算的时间；保存后文件的时长显示在左侧"],
 ];
