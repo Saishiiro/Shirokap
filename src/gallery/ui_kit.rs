@@ -891,6 +891,14 @@ pub(crate) fn tex(ctx: &egui::Context, name: &str, img: &image::RgbaImage) -> Te
 
 pub(crate) fn load_thumb(ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
     let tp = thumb_path(path);
+    // une miniature plus ancienne que le fichier est celle d'un autre fichier du même nom (ou d'une
+    // version d'avant) : refaite
+    let when = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    if let (Some(t), Some(f)) = (when(&tp), when(path)) {
+        if t < f {
+            let _ = std::fs::remove_file(&tp);
+        }
+    }
     if !tp.exists() {
         // miniature manquante : on la crée (une image vers 1 s pour une vidéo)
         if is_video(path) {

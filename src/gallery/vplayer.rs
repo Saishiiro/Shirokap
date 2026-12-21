@@ -25,8 +25,65 @@ pub(super) struct BarOut {
     pub commit: bool,
 }
 
+/// La pilule de vitesse de la barre de lecture de la visionneuse.
+const RATE_ID: &str = "video_rate";
+
+/// « 1.5 », « 2 », « 0.25 »
+pub(crate) fn trim_num(v: f32) -> String {
+    let s = format!("{v:.2}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// Vitesses de lecture proposées (visionneuse, éditeurs).
+pub(crate) const RATES: [f32; 6] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0];
+
+/// Pilule de la vitesse de lecture dans `rr` (« ×1 » ; pleine de la couleur d'accent quand la vitesse
+/// n'est pas la normale) et son menu, qui s'ouvre au-dessus, `title` en tête. Vrai si la vitesse a changé.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rate_pill(ui: &mut egui::Ui, p: &egui::Painter, rr: Rect, id: egui::Id, rate: &mut f32, ready: bool, title: &str, tip: &str) -> bool {
+    let resp = ui.interact(rr, id, if ready { Sense::click() } else { Sense::hover() });
+    let v = ui.visuals().clone();
+    let (acc, text) = (accent_of(&v), v.text_color());
+    let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), crate::motion::t(0.12));
+    let changed = *rate != 1.0;
+    let round = rr.height() / 2.0;
+    if changed {
+        p.rect_filled(rr, round, acc.lerp_to_gamma(on_accent(acc), 0.12 * hov));
+    } else {
+        p.rect_filled(rr, round, v.widgets.hovered.weak_bg_fill.gamma_multiply(0.35 + 0.65 * hov));
+        p.rect_stroke(rr, round, Stroke::new(1.0_f32, text.gamma_multiply(0.35)));
+    }
+    let fg = if changed { on_accent(acc) } else if ready { text } else { v.weak_text_color() };
+    p.text(rr.center(), Align2::CENTER_CENTER, format!("×{}", trim_num(*rate)), FontId::proportional(13.5), fg);
+    if ready && resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let pop = rate_pop(id);
+    if resp.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(pop));
+    }
+    let resp = if ui.memory(|m| m.is_popup_open(pop)) { resp } else { resp.on_hover_text(tip) };
+    let mut out = false;
+    egui::popup::popup_above_or_below_widget(ui, pop, &resp, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        ui.set_min_width(170.0);
+        ui.label(egui::RichText::new(title).size(12.0).color(ui.visuals().weak_text_color()));
+        for r in RATES {
+            if menu_item(ui, "", &format!("×{}", trim_num(r)), *rate == r, "").clicked() && *rate != r {
+                *rate = r;
+                out = true;
+            }
+        }
+    });
+    out
+}
+
+/// Le menu de la pilule de vitesse `id`.
+pub(crate) fn rate_pop(id: egui::Id) -> egui::Id {
+    id.with("pop")
+}
+
 /// Petit bouton rond dessiné dans la barre (icône seule, cercle discret au survol).
-fn round_btn(ui: &mut egui::Ui, p: &egui::Painter, c: Pos2, id: &str, icon: &str, tip: &str) -> egui::Response {
+pub(crate) fn round_btn(ui: &mut egui::Ui, p: &egui::Painter, c: Pos2, id: &str, icon: &str, tip: &str) -> egui::Response {
     let r = Rect::from_center_size(c, vec2(30.0, 30.0));
     let resp = ui.interact(r, egui::Id::new(id), Sense::click());
     let v = ui.visuals();
@@ -99,11 +156,14 @@ pub(crate) fn volume_control(ui: &mut egui::Ui, p: &egui::Painter, cy: f32, righ
 /// Barre de lecture en bas de l'image. `awake` : la souris a bougé il y a peu (en plein écran, pendant
 /// la lecture, la barre se cache sinon). `scrub` : position de lecture qu'on glisse (et si la vidéo jouait avant).
 /// `full` : la visionneuse est en plein écran ; `vol` (0 à 100) et `muted` : le son du lecteur ; `tvol` : le
-/// volume de chaque piste audio (0 à 1), gardé d'une vidéo à l'autre.
+/// volume de chaque piste audio (0 à 1), gardé d'une vidéo à l'autre ; `rate` : la vitesse de lecture
+/// (appliquée ici au lecteur quand elle change).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scrub: &mut Option<bool>, awake: bool, clip: bool, full: bool, vol: &mut u32, muted: &mut bool, tvol: &mut [f32; 8]) -> BarOut {
+pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scrub: &mut Option<bool>, awake: bool, clip: bool, full: bool, vol: &mut u32, muted: &mut bool, tvol: &mut [f32; 8], rate: &mut f32) -> BarOut {
     let mut out = BarOut::default();
     let ctx = ui.ctx().clone();
+    // le menu des vitesses ouvert garde aussi la barre affichée
+    let rate_open = ctx.memory(|m| m.is_popup_open(rate_pop(egui::Id::new(RATE_ID))));
     // la fenêtre des pistes audio (avec les pistes séparées) : ouverte, elle garde la barre affichée
     let n = pl.audio_tracks();
     let open_id = egui::Id::new("video_tracks_open");
@@ -114,7 +174,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     out.over = over;
     // fenêtre normale : la barre reste ; plein écran : elle se cache quand la souris ne bouge plus
     // pendant la lecture (le pointeur aussi), et revient dès qu'elle bouge
-    let shown = !full || awake || over || !pl.playing() || scrub.is_some() || tracks_open;
+    let shown = !full || awake || over || !pl.playing() || scrub.is_some() || tracks_open || rate_open;
     if !shown && ui.rect_contains_pointer(area) {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
@@ -172,6 +232,12 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
             tracks_open = !tracks_open;
         }
     }
+    // la vitesse de lecture, avant les pistes (ou le son)
+    let rate_right = if n > 1 { tb.x - 15.0 - 6.0 } else { bar.max.x - 50.0 - VOLUME_W - 35.0 - 6.0 };
+    let rr = Rect::from_min_max(pos2(rate_right - 46.0, cy - 13.0), pos2(rate_right, cy + 13.0));
+    if rate_pill(ui, &p, rr, egui::Id::new(RATE_ID), rate, true, tr("Vitesse de lecture"), tr("Vitesse de lecture (le fichier garde sa vitesse)")) {
+        pl.set_rate(*rate as f64);
+    }
 
     // temps écoulé, barre de progression, durée (et l'étiquette « Clip »)
     let pos = pl.pos();
@@ -182,7 +248,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     let now = if pos >= dur - 0.05 { dur_label(dur) } else { time_label(pos) };
     let cur = p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, now, font.clone(), v.text_color());
     x = cur.max.x + 12.0;
-    let mut right = bar.max.x - 50.0 - VOLUME_W - 46.0 - if n > 1 { 32.0 } else { 0.0 };
+    let mut right = rr.min.x - 12.0;
     if clip {
         let g = p.layout_no_wrap("Clip".into(), FontId::new(11.5, egui::FontFamily::Name("bold".into())), on_accent(acc));
         let tag = Rect::from_min_size(pos2(right - g.size().x - 12.0, bar.center().y - g.size().y / 2.0 - 3.0), g.size() + vec2(12.0, 6.0));
@@ -230,7 +296,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
         p.galley(tip.center() - g.size() / 2.0, g, v.text_color());
     }
     if n > 1 {
-        if tracks_open && track_menu(ui, &p, &v, acc, area, tb, pl, tvol, &mut tracks_open) {
+        if tracks_open && track_menu(ui, &p, &v, acc, area, tb, 23.0, pl, tvol, &mut tracks_open) {
             out.over = true;
         }
         ctx.data_mut(|d| d.insert_temp(open_id, tracks_open));
@@ -268,18 +334,25 @@ fn toggle_track(pl: &mut Player, k: usize, n: usize) {
     }
 }
 
-/// Fenêtre des pistes audio, au-dessus de son bouton (`anchor`) : chaque piste, jouée ou non, et son
-/// volume. Un clic à côté la ferme. Vrai si la souris est dessus.
+/// Place de la fenêtre des pistes audio (`n` pistes) : au-dessus de la barre (son haut est `half` px
+/// au-dessus de son centre), calée à droite du bouton `anchor`.
+pub(crate) fn track_menu_rect(area: Rect, anchor: Pos2, half: f32, n: usize) -> Rect {
+    let (row_h, pad, sep, w) = (34.0, 8.0, 9.0, 290.0);
+    let h = pad * 2.0 + row_h * n.min(8) as f32 + sep;
+    let right = (anchor.x + 60.0).min(area.max.x - 12.0);
+    let bottom = anchor.y - half - 10.0;
+    Rect::from_min_max(pos2((right - w).max(area.min.x + 12.0), bottom - h), pos2(right, bottom))
+}
+
+/// Fenêtre des pistes audio, au-dessus de son bouton (`anchor`, au milieu d'une barre haute de deux
+/// fois `half`) : chaque piste, jouée ou non, et son volume. Un clic à côté la ferme. Vrai si la souris
+/// est dessus. (Visionneuse et éditeur vidéo.)
 #[allow(clippy::too_many_arguments)]
-fn track_menu(ui: &mut egui::Ui, p: &egui::Painter, v: &egui::Visuals, acc: Color32, area: Rect, anchor: Pos2, pl: &mut Player, tvol: &mut [f32; 8], open: &mut bool) -> bool {
+pub(crate) fn track_menu(ui: &mut egui::Ui, p: &egui::Painter, v: &egui::Visuals, acc: Color32, area: Rect, anchor: Pos2, half: f32, pl: &mut Player, tvol: &mut [f32; 8], open: &mut bool) -> bool {
     let ctx = ui.ctx().clone();
     let n = pl.audio_tracks().min(tvol.len());
     let (row_h, pad, sep, w) = (34.0, 8.0, 9.0, 290.0);
-    let h = pad * 2.0 + row_h * n as f32 + sep;
-    // au-dessus de la barre (son haut est 23 px au-dessus de son centre), calée à droite du bouton
-    let right = (anchor.x + 60.0).min(area.max.x - 12.0);
-    let bottom = anchor.y - 23.0 - 10.0;
-    let menu = Rect::from_min_max(pos2((right - w).max(area.min.x + 12.0), bottom - h), pos2(right, bottom));
+    let menu = track_menu_rect(area, anchor, half, n);
     let ptr = ctx.input(|i| i.pointer.interact_pos());
     if ctx.input(|i| i.pointer.any_pressed()) && ptr.is_some_and(|q| !menu.contains(q) && q.distance(anchor) > 16.0) {
         *open = false;

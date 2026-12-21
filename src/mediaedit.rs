@@ -8,6 +8,7 @@
 use crate::common::*;
 use crate::editor::Exit;
 use crate::gallery::form::{accent_pill, ghost, icon_pill, pill, split_row};
+use crate::gallery::vplayer::trim_num;
 use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
 use crate::i18n::*;
 use crate::icons;
@@ -136,6 +137,8 @@ struct Live {
     vol: Option<f32>,
     /// vitesse de lecture appliquée au lecteur
     rate: Option<f32>,
+    /// le volume de chaque piste a été donné au lecteur
+    tracks_set: bool,
     t0: f64,
 }
 
@@ -245,8 +248,13 @@ pub struct MediaEdit {
     /// dernier défilement automatique des lignes (en tirant une barre au-delà du haut ou du bas)
     lane_tick: f64,
     /// vitesse de lecture dans l'éditeur (pour regarder plus vite ou plus lentement ; ne change pas le
-    /// fichier)
+    /// fichier). La vitesse finale la règle aussi quand elle change : la dernière réglée des deux compte.
     rate: f32,
+    /// vitesse finale vue en dernier (un changement, même par annuler ou rétablir, règle la lecture)
+    seen_speed: f32,
+    /// vidéo : la fenêtre des pistes audio ouverte, et le volume de chaque piste (0 à 1)
+    tracks_open: bool,
+    tvol: [f32; 8],
     // poids
     orig: u64,
     est: Option<u64>,
@@ -334,6 +342,9 @@ impl MediaEdit {
             bar_drop: None,
             lane_tick: 0.0,
             rate: 1.0,
+            seen_speed: 1.0,
+            tracks_open: false,
+            tvol: [1.0; 8],
             cropping: None,
             orig: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             est: None,
@@ -637,7 +648,7 @@ impl MediaEdit {
         }
         let start = Arc::new(an.start.clone());
         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), v.t0), video::Thumbs::open(&self.src, start, v.t0));
-        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, t0: v.t0 });
+        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, tracks_set: false, t0: v.t0 });
         // la miniature et l'image affichées sont redemandées
         self.tex_key = None;
     }
@@ -917,8 +928,14 @@ impl MediaEdit {
             pl.set_volume(v);
             live.vol = Some(v);
         }
-        // la lecture suit la vitesse finale (comme pour un GIF), et la vitesse de lecture choisie en plus
-        let rate = self.rate * self.edit.speed;
+        if !live.tracks_set {
+            for (k, v) in self.tvol.iter().enumerate().take(pl.audio_tracks()) {
+                pl.set_track_volume(k, *v);
+            }
+            live.tracks_set = true;
+        }
+        // la vitesse de lecture (que la vitesse finale règle aussi quand elle change)
+        let rate = self.rate;
         if live.rate != Some(rate) {
             pl.set_rate(rate as f64);
             live.rate = Some(rate);
@@ -954,10 +971,10 @@ impl MediaEdit {
         self.next_at = Instant::now() + self.dur(p);
     }
 
-    /// Durée d'affichage d'une image du montage : vitesse du fichier, et celle de la lecture dans
-    /// l'éditeur.
+    /// Durée d'affichage d'une image du montage, à la vitesse de lecture (que la vitesse finale règle
+    /// aussi quand elle change).
     fn dur(&self, i: usize) -> Duration {
-        let ms = self.frames.get(i).map(|f| f.dur).unwrap_or(100) as f32 / (self.edit.speed * self.rate);
+        let ms = self.frames.get(i).map(|f| f.dur).unwrap_or(100) as f32 / self.rate;
         Duration::from_millis(ms.max(10.0) as u64)
     }
 
@@ -1040,7 +1057,7 @@ impl MediaEdit {
                         let start = Arc::new(an.start.clone());
                         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), t0), video::Thumbs::open(&self.src, start, t0));
                         log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
-                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, t0 });
+                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, tracks_set: false, t0 });
                     }
                     self.anim = Some(Arc::new(an));
                     self.loading = None;
@@ -1252,6 +1269,12 @@ impl MediaEdit {
             self.cropping = Some(Cropping { rect: [x as f32, y as f32, cw as f32, ch as f32], grab: None, ratio: None });
         }
         self.refresh_frames(&an);
+        // la vitesse finale vient de changer (réglée, annulée ou rétablie) : la lecture la prend ; la
+        // vitesse de lecture réglée ensuite la remplace (la dernière réglée des deux compte)
+        if self.edit.speed != self.seen_speed {
+            self.seen_speed = self.edit.speed;
+            self.rate = self.edit.speed;
+        }
         let n = self.frames.len();
         let n_src = an.start.len();
         let (first, last) = (self.frames.first().map(|f| f.src).unwrap_or(0), self.frames.last().map(|f| f.src).unwrap_or(0));
@@ -1633,8 +1656,11 @@ impl MediaEdit {
         let time = format!("{} / {}", fmt(self.edit.out_ms(now)), fmt(self.edit.out_ms(self.edit.len())));
         let tw = ui.painter().layout_no_wrap(time.clone(), FontId::monospace(13.0), text).size().x;
         let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
-        // vidéo : le bouton muet et le curseur de volume après le temps
-        let sound = if an.is_video() { 16.0 + 35.0 + crate::gallery::vplayer::VOLUME_W + 8.0 } else { 0.0 };
+        // vidéo : le bouton muet et le curseur de volume après le temps (et avant, les pistes audio s'il y
+        // en a plusieurs)
+        let n_tracks = self.live.as_ref().and_then(|l| l.player.as_ref()).map(|p| p.audio_tracks()).unwrap_or(0);
+        let tracks_w = if an.is_video() && n_tracks > 1 { 34.0 } else { 0.0 };
+        let sound = if an.is_video() { 16.0 + 35.0 + crate::gallery::vplayer::VOLUME_W + 8.0 + tracks_w } else { 0.0 };
         // la vitesse de lecture, après le temps
         let rate_w = 52.0;
         let w = pad * 2.0 + b * 6.0 + play + gap * 7.0 + tw + 14.0 + rate_w + sound;
@@ -1682,43 +1708,41 @@ impl MediaEdit {
         }
         ui.painter().text(pos2(x + 2.0, bar.center().y), Align2::LEFT_CENTER, time, FontId::monospace(13.0), text);
         // vitesse de lecture dans l'éditeur : pour regarder plus vite ou plus lentement (le fichier garde
-        // la sienne, réglée dans « Annoter »)
+        // la sienne, la vitesse finale ; elle règle aussi celle-ci quand elle change)
         let rr = Rect::from_center_size(pos2(x + tw + 12.0 + rate_w / 2.0, bar.center().y), vec2(rate_w, 30.0));
-        let resp = ui.interact(rr, ui.id().with("gif_rate"), if ready { Sense::click() } else { Sense::hover() });
-        let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), ready && resp.hovered(), crate::motion::t(0.12));
-        let changed = self.rate != 1.0;
-        let p = ui.painter();
-        if changed {
-            p.rect_filled(rr, 15.0, acc.lerp_to_gamma(crate::picker::on_accent(acc), 0.12 * hov));
-        } else {
-            p.rect_filled(rr, 15.0, v.widgets.hovered.weak_bg_fill.gamma_multiply(0.35 + 0.65 * hov));
-            p.rect_stroke(rr, 15.0, Stroke::new(1.0_f32, text.gamma_multiply(0.35)));
-        }
-        let fg = if changed { crate::picker::on_accent(acc) } else if ready { text } else { v.weak_text_color() };
-        p.text(rr.center(), Align2::CENTER_CENTER, format!("×{}", trim_num(self.rate)), FontId::proportional(13.5), fg);
-        if ready && resp.hovered() {
-            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-        }
-        let pop = ui.make_persistent_id("gif_rate_pop");
-        if resp.clicked() {
-            ui.memory_mut(|m| m.toggle_popup(pop));
-        }
-        let resp = if ui.memory(|m| m.is_popup_open(pop)) { resp } else { resp.on_hover_text(tr("Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)")) };
-        egui::popup::popup_above_or_below_widget(ui, pop, &resp, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-            ui.set_min_width(170.0);
-            ui.label(egui::RichText::new(tr("Lecture dans l'éditeur")).size(12.0).color(ui.visuals().weak_text_color()));
-            for r in [0.25, 0.5, 0.75, 1.0, 1.5, 2.0] {
-                if menu_item(ui, "", &format!("×{}", trim_num(r)), self.rate == r, "").clicked() {
-                    self.rate = r;
-                }
-            }
-        });
+        let p = ui.painter().clone();
+        let id = ui.id().with("gif_rate");
+        crate::gallery::vplayer::rate_pill(ui, &p, rr, id, &mut self.rate, ready, tr("Lecture dans l'éditeur"), tr("Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)"));
         if sound > 0.0 {
             // le fond du curseur se voit sur la pilule, quel que soit le thème
-            let p = ui.painter().clone();
             let (changed, commit) = crate::gallery::vplayer::volume_control(ui, &p, bar.center().y, bar.right() - pad - 10.0, text.gamma_multiply(0.22), &mut self.vol, &mut self.muted);
             if changed || commit {
                 self.vol_out = Some((self.vol, self.muted, commit));
+            }
+            // pistes audio (avec les pistes séparées) : le bouton, avant le son, et leur fenêtre au-dessus
+            if tracks_w > 0.0 {
+                let mute_left = bar.right() - pad - 10.0 - crate::gallery::vplayer::VOLUME_W - 20.0 - 15.0;
+                let tb = pos2(mute_left - 4.0 - 15.0, bar.center().y);
+                if self.tracks_open {
+                    p.circle_filled(tb, 15.0, v.widgets.hovered.weak_bg_fill);
+                }
+                if crate::gallery::vplayer::round_btn(ui, &p, tb, "edit_tracks", icons::HEADPHONES, tr("Pistes audio")).clicked() && ready {
+                    self.tracks_open = !self.tracks_open;
+                }
+                if self.tracks_open {
+                    if let Some(pl) = self.live.as_mut().and_then(|l| l.player.as_mut()) {
+                        // dans une fenêtre à part, par-dessus le reste (la frise et les barres d'annotations
+                        // sous elle ne prennent pas ses clics)
+                        let screen = ui.ctx().screen_rect();
+                        let menu = crate::gallery::vplayer::track_menu_rect(screen, tb, 26.0, pl.audio_tracks());
+                        let (tvol, open) = (&mut self.tvol, &mut self.tracks_open);
+                        egui::Area::new(ui.id().with("edit_tracks_menu")).order(egui::Order::Foreground).movable(false).fixed_pos(menu.min).show(ui.ctx(), |ui| {
+                            ui.set_min_size(menu.size());
+                            let p = ui.painter().clone();
+                            crate::gallery::vplayer::track_menu(ui, &p, &v, acc, screen, tb, 26.0, pl, tvol, open);
+                        });
+                    }
+                }
             }
         }
         (out, bar)
@@ -2313,8 +2337,3 @@ impl Drop for MediaEdit {
     }
 }
 
-/// « 1.5 », « 2 », « 0.25 »
-fn trim_num(v: f32) -> String {
-    let s = format!("{v:.2}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
-}

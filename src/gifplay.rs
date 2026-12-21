@@ -32,6 +32,9 @@ pub struct GifPlayer {
     frames: Option<usize>,
     last_shown: bool, // l'image affichée est la dernière du tour
     loops: u32,       // tours entièrement joués
+    /// durée de l'image affichée (dans le GIF), et la vitesse de lecture (1 : normale)
+    dur: Duration,
+    rate: f64,
 }
 
 /// Durée d'une image comme la jouent les navigateurs : 0 ou 1 centième vaut 100 ms.
@@ -102,12 +105,27 @@ impl GifPlayer {
                 }
             }
         });
-        Some(Self { rx, seek, gen: 0, at: Duration::ZERO, shown_at: Instant::now(), until: Instant::now(), alive: true, total: None, frames: None, last_shown: false, loops: 0 })
+        Some(Self { rx, seek, gen: 0, at: Duration::ZERO, shown_at: Instant::now(), until: Instant::now(), alive: true, total: None, frames: None, last_shown: false, loops: 0, dur: Duration::ZERO, rate: 1.0 })
     }
 
     /// Où en est l'animation dans son tour.
     pub fn position(&self) -> Duration {
-        self.at + self.shown_at.elapsed().min(self.until.saturating_duration_since(self.shown_at))
+        self.at + self.shown_at.elapsed().min(self.until.saturating_duration_since(self.shown_at)).mul_f64(self.rate)
+    }
+
+    /// Vitesse de lecture (1 : normale, 2 : deux fois plus vite…). L'image affichée finit plus tôt ou
+    /// plus tard, à partir de là où elle en est.
+    pub fn set_rate(&mut self, rate: f64) {
+        let rate = rate.clamp(0.1, 4.0);
+        if (rate - self.rate).abs() < 1e-9 {
+            return;
+        }
+        let now = Instant::now();
+        // le temps déjà passé sur l'image (dans le GIF), et ce qu'il en reste, à la nouvelle vitesse
+        let done = (self.position().saturating_sub(self.at)).min(self.dur);
+        self.rate = rate;
+        self.shown_at = now.checked_sub(done.div_f64(rate)).unwrap_or(now);
+        self.until = now + (self.dur - done).div_f64(rate);
     }
 
     /// Avance ou recule de `secs` dans le tour (sans en sortir : au début ou à la fin au plus).
@@ -155,7 +173,8 @@ impl GifPlayer {
                         } else {
                             tex.set(img, opts);
                         }
-                        self.until = now + d;
+                        self.until = now + d.div_f64(self.rate);
+                        self.dur = d;
                         self.at = start;
                         self.shown_at = now;
                         self.last_shown = last;

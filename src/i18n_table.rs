@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 824] = [
+pub static TABLE: [[&str; 5]; 826] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -737,7 +737,6 @@ pub static TABLE: [[&str; 5]; 824] = [
     ["Échec de l'export de la vidéo (voir le journal)", "Could not export the video (see the log)", "No se pudo exportar el vídeo (ver el registro)", "Video konnte nicht exportiert werden (siehe Protokoll)", "无法导出视频（请查看日志）"],
     ["Vitesse finale", "Final speed", "Velocidad final", "Endgeschwindigkeit", "最终速度"],
     ["Vitesse finale : celle du fichier enregistré", "Final speed: the speed of the saved file", "Velocidad final: la del archivo guardado", "Endgeschwindigkeit: die der gespeicherten Datei", "最终速度：保存后文件的速度"],
-    ["Change la durée du fichier enregistré. Pour regarder plus vite sans rien changer : le bouton ×1 en bas, à côté du temps.", "Changes the length of the saved file. To watch faster without changing anything: the ×1 button at the bottom, next to the time.", "Cambia la duración del archivo guardado. Para verlo más rápido sin cambiar nada: el botón ×1 de abajo, junto al tiempo.", "Ändert die Länge der gespeicherten Datei. Um schneller anzusehen, ohne etwas zu ändern: die Schaltfläche ×1 unten, neben der Zeit.", "会改变保存后文件的时长。只想看得更快而不改变文件：用下方时间旁边的 ×1 按钮。"],
     ["Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale", "Text, arrows, shapes, blur… on the whole GIF or a part of it, and its final speed", "Texto, flechas, formas, desenfoque… en todo el GIF o en una parte, y su velocidad final", "Text, Pfeile, Formen, Unschärfe… auf dem ganzen GIF oder einem Teil, und seine Endgeschwindigkeit", "文字、箭头、形状、模糊……作用于整个 GIF 或其中一段，以及最终速度"],
     ["Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)", "Playback speed in the editor, to watch faster or slower (the file keeps its speed)", "Velocidad de reproducción en el editor, para verlo más rápido o más lento (el archivo conserva su velocidad)", "Wiedergabegeschwindigkeit im Editor, um schneller oder langsamer anzusehen (die Datei behält ihre Geschwindigkeit)", "编辑器中的播放速度，用于看得更快或更慢（文件保持原速度）"],
     ["Lecture dans l'éditeur", "Playback in the editor", "Reproducción en el editor", "Wiedergabe im Editor", "编辑器中播放"],
@@ -827,4 +826,7 @@ pub static TABLE: [[&str; 5]; 824] = [
     ["Poids de la vidéo d'origine", "Size of the original video", "Peso del vídeo original", "Größe des ursprünglichen Videos", "原视频的大小"],
     ["Libre", "Free", "Libre", "Frei", "自由"],
     ["Le son garde sa hauteur (pas de voix aiguë ni grave). Au-delà de ×2 ou en dessous de ×0,5, il devient haché.", "The sound keeps its pitch (no high or deep voices). Above ×2 or below ×0.5, it becomes choppy.", "El sonido conserva su tono (sin voces agudas ni graves). Por encima de ×2 o por debajo de ×0,5, se entrecorta.", "Der Ton behält seine Tonhöhe (keine hohen oder tiefen Stimmen). Über ×2 oder unter ×0,5 wird er abgehackt.", "声音保持原有音高（不会变尖或变低）。高于 ×2 或低于 ×0.5 时会变得断断续续。"],
+    ["Change la durée du fichier enregistré, et l'aperçu passe à cette vitesse. La vitesse de lecture, en bas à côté du temps, change seulement l'aperçu : la dernière réglée des deux compte.", "Changes the length of the saved file, and the preview plays at this speed. The playback speed, at the bottom next to the time, only changes the preview: whichever of the two was set last counts.", "Cambia la duración del archivo guardado, y la vista previa pasa a esta velocidad. La velocidad de reproducción, abajo junto al tiempo, solo cambia la vista previa: cuenta la última de las dos que se ajustó.", "Ändert die Länge der gespeicherten Datei, und die Vorschau läuft in dieser Geschwindigkeit. Die Wiedergabegeschwindigkeit unten neben der Zeit ändert nur die Vorschau: Es zählt die zuletzt eingestellte der beiden.", "会改变保存后文件的时长，预览也会按这个速度播放。下方时间旁边的播放速度只改变预览：两者中最后调整的那个生效。"],
+    ["Vitesse de lecture", "Playback speed", "Velocidad de reproducción", "Wiedergabegeschwindigkeit", "播放速度"],
+    ["Vitesse de lecture (le fichier garde sa vitesse)", "Playback speed (the file keeps its speed)", "Velocidad de reproducción (el archivo mantiene su velocidad)", "Wiedergabegeschwindigkeit (die Datei behält ihre Geschwindigkeit)", "播放速度（文件保持原速度）"],
 ];

@@ -242,12 +242,14 @@ impl App {
         }
         if video {
             if self.vplay.as_ref().map(|v| v.0 != path).unwrap_or(true) {
-                let tvol = self.vtrack_vol;
+                let (tvol, rate) = (self.vtrack_vol, self.vrate);
                 self.vplay = crate::vdec::Player::open(&path, self.player_volume()).map(|mut p| {
-                    // le volume de chaque piste, gardé d'une vidéo à l'autre (le mélange joue seul au départ)
+                    // le volume de chaque piste, gardé d'une vidéo à l'autre (le mélange joue seul au départ),
+                    // et la vitesse de lecture
                     for (k, v) in tvol.iter().enumerate().take(p.audio_tracks()) {
                         p.set_track_volume(k, *v);
                     }
+                    p.set_rate(rate as f64);
                     p.play(); // un clip se lit tout de suite
                     (path.clone(), p)
                 });
@@ -263,7 +265,11 @@ impl App {
         let gif = is_gif(&path);
         if gif {
             if self.gif_play.as_ref().map(|g| g.0 != path).unwrap_or(true) {
-                self.gif_play = crate::gifplay::GifPlayer::open(&path).map(|g| (path.clone(), g));
+                let rate = self.vrate;
+                self.gif_play = crate::gifplay::GifPlayer::open(&path).map(|mut g| {
+                    g.set_rate(rate as f64);
+                    (path.clone(), g)
+                });
             }
             if let (Some((_, g)), Some((_, t))) = (self.gif_play.as_mut(), self.full.as_mut()) {
                 g.tick(t, ctx, Default::default());
@@ -677,7 +683,7 @@ impl App {
             if let (true, Some((_, pl))) = (video, self.vplay.as_mut()) {
                 let awake = self.zoom.awake(ui);
                 let (mut vol, mut muted) = (self.cfg.player_volume.min(100), self.cfg.player_muted);
-                let out = vplayer::video_controls(ui, area, pl, &mut self.vscrub, awake, is_clip(&path), self.fullscreen, &mut vol, &mut muted, &mut self.vtrack_vol);
+                let out = vplayer::video_controls(ui, area, pl, &mut self.vscrub, awake, is_clip(&path), self.fullscreen, &mut vol, &mut muted, &mut self.vtrack_vol, &mut self.vrate);
                 if out.over {
                     self.zoom.wake(ui);
                 }
@@ -698,16 +704,31 @@ impl App {
                 let anim = gif && self.gif_play.as_ref().is_some_and(|g| g.0 == path && g.1.total().is_some_and(|t| t.as_secs_f32() > 0.2));
                 let (mut back5, mut fwd5) = (false, false);
                 let fs = self.fullscreen;
-                self.zoom.controls_with(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"), !fs, if anim { 128.0 } else { 46.0 }, |ui| {
+                // un GIF animé a aussi sa vitesse de lecture (le menu ouvert garde la barre affichée)
+                let (mut rate, rate_id) = (self.vrate, egui::Id::new("gif_view_rate"));
+                if anim && ctx.memory(|m| m.is_popup_open(vplayer::rate_pop(rate_id))) {
+                    self.zoom.wake(ui);
+                }
+                let mut rate_changed = false;
+                self.zoom.controls_with(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"), !fs, if anim { 182.0 } else { 46.0 }, |ui| {
                     if anim {
                         back5 = ui.add(egui::Button::new(icons::BACK_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5s en arrière (J)")).clicked();
                         fwd5 = ui.add(egui::Button::new(icons::FWD_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5s en avant (L)")).clicked();
+                        let (rr, _) = ui.allocate_exact_size(vec2(50.0, 26.0), Sense::hover());
+                        let p = ui.painter().clone();
+                        rate_changed = vplayer::rate_pill(ui, &p, rr.shrink2(vec2(2.0, 0.0)), rate_id, &mut rate, true, tr("Vitesse de lecture"), tr("Vitesse de lecture (le fichier garde sa vitesse)"));
                     }
                     let (icon, tip) = if fs { (icons::EXIT_FULLSCREEN, tr("Quitter le plein écran (F11)")) } else { (icons::FULLSCREEN, tr("Plein écran (F11)")) };
                     full = ui.add(egui::Button::new(icon).min_size(vec2(34.0, 30.0))).on_hover_text(tip).clicked();
                 });
                 if let Some((_, g)) = self.gif_play.as_mut().filter(|_| back5 || fwd5) {
                     g.skip(if back5 { -5.0 } else { 5.0 });
+                }
+                if rate_changed {
+                    self.vrate = rate;
+                    if let Some((_, g)) = self.gif_play.as_mut() {
+                        g.set_rate(rate as f64);
+                    }
                 }
             }
             if full {

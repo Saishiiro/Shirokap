@@ -344,6 +344,12 @@ impl App {
                         let path = self.items[i].path.clone();
                         let modified = self.items[i].modified;
                         let folder = self.items[i].folder.clone();
+                        // un autre fichier sous ce nom, ou le même changé : vignette et durée à relire
+                        let stamp = (modified, self.items[i].size);
+                        if self.stamps.get(&path) != Some(&stamp) && self.stamps.insert(path.clone(), stamp).is_some() {
+                            self.thumbs.remove(&path);
+                            self.durs.remove(&path);
+                        }
                         if !self.thumbs.contains_key(&path) && loads < 3 {
                             loads += 1;
                             let t = load_thumb(&ctx, &path);

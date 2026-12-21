@@ -148,8 +148,14 @@ struct App {
     vscrub: Option<bool>,
     /// volume de chaque piste audio dans le lecteur (0 à 1), pour toute la séance
     vtrack_vol: [f32; 8],
+    /// vitesse de lecture dans la visionneuse (vidéos et GIF), pour toute la séance
+    vrate: f32,
     /// durée des vidéos de la grille (notée avec leur vignette)
     durs: HashMap<PathBuf, Option<f64>>,
+    /// date et taille de chaque fichier quand sa vignette et sa durée ont été lues : un autre fichier
+    /// arrivé sous le même nom (un enregistrement qui reprend le nom d'un autre, renommé entre-temps)
+    /// les fait relire
+    stamps: HashMap<PathBuf, (std::time::SystemTime, u64)>,
     zoom: crate::zoom::Zoom,
     autostart: bool,
     admin_start: bool, // tâche « lancer en administrateur » présente
@@ -306,7 +312,9 @@ impl App {
             vplay_failed: false,
             vscrub: None,
             vtrack_vol: [1.0; 8],
+            vrate: 1.0,
             durs: HashMap::new(),
+            stamps: HashMap::new(),
             zoom: Default::default(),
             autostart: autostart_enabled(),
             admin_start: admin_task_exists(),

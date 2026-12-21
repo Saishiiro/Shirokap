@@ -199,6 +199,8 @@ fn encoder_settings(e: &EncoderTypeInfo, p: &Params) -> Result<ObsData, ObsError
 
 struct Rec {
     out: ObsOutputRef,
+    /// l'encodeur à lui (replay en cours, encodeur de la carte graphique), lâché après la sortie
+    _own: Option<Arc<ObsVideoEncoder>>,
     tmp: PathBuf,
     since: Instant,
     title: String,
@@ -209,6 +211,9 @@ struct Recorder {
     ctx: ObsContext,
     _scene: ObsSceneRef,
     venc: Arc<ObsVideoEncoder>,
+    /// de quoi refaire le même encodeur (celui d'un enregistrement pendant le replay)
+    venc_type: EncoderTypeInfo,
+    params: Params,
     /// un encodeur AAC par piste : 1 (mélange), puis 2 (son du PC) et 3 (micro) si séparées
     aenc: Vec<Arc<ObsAudioEncoder>>,
     encoder: String,
@@ -420,6 +425,8 @@ impl Recorder {
                 ctx: ctx.clone(),
                 _scene: scene.clone(),
                 venc,
+                venc_type: e.clone(),
+                params: p.clone(),
                 aenc: aenc.clone(),
                 encoder: e.id().to_string(),
                 replay: None,
@@ -516,17 +523,50 @@ impl Recorder {
         let _ = fs::create_dir_all(&dir);
         let tmp = dir.join(format!(".shirokap-rec-{}.mp4", chrono::Local::now().format("%Y%m%d-%H%M%S")));
         self.n_rec += 1;
-        let out = self.mp4_output(&format!("record{}", self.n_rec), &tmp)?;
-        self.rec = Some(Rec { out, tmp, since: Instant::now(), title: title.to_string(), app: app.to_string() });
+        let since = Instant::now();
+        // replay en cours : son encodeur ne fait une image clé (par où un fichier doit commencer) que toutes
+        // les 2 s, et l'enregistrement qui le partage commençait à la suivante, jusqu'à 2 s après l'appui.
+        // Un encodeur à lui commence par une image clé, tout de suite. Seulement sur la carte graphique (une
+        // puce à part, presque sans effet sur un jeu) : deux encodages à la fois doubleraient le travail du
+        // processeur. S'il ne démarre pas, l'enregistrement partage celui du replay, comme avant.
+        let own = if self.replay.is_some() && vidcfg::family(&self.encoder) != "x264" {
+            let made = encoder_settings(&self.venc_type, &self.params).map_err(|e| format!("{e:?}")).and_then(|s| self.ctx.create_video_encoder(&self.venc_type, format!("video_rec{}", self.n_rec), Some(s)).map_err(|e| format!("{e:?}")));
+            match made {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    log(&format!("video: recording shares the replay's encoder (own encoder not created: {e})"));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let name = format!("record{}", self.n_rec);
+        let (out, own) = match own {
+            Some(v) => match self.mp4_output(&name, &tmp, v.clone()) {
+                Ok(out) => {
+                    log("video: recording with its own encoder (starts at once)");
+                    (out, Some(v))
+                }
+                Err(e) => {
+                    log(&format!("video: own encoder did not start ({e}), recording shares the replay's"));
+                    drop(v);
+                    let _ = fs::remove_file(&tmp);
+                    (self.mp4_output(&format!("{name}b"), &tmp, self.venc.clone())?, None)
+                }
+            },
+            None => (self.mp4_output(&name, &tmp, self.venc.clone())?, None),
+        };
+        self.rec = Some(Rec { out, _own: own, tmp, since, title: title.to_string(), app: app.to_string() });
         Ok(())
     }
 
     /// Sortie MP4 « hybride » d'OBS : le fichier reste lisible même si le PC s'arrête en route.
-    fn mp4_output(&mut self, name: &str, path: &Path) -> Result<ObsOutputRef, String> {
+    fn mp4_output(&mut self, name: &str, path: &Path, venc: Arc<ObsVideoEncoder>) -> Result<ObsOutputRef, String> {
         let mut s = self.ctx.data().map_err(err("data"))?;
         s.set_string("path", path.to_string_lossy().to_string()).map_err(err("path"))?;
         let out = self.ctx.output(OutputInfo::new("mp4_output", name, Some(s), None)).map_err(err("output"))?;
-        out.set_video_encoder(self.venc.clone()).map_err(err("output"))?;
+        out.set_video_encoder(venc).map_err(err("output"))?;
         for (i, a) in self.aenc.iter().enumerate() {
             out.set_audio_encoder(a.clone(), i).map_err(err("output"))?;
         }
@@ -547,6 +587,7 @@ impl Recorder {
         let secs = rec.since.elapsed().as_secs();
         let _ = rec.out.stop();
         drop(rec.out);
+        drop(rec._own); // (OBS ne le détruit qu'une fois arrêté)
         let cfg = Config::load();
         let res = capture_path(&cfg, &rec.title, &rec.app, "mp4", self.size).ok_or_else(|| "no destination".to_string());
         Some(res.and_then(|dst| {
@@ -766,7 +807,8 @@ pub fn run_test(path: String, secs: u64) {
         let _ = fs::write(log_dir().join("video-test.txt"), &r.encoder);
         log(&format!("video test: recording with {} ({}x{})", r.encoder, r.size.0, r.size.1));
         let tmp = PathBuf::from(&path);
-        let out = r.mp4_output("test", &tmp)?;
+        let venc = r.venc.clone();
+        let out = r.mp4_output("test", &tmp, venc)?;
         std::thread::sleep(Duration::from_secs(secs));
         out.stop().map_err(err("stop"))?;
         drop(out);

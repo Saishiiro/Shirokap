@@ -369,7 +369,7 @@ impl MediaEdit {
             ui.add_space(4.0);
             // (aligné à gauche : dans la liste, le texte serait étiré sur toute la largeur)
             ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(tr("Change la durée du fichier enregistré. Pour regarder plus vite sans rien changer : le bouton ×1 en bas, à côté du temps.")).size(12.0).color(ui.visuals().weak_text_color())).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(tr("Change la durée du fichier enregistré, et l'aperçu passe à cette vitesse. La vitesse de lecture, en bas à côté du temps, change seulement l'aperçu : la dernière réglée des deux compte.")).size(12.0).color(ui.visuals().weak_text_color())).wrap());
                 // vidéo : le son garde sa hauteur, mais devient haché aux vitesses fortes
                 if self.video {
                     ui.add_space(4.0);
