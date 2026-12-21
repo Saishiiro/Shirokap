@@ -72,7 +72,8 @@ src/
   vidcfg.rs      video settings turned into OBS values (presets), size estimates, state shared with the menus
   vdec.rs        video decoding with the Windows decoders (Media Foundation): duration, thumbnail, player of the viewer and the video editor (picture and sound)
   vexport.rs     export of an edited video: kept frames re-encoded by Media Foundation (graphics card encoder if any), sound copied as is (AAC packets) or re-encoded with fades, every audio track
-  mp4tracks.rs   index of a saved MP4: only the first audio track (the mix) stays the one players play; duration and bitrate of the video
+  mp4tracks.rs   index of a saved MP4: only the first audio track (the mix) stays the one players play; duration, bitrate and size of the video (size corrected after an export)
+  av1hdr.rs      AV1 headers: reads and corrects the max size announced by the sequence header (some graphics card encoders round it up)
   mp4join.rs     adds the tracks of other MP4 files to an MP4 (Windows' MP4 writer only takes one audio track)
   stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
   motion.rs      "Turn off animations": durations and progress of every animation, instant when turned off
@@ -199,7 +200,8 @@ src/
   vidcfg.rs      réglages vidéo traduits pour OBS (presets), estimations de poids, état partagé avec les menus
   vdec.rs        décodage des vidéos par les décodeurs de Windows (Media Foundation) : durée, vignette, lecteur de la visionneuse et de l'éditeur vidéo (image et son)
   vexport.rs     export d'une vidéo modifiée : images gardées réencodées par Media Foundation (encodeur de la carte graphique s'il y en a un), son recopié tel quel (paquets AAC) ou réencodé avec des fondus, toutes les pistes audio
-  mp4tracks.rs   index d'un MP4 enregistré : seule la première piste audio (le mélange) reste celle que les lecteurs jouent ; durée et débit de la vidéo
+  mp4tracks.rs   index d'un MP4 enregistré : seule la première piste audio (le mélange) reste celle que les lecteurs jouent ; durée, débit et taille de la vidéo (taille corrigée après un export)
+  av1hdr.rs      en-têtes AV1 : lit et corrige la taille maximale annoncée par la description de la séquence (certains encodeurs de carte graphique l'arrondissent)
   mp4join.rs     ajoute à un MP4 les pistes d'autres MP4 (celui de Windows n'accepte qu'une piste audio)
   stretch.rs     change la vitesse d'un son sans changer sa hauteur (WSOLA) : vitesse de lecture de l'éditeur vidéo
   motion.rs      « Désactiver les animations » : durées et avancement de chaque animation, immédiats une fois désactivées

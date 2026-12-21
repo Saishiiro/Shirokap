@@ -99,8 +99,13 @@ fn home_page(ui: &mut egui::Ui, area: Rect, still: bool, totals: &[usize; 5]) ->
     let bh = (bw * 0.8).clamp(96.0, 132.0);
     // le logo, puis les boutons dessous : l'ensemble centré, le logo donc un peu au-dessus du milieu
     let s = (area.width().min(area.height()) * 0.24).clamp(96.0, 210.0);
-    let space = 0.65 * s + 72.0; // du centre du logo au haut des boutons (place pour le halo)
-    let c = pos2(area.center().x, area.center().y - (0.65 * s + space + bh) / 2.0 + 0.65 * s);
+    // les boutons d'abord (l'ensemble centré), puis le logo au-dessus, assez haut pour que son halo
+    // (environ 1,05 fois sa taille autour de son centre) ne passe pas sur les boutons
+    let near = 0.65 * s + 72.0;
+    let top = area.center().y - (0.65 * s + near + bh) / 2.0 + 0.65 * s + near;
+    let space = (1.1 * s + 8.0).max(near); // du centre du logo au haut des boutons
+    // (dans une fenêtre basse, le logo reste entier : les boutons descendent alors un peu)
+    let c = pos2(area.center().x, (top - space).max(area.top() + 0.6 * s + 8.0));
     let p = ui.painter();
     if still {
         draw_logo(p, c, s, acc);

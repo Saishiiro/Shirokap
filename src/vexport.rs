@@ -187,10 +187,29 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
             ));
             let mut started = false;
             let r = unsafe { encode(p, codec, bitrate, hw, copy, &tmp, &mut temps, &mut started, progress, cancel) };
-            let r = r.and_then(|n| {
+            let r = r.and_then(|(n, (fw, fh))| {
                 // les pistes séparées (son du PC, micro) : ajoutées après le mélange
                 let extras: Vec<&Path> = temps.iter().skip(1).map(PathBuf::as_path).collect();
                 crate::mp4join::add_tracks(&main, &extras).map_err(|e| format!("tracks: {e}"))?;
+                // la taille des images dans l'index (l'écriture de Windows y met parfois celle, arrondie,
+                // de l'encodeur)
+                match crate::mp4tracks::fix_video_size(&main, fw, fh) {
+                    Ok(Some((w0, h0))) => log(&format!("video export: size in the file corrected from {w0} x {h0} to {fw} x {fh}")),
+                    Ok(None) => {}
+                    Err(e) => log(&format!("video export: size in the file not checked ({e})")),
+                }
+                // AV1 : la taille maximale annoncée par l'encodeur (dans l'index et dans le flux)
+                match crate::mp4tracks::fix_av1_size(&main, fw, fh) {
+                    Ok(Some((w0, h0))) => log(&format!("video export: AV1 max size corrected from {w0} x {h0} to {fw} x {fh}")),
+                    Ok(None) => {}
+                    Err(e) => log(&format!("video export: AV1 max size left as is ({e})")),
+                }
+                // (dans le journal : la première image du résultat, une image clé, comparée à celles de
+                // l'original)
+                if let (Some(out), Some(src)) = (crate::mp4tracks::video_frame_sizes(&main), crate::mp4tracks::video_frame_sizes(&p.src)) {
+                    let first: Vec<String> = out.iter().take(3).map(|b| format!("{:.1}", *b as f64 / 1000.0)).collect();
+                    log(&format!("video export: result's first frames {} KB; the original's biggest frame {:.1} KB", first.join(", "), src.iter().max().copied().unwrap_or(0) as f64 / 1000.0));
+                }
                 // le son recopié se lit bien (sinon : réencodé, plus bas)
                 if copy && !unsafe { audio_plays(&main) } {
                     return Err("audio copy: the sound written does not play".into());
@@ -571,15 +590,13 @@ unsafe fn seek_to(r: &IMFSourceReader, secs: f64) {
     let _ = r.SetCurrentPosition(&GUID::zeroed(), &pos);
 }
 
-/// Le débit de l'encodeur vidéo : moyen (`bitrate`) avec des pointes jusqu'à 1,5 fois plus (débit variable
-/// limité ; sinon débit constant), et une image clé toutes les `gop` images. Sans réglage explicite,
-/// certains encodeurs de carte graphique visent une qualité et donnent un fichier deux fois plus lourd.
-/// Ce que l'encodeur a vraiment pris est noté dans le journal.
-/// Réglages de l'encodeur vidéo : débit moyen, plafond (`peak` : celui de l'original sur une
-/// seconde, ramené au nouveau format), mémoire tampon pleine au départ et qualité minimale. Sans ces
+/// Réglages de l'encodeur vidéo : débit moyen (débit variable limité, sinon constant), plafond (`peak` :
+/// celui de l'original sur une seconde, ramené au nouveau format), une image clé toutes les `gop`
+/// images, mémoire tampon pleine au départ et qualité minimale. Sans réglage explicite, certains
+/// encodeurs de carte graphique visent une qualité et donnent un fichier deux fois plus lourd ; sans les
 /// deux derniers, un encodeur de carte graphique donnait à la toute première image, sur une vidéo au
 /// débit moyen faible (bureau immobile), une poignée d'octets : une image très floue, nette quelques
-/// images plus loin.
+/// images plus loin. Ce que l'encodeur a vraiment pris est noté dans le journal.
 unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, peak: u32, gop: u32, codec: Codec) {
     use windows::core::Interface;
     use windows::Win32::System::Variant::VARIANT;
@@ -604,20 +621,58 @@ unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, peak: u32, 
     let buffer = max.saturating_mul(2);
     let buf_ok = set(&CODECAPI_AVEncCommonBufferSize, buffer);
     let level_ok = set(&CODECAPI_AVEncCommonBufferInLevel, buffer);
-    // qualité minimale : un plafond de quantification (0 à 51 en H.264 et HEVC, 0 à 255 en AV1)
-    let qp = if codec == Codec::Av1 { 160 } else { 38 };
+    // qualité minimale : un plafond de quantification, dans l'échelle de l'encodeur (0 à 51 en H.264 et
+    // HEVC ; en AV1, 0 à 255 ou 0 à 63 selon l'encodeur)
+    let (mut lo, mut hi, mut step) = (VARIANT::default(), VARIANT::default(), VARIANT::default());
+    let range = api.GetParameterRange(&CODECAPI_AVEncVideoMaxQP, &mut lo, &mut hi, &mut step).ok().and_then(|_| Some((u32::try_from(&lo).ok()?, u32::try_from(&hi).ok()?)));
+    let qp = max_qp(codec, range.map(|r| r.1));
     let qp_ok = set(&CODECAPI_AVEncVideoMaxQP, qp);
     let get = |key: &GUID| api.GetValue(key).ok().and_then(|v| u32::try_from(&v).ok());
     log(&format!(
-        "video export: encoder rate control {:?}, mean {:?} kb/s, max {:?} kb/s, key frame every {:?} frames, buffer {} ({}), max QP {qp} ({})",
+        "video export: encoder {}, rate control {:?}, mean {:?} kb/s, max {:?} kb/s, key frame every {:?} frames, buffer {} ({}), max QP {qp} ({}, now {:?}, range {:?})",
+        encoder_name(w, stream).unwrap_or_else(|| "?".into()),
         get(&CODECAPI_AVEncCommonRateControlMode),
         get(&CODECAPI_AVEncCommonMeanBitRate).map(|b| b / 1000),
         get(&CODECAPI_AVEncCommonMaxBitRate).map(|b| b / 1000),
         get(&CODECAPI_AVEncMPVGOPSize),
         buffer / 1000,
         if buf_ok && level_ok { "ok" } else if buf_ok { "size only" } else { "refused" },
-        if qp_ok { "ok" } else { "refused" }
+        if qp_ok { "ok" } else { "refused" },
+        get(&CODECAPI_AVEncVideoMaxQP),
+        range
     ));
+}
+
+/// Le plafond de quantification (plus haut : image plus floue) : de quoi garder une image nette même
+/// quand le débit visé est très bas (bureau immobile), sans empêcher l'encodeur de tenir le débit
+/// ailleurs. `top` : le plus haut que l'encodeur annonce (son échelle).
+fn max_qp(codec: Codec, top: Option<u32>) -> u32 {
+    // (un enregistrement de la carte graphique en qualité constante est bien en dessous : le plafond ne
+    // joue que là où le débit visé affamerait l'image, la toute première surtout)
+    match (codec, top) {
+        // AV1 en 0 à 255 (l'échelle du format) ou en 0 à 63 (celle de certains encodeurs)
+        (Codec::Av1, Some(t)) if t <= 63 => 24,
+        (Codec::Av1, _) => 96,
+        // H.264 et HEVC : 0 à 51
+        _ => 30,
+    }
+}
+
+/// Le nom de l'encodeur vidéo (celui de la carte graphique, ou de Windows), pour le journal.
+unsafe fn encoder_name(w: &IMFSinkWriter, stream: u32) -> Option<String> {
+    use windows::core::Interface;
+    let mut t: *mut core::ffi::c_void = std::ptr::null_mut();
+    w.GetServiceForStream(stream, &GUID::zeroed(), &IMFTransform::IID, &mut t).ok()?;
+    if t.is_null() {
+        return None;
+    }
+    let t = IMFTransform::from_raw(t);
+    let a = t.GetAttributes().ok()?;
+    let n = a.GetStringLength(&MFT_FRIENDLY_NAME_Attribute).ok()? as usize;
+    let mut buf = vec![0u16; n + 1];
+    let mut len = 0u32;
+    a.GetString(&MFT_FRIENDLY_NAME_Attribute, &mut buf, Some(&mut len)).ok()?;
+    Some(String::from_utf16_lossy(&buf[..(len as usize).min(n)]))
 }
 
 /// La taille de l'image qu'on voit, pour une image décodée de `decoded` : la zone d'affichage donnée par
@@ -706,9 +761,9 @@ fn keep_packet(c: &mut Copied, pieces: &[(u32, u32)], out_at: &[f64], ps: f64, p
 /// Décode et réencode en `codec` à `bitrate` (le son : recopié tel quel si `copy`). Écrit le fichier
 /// principal (`tmp(0)` : la vidéo et le mélange) et une piste audio de plus par fichier (`tmp(1)`…),
 /// notés dans `temps`. `started` : les encodeurs ont démarré (une erreur avant, c'est qu'ils refusent ce
-/// format). Renvoie le nombre de pistes audio.
+/// format). Renvoie le nombre de pistes audio et la taille des images écrites.
 #[allow(clippy::too_many_arguments)]
-unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp: &dyn Fn(usize) -> PathBuf, temps: &mut Vec<PathBuf>, started: &mut bool, progress: &AtomicU32, cancel: &AtomicBool) -> Result<usize, String> {
+unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp: &dyn Fn(usize) -> PathBuf, temps: &mut Vec<PathBuf>, started: &mut bool, progress: &AtomicU32, cancel: &AtomicBool) -> Result<(usize, (u32, u32)), String> {
     crate::vdec::init();
     let order = crate::vdec::audio_order(&p.src);
     let streams: Vec<(u32, bool)> = order.iter().map(|&s| (s, copy)).collect();
@@ -1032,7 +1087,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
     for t in tracks.iter().skip(1) {
         t.w.Finalize().map_err(hr("finalize audio"))?;
     }
-    Ok(tracks.len())
+    Ok((tracks.len(), (fw as u32, fh as u32)))
 }
 
 #[cfg(test)]

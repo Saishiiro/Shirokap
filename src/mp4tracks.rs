@@ -269,6 +269,204 @@ pub fn video_size(path: &Path) -> Option<(u32, u32)> {
     None
 }
 
+/// La taille de chaque image de la vidéo (octets), d'après l'index.
+pub fn video_frame_sizes(path: &Path) -> Option<Vec<u32>> {
+    let mut f = File::open(path).ok()?;
+    let all = moovs(&mut f).ok()?;
+    all.iter().filter_map(|(_, _, m)| video_sizes_in(m)).max_by_key(Vec::len)
+}
+
+/// Dans le contenu d'une boîte « moov » : la taille de l'image de la première piste vidéo à corriger en
+/// `w` × `h` (position et nouvelle valeur des octets), dans sa description (stsd, 2 octets chacune) et
+/// son en-tête (tkhd, 4 octets en virgule fixe 16.16 chacune).
+fn size_patches(moov: &[u8], w: u32, h: u32) -> Vec<(usize, Vec<u8>)> {
+    let mut out = Vec::new();
+    for trak in boxes(moov, 0, moov.len()).into_iter().filter(|b| &b.kind == b"trak") {
+        let inner = boxes(moov, trak.body, trak.end);
+        let Some(mdia) = inner.iter().find(|b| &b.kind == b"mdia") else { continue };
+        let mi = boxes(moov, mdia.body, mdia.end);
+        if !mi.iter().any(|h| &h.kind == b"hdlr" && h.body + 12 <= h.end && &moov[h.body + 8..h.body + 12] == b"vide") {
+            continue;
+        }
+        // stsd : version et drapeaux, nombre d'entrées, puis la première : 6 + 2 + 16 octets, largeur et hauteur
+        let stsd = mi
+            .iter()
+            .filter(|b| &b.kind == b"minf")
+            .flat_map(|minf| boxes(moov, minf.body, minf.end))
+            .filter(|b| &b.kind == b"stbl")
+            .flat_map(|stbl| boxes(moov, stbl.body, stbl.end))
+            .find(|b| &b.kind == b"stsd");
+        if let Some(entry) = stsd.and_then(|s| boxes(moov, s.body + 8, s.end).into_iter().next()) {
+            let at = entry.body + 24;
+            let want = [(w as u16).to_be_bytes(), (h as u16).to_be_bytes()].concat();
+            if at + 4 <= entry.end && moov[at..at + 4] != want[..] {
+                out.push((at, want));
+            }
+        }
+        // tkhd : version 1 (dates et durée sur 8 octets) ou 0 : largeur et hauteur à la fin, en 16.16
+        if let Some(tkhd) = inner.iter().find(|b| &b.kind == b"tkhd") {
+            let at = tkhd.body + if moov[tkhd.body] == 1 { 88 } else { 76 };
+            let want = [(w << 16).to_be_bytes(), (h << 16).to_be_bytes()].concat();
+            if at + 8 <= tkhd.end && moov[at..at + 8] != want[..] {
+                out.push((at, want));
+            }
+        }
+        break;
+    }
+    out
+}
+
+/// Donne à la vidéo du fichier la taille `w` × `h` dans son index (celle de ses images). L'écriture MP4
+/// de Windows y met parfois la taille arrondie de l'encodeur (1920 × 1088) alors que les images font
+/// 1920 × 1080 : les propriétés du fichier l'affichaient, et certains lecteurs étiraient l'image.
+/// Renvoie l'ancienne taille de la description si elle a changé.
+pub fn fix_video_size(path: &Path, w: u32, h: u32) -> std::io::Result<Option<(u32, u32)>> {
+    if w == 0 || h == 0 || w > u16::MAX as u32 || h > u16::MAX as u32 {
+        return Ok(None);
+    }
+    let before = video_size(path);
+    let mut f = File::options().read(true).write(true).open(path)?;
+    let mut changed = false;
+    for (pos, header, moov) in moovs(&mut f)? {
+        for (off, v) in size_patches(&moov, w, h) {
+            f.seek(SeekFrom::Start(pos + header + off as u64))?;
+            f.write_all(&v)?;
+            changed = true;
+        }
+    }
+    if changed {
+        f.flush()?;
+    }
+    Ok(before.filter(|&b| changed && b != (w, h)))
+}
+
+/// La première piste vidéo d'un « moov » : chaque échantillon (position dans le fichier, taille) d'après
+/// l'index (stsz, stsc, stco ou co64), et le contenu de sa description AV1 (av1C : début et fin dans le
+/// « moov ») si c'est de l'AV1.
+type Samples = (Vec<(u64, u32)>, Option<(usize, usize)>);
+fn video_samples_in(moov: &[u8]) -> Option<Samples> {
+    for trak in boxes(moov, 0, moov.len()).into_iter().filter(|b| &b.kind == b"trak") {
+        let Some(mdia) = boxes(moov, trak.body, trak.end).into_iter().find(|b| &b.kind == b"mdia") else { continue };
+        let mi = boxes(moov, mdia.body, mdia.end);
+        if !mi.iter().any(|h| &h.kind == b"hdlr" && h.body + 12 <= h.end && &moov[h.body + 8..h.body + 12] == b"vide") {
+            continue;
+        }
+        let minf = mi.iter().find(|b| &b.kind == b"minf")?;
+        let st = boxes(moov, minf.body, minf.end).into_iter().find(|b| &b.kind == b"stbl")?;
+        let kids = boxes(moov, st.body, st.end);
+        let find = |k: &[u8; 4]| kids.iter().find(|b| &b.kind == k);
+        // av1C : dans la première description (av01), après ses 78 octets de champs
+        let av1c = find(b"stsd")
+            .and_then(|s| boxes(moov, s.body + 8, s.end).into_iter().next())
+            .filter(|e| &e.kind == b"av01")
+            .and_then(|e| boxes(moov, e.body + 78, e.end).into_iter().find(|b| &b.kind == b"av1C"))
+            .map(|b| (b.body, b.end));
+        let sizes = video_sizes_in(moov)?;
+        // stsc : premier morceau, échantillons par morceau (et description), par groupes de morceaux
+        let stsc = find(b"stsc")?;
+        let groups: Vec<(u32, u32)> = (0..be32(moov, stsc.body + 4)? as usize).map_while(|i| Some((be32(moov, stsc.body + 8 + 12 * i)?, be32(moov, stsc.body + 12 + 12 * i)?))).collect();
+        let chunks: Vec<u64> = if let Some(c) = find(b"stco") {
+            (0..be32(moov, c.body + 4)? as usize).map_while(|i| be32(moov, c.body + 8 + 4 * i).map(u64::from)).collect()
+        } else {
+            let c = find(b"co64")?;
+            (0..be32(moov, c.body + 4)? as usize).map_while(|i| Some((be32(moov, c.body + 8 + 8 * i)? as u64) << 32 | be32(moov, c.body + 12 + 8 * i)? as u64)).collect()
+        };
+        let mut out = Vec::with_capacity(sizes.len());
+        let mut k = 0;
+        for (ci, &start) in chunks.iter().enumerate() {
+            let per = groups.iter().rev().find(|g| g.0 as usize <= ci + 1).map_or(0, |g| g.1);
+            let mut at = start;
+            for _ in 0..per {
+                let &s = sizes.get(k)?;
+                out.push((at, s));
+                at += s as u64;
+                k += 1;
+            }
+        }
+        return (k == sizes.len()).then_some((out, av1c));
+    }
+    None
+}
+
+fn read_at(f: &mut File, at: u64, buf: &mut [u8]) -> std::io::Result<()> {
+    f.seek(SeekFrom::Start(at))?;
+    f.read_exact(buf)
+}
+
+/// AV1 : ramène la taille maximale annoncée par la description de la séquence (dans l'index et dans le
+/// flux, avant chaque image clé) à `w` × `h`, la taille des images. L'encodeur AV1 de certaines cartes
+/// graphiques y met une taille arrondie (1920 × 1088) et donne la vraie dans chaque image : des lecteurs
+/// et les propriétés du fichier montraient la taille arrondie. Seulement si chaque image donne sa taille
+/// (aucune ne prend la taille maximale) et si les images clés font bien `w` × `h` ; rien ne bouge sinon.
+/// Renvoie l'ancienne taille maximale si elle a changé ; Err : pourquoi rien n'a changé.
+pub fn fix_av1_size(path: &Path, w: u32, h: u32) -> Result<Option<(u32, u32)>, String> {
+    use crate::av1hdr::{frame_size, obu_header, seq, with_max, Size};
+    let mut f = File::options().read(true).write(true).open(path).map_err(|e| e.to_string())?;
+    let all = moovs(&mut f).map_err(|e| e.to_string())?;
+    let Some((pos, header, moov)) = all.into_iter().max_by_key(|(_, _, m)| video_sizes_in(m).map_or(0, |v| v.len())) else { return Ok(None) };
+    let Some((samples, Some((ab, ae)))) = video_samples_in(&moov) else { return Ok(None) };
+    // av1C : 4 octets, puis les OBU de description (la séquence d'abord)
+    let cfg = moov.get(ab + 4..ae).ok_or("short av1C")?;
+    let (kind, hl, size) = obu_header(cfg).ok_or("av1C: no OBU")?;
+    let size = size.unwrap_or(cfg.len().saturating_sub(hl));
+    let payload = cfg.get(hl..hl + size).filter(|_| kind == 1).ok_or("av1C: no sequence header")?;
+    let s = seq(payload).ok_or("av1C: sequence header not read")?;
+    if s.max == (w, h) {
+        return Ok(None);
+    }
+    let mut patches = vec![(pos + header + (ab + 4 + hl) as u64, with_max(payload, &s, w, h).ok_or("size does not fit")?)];
+    // chaque échantillon : les descriptions qu'il répète (corrigées aussi), la taille de chaque image
+    let mut cur = s.clone();
+    let (mut keys, mut frames) = (0, 0);
+    for &(off, len) in &samples {
+        let end = off + len as u64;
+        let mut at = off;
+        while at < end {
+            let mut hb = [0u8; 10];
+            let n = ((end - at) as usize).min(hb.len());
+            read_at(&mut f, at, &mut hb[..n]).map_err(|e| e.to_string())?;
+            let (kind, hl, size) = obu_header(&hb[..n]).ok_or("OBU not read")?;
+            let body = at + hl as u64;
+            let size = size.map_or(end.saturating_sub(body), |s| s as u64);
+            if body + size > end {
+                return Err("OBU past its sample".into());
+            }
+            match kind {
+                1 => {
+                    let mut p = vec![0u8; size.min(256) as usize];
+                    read_at(&mut f, body, &mut p).map_err(|e| e.to_string())?;
+                    let s2 = seq(&p).ok_or("sequence header not read")?;
+                    patches.push((body, with_max(&p, &s2, w, h).ok_or("size does not fit")?));
+                    cur = s2;
+                }
+                3 | 6 => {
+                    let mut p = vec![0u8; size.min(64) as usize];
+                    read_at(&mut f, body, &mut p).map_err(|e| e.to_string())?;
+                    match frame_size(&cur, &p) {
+                        None => return Err("frame header not read".into()),
+                        Some(Some(Size::Max)) => return Err("a frame takes the max size".into()),
+                        Some(Some(Size::Given(gw, gh))) if (gw, gh) != (w, h) => return Err(format!("a key frame is {gw} x {gh}")),
+                        Some(Some(Size::Given(..))) => keys += 1,
+                        _ => {}
+                    }
+                    frames += 1;
+                }
+                _ => {}
+            }
+            at = body + size;
+        }
+    }
+    if keys == 0 || frames == 0 {
+        return Err("no key frame found".into());
+    }
+    for (at, v) in patches {
+        f.seek(SeekFrom::Start(at)).map_err(|e| e.to_string())?;
+        f.write_all(&v).map_err(|e| e.to_string())?;
+    }
+    f.flush().map_err(|e| e.to_string())?;
+    Ok(Some(s.max))
+}
+
 /// Le débit moyen de la vidéo seule (bits par seconde), d'après l'index : son poids et sa durée.
 pub fn video_bitrate(path: &Path) -> Option<u64> {
     let mut f = File::open(path).ok()?;
@@ -399,6 +597,40 @@ mod tests {
         std::fs::write(&p, file(&[trak(1, b"vide", &[9, 9]), trak(2, b"soun", &[5, 6, 7]), trak(3, b"soun", &[5, 8]), trak(4, b"soun", &[4])])).unwrap();
         assert_eq!(audio_tracks(&p, 10).unwrap(), vec![(2, vec![5, 6, 7]), (3, vec![5, 8]), (4, vec![4])]);
         assert_eq!(audio_tracks(&p, 2).unwrap()[0], (2, vec![5, 6]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn video_size_fixed_in_the_index() {
+        // une piste vidéo : tkhd (version 0, 1920 × 1080 en 16.16), mdia > hdlr + minf > stbl > stsd (av01
+        // 1920 × 1088)
+        fn trak(handler: &[u8; 4], h_entry: u16) -> Vec<u8> {
+            let mut tkhd = vec![0u8; 84];
+            tkhd[76..80].copy_from_slice(&(1920u32 << 16).to_be_bytes());
+            tkhd[80..84].copy_from_slice(&(1080u32 << 16).to_be_bytes());
+            let mut hdlr = vec![0u8; 8];
+            hdlr.extend_from_slice(handler);
+            hdlr.extend_from_slice(&[0u8; 12]);
+            let mut entry = vec![0u8; 78];
+            entry[24..26].copy_from_slice(&1920u16.to_be_bytes());
+            entry[26..28].copy_from_slice(&h_entry.to_be_bytes());
+            let mut stsd = vec![0, 0, 0, 0, 0, 0, 0, 1];
+            stsd.extend(bx(b"av01", &entry));
+            let minf = bx(b"minf", &bx(b"stbl", &bx(b"stsd", &stsd)));
+            let mdia = bx(b"mdia", &[bx(b"hdlr", &hdlr), minf].concat());
+            bx(b"trak", &[bx(b"tkhd", &tkhd), mdia].concat())
+        }
+        let dir = std::env::temp_dir().join(format!("shirokap-mp4d-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("rec.mp4");
+        std::fs::write(&p, file(&[trak(b"soun", 7), trak(b"vide", 1088)])).unwrap();
+        assert_eq!(video_size(&p), Some((1920, 1088)));
+        assert_eq!(fix_video_size(&p, 1920, 1080).unwrap(), Some((1920, 1088)));
+        assert_eq!(video_size(&p), Some((1920, 1080)));
+        // déjà juste : rien ne change
+        let before = std::fs::read(&p).unwrap();
+        assert_eq!(fix_video_size(&p, 1920, 1080).unwrap(), None);
+        assert_eq!(std::fs::read(&p).unwrap(), before);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

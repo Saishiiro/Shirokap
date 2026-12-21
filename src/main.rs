@@ -12,6 +12,7 @@
 
 mod annot;
 mod audiodev;
+mod av1hdr;
 mod capture;
 mod common;
 mod daemon;
