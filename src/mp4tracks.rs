@@ -11,14 +11,14 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 /// Une boîte MP4 dans un bloc : son type, le début de son contenu et sa fin (relatifs au bloc).
-struct Boxed {
-    kind: [u8; 4],
-    body: usize,
-    end: usize,
+pub(crate) struct Boxed {
+    pub kind: [u8; 4],
+    pub body: usize,
+    pub end: usize,
 }
 
 /// Les boîtes qui se suivent dans `data` (entre `from` et `to`).
-fn boxes(data: &[u8], from: usize, to: usize) -> Vec<Boxed> {
+pub(crate) fn boxes(data: &[u8], from: usize, to: usize) -> Vec<Boxed> {
     let mut out = Vec::new();
     let mut p = from;
     while p + 8 <= to {
@@ -69,7 +69,7 @@ fn patches(moov: &[u8]) -> Vec<(usize, u8)> {
 }
 
 /// Les boîtes « moov » du fichier (l'index : quelques Mo au plus), avec leur position.
-fn moovs(f: &mut File) -> std::io::Result<Vec<(u64, u64, Vec<u8>)>> {
+pub(crate) fn moovs(f: &mut File) -> std::io::Result<Vec<(u64, u64, Vec<u8>)>> {
     let len = f.metadata()?.len();
     let mut out = Vec::new();
     let mut pos = 0u64;
@@ -99,7 +99,7 @@ fn moovs(f: &mut File) -> std::io::Result<Vec<(u64, u64, Vec<u8>)>> {
     Ok(out)
 }
 
-fn be32(d: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn be32(d: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(d.get(at..at + 4)?.try_into().ok()?))
 }
 

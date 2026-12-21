@@ -588,7 +588,7 @@ impl App {
             self.view_rect = Some(r);
             // ouverture depuis la grille : l'image vole depuis sa miniature (dessinée par-dessus, voir `Fly`)
             if let Some(from) = self.fly_from.take() {
-                self.fly = Some(Fly { tex: t.clone(), from, to: r, t0: Instant::now(), closing: false, fade: false, idx: v });
+                self.fly = Some(Fly { tex: t.clone(), from, to: r, t0: Instant::now(), closing: false, fade: false, seek: false, idx: v });
                 self.view_at = Instant::now() - Duration::from_secs(2);
             }
             let flying = match self.fly.as_mut() {

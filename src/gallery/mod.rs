@@ -114,6 +114,7 @@ struct App {
     vis_cache: Option<(u64, std::rc::Rc<VisGroups>)>, // captures affichées et leurs groupes par jour, recalculés seulement si besoin
     thumb_rects: HashMap<usize, Rect>, // position des miniatures affichées (pour l'image qui vole)
     fly_from: Option<Rect>, // miniature d'où part la capture qu'on ouvre
+    bring_back: Option<usize>, // capture quittée dans la visionneuse : la grille la ramène à l'écran
     fly: Option<Fly>,    // image qui vole entre sa miniature et la visionneuse
     quiet_close: bool,   // visionneuse quittée pour une autre page (Galerie, autre onglet) : pas de retour en vol
     view_rect: Option<Rect>, // dernière position de l'image dans la visionneuse
@@ -269,6 +270,7 @@ impl App {
             vis_cache: None,
             thumb_rects: HashMap::new(),
             fly_from: None,
+            bring_back: None,
             fly: None,
             quiet_close: false,
             view_rect: None,
@@ -1356,16 +1358,19 @@ impl eframe::App for App {
                 let quiet = std::mem::take(&mut self.quiet_close);
                 if let (false, Some(i), Some(from), Some((p, tex))) = (quiet, self.shown_view, self.view_rect, self.full.as_ref()) {
                     if self.items.get(i).map(|it| &it.path == p).unwrap_or(false) {
-                        let to = self.thumb_rects.get(&i).copied();
+                        // sa miniature : cherchée à chaque image dans la grille redessinée (la liste a pu
+                        // changer depuis, ou la capture être hors de l'écran : la grille l'y ramène)
                         self.fly = Some(Fly {
                             tex: tex.clone(),
                             from,
-                            to: to.unwrap_or_else(|| Rect::from_center_size(from.center(), from.size() * 0.6)),
+                            to: Rect::from_center_size(from.center(), from.size() * 0.6),
                             t0: Instant::now(),
                             closing: true,
-                            fade: to.is_none(),
+                            fade: false,
+                            seek: true,
                             idx: i,
                         });
+                        self.bring_back = Some(i);
                     }
                 }
                 self.view_rect = None;
@@ -1424,6 +1429,18 @@ impl eframe::App for App {
         }
 
         // l'image qui vole entre la miniature et la visionneuse
+        if let Some(f) = self.fly.as_mut().filter(|f| f.seek) {
+            // retour vers la grille : la miniature telle que la grille vient de la poser ; toujours pas à
+            // l'écran peu après (autre onglet, filtre) : l'image rétrécit en s'effaçant
+            match self.thumb_rects.get(&f.idx) {
+                Some(r) => f.to = *r,
+                None if f.t0.elapsed() > Duration::from_millis(150) => {
+                    (f.fade, f.seek) = (true, false);
+                    self.bring_back = None;
+                }
+                None => {}
+            }
+        }
         if let Some(f) = &self.fly {
             let t = crate::motion::k(f.t0, anim::FLY);
             let e = egui::emath::easing::cubic_in_out(t);
@@ -1636,6 +1653,7 @@ struct Fly {
     t0: Instant,
     closing: bool,
     fade: bool, // fermeture sans miniature visible : l'image rétrécit en s'effaçant
+    seek: bool, // fermeture : la place de la miniature est cherchée à chaque image (la grille se redessine)
     idx: usize,
 }
 

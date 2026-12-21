@@ -242,7 +242,8 @@ pub struct MediaEdit {
     // cours (et s'il remplace l'original), l'annulation demandée
     export_ask: Option<(bool, Codec)>,
     export: Option<(vexport::Job, bool, Option<PathBuf>)>,
-    export_cancel: bool,
+    /// « Annuler » de l'export : quand
+    export_cancel: Option<Instant>,
     // son de la lecture d'une vidéo : volume (0 à 100) et muet, ceux de la visionneuse
     vol: u32,
     muted: bool,
@@ -323,7 +324,7 @@ impl MediaEdit {
             notice: None,
             export_ask: None,
             export: None,
-            export_cancel: false,
+            export_cancel: None,
             vol: 100,
             muted: false,
             vol_out: None,
@@ -585,7 +586,7 @@ impl MediaEdit {
             keep: keep.clone(),
         };
         self.export = Some((vexport::start(plan), replace, keep));
-        self.export_cancel = false;
+        self.export_cancel = None;
     }
 
     /// Rouvre de quoi afficher et lire la vidéo (après un remplacement de l'original : depuis sa copie
@@ -708,7 +709,17 @@ impl MediaEdit {
         let secs = job.started.elapsed().as_secs_f32();
         // temps restant : une fois l'export bien lancé
         let left = (k > 0.03 && secs > 2.0).then(|| secs / k * (1.0 - k));
-        let cancelling = self.export_cancel;
+        // annulé mais pas de réponse au bout de 4 s (Windows qui ne rend pas la main en finissant le
+        // fichier) : on n'attend plus. L'export, s'il se termine plus tard, voit qu'il est annulé et ne
+        // touche à rien (l'original reste en place)
+        if self.export_cancel.is_some_and(|t| t.elapsed() > Duration::from_secs(4)) {
+            log("video export: no answer 4 s after cancelling, no longer waited for");
+            self.export = None;
+            self.export_cancel = None;
+            self.reopen_live();
+            return None;
+        }
+        let cancelling = self.export_cancel.is_some();
         let mut cancel = false;
         let title = if cancelling { tr("Annulation…") } else { tr("Export de la vidéo…") };
         crate::gallery::ui_kit::dialog(ctx, "video_export_progress", icons::VIDEO, acc, title, false, |ui| {
@@ -732,7 +743,7 @@ impl MediaEdit {
         });
         if cancel {
             job.cancel();
-            self.export_cancel = true;
+            self.export_cancel = Some(Instant::now());
         }
         ctx.request_repaint_after(Duration::from_millis(250));
         None

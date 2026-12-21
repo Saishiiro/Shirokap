@@ -36,14 +36,19 @@ impl App {
                 editor::Exit::Close => self.editor = None,
                 editor::Exit::Saved(p) => {
                     // l'éditeur reste ouvert (pour continuer, ou enregistrer encore dans un autre format) ;
-                    // en le fermant, la visionneuse montre le dernier fichier enregistré
+                    // en le fermant, on revient là où on était (la visionneuse de la même capture, ou la
+                    // grille) : la liste change (un fichier de plus), la capture affichée est retrouvée par
+                    // son chemin
                     self.thumbs.remove(&p);
                     self.durs.remove(&p); // une vidéo remplacée n'a plus la même durée
                     self.full = None;
                     self.gif_play = None;
+                    let shown = self.view.and_then(|v| self.items.get(v)).map(|i| i.path.clone());
                     self.items = list_items(&self.cfg.save_dir);
-                    self.view = self.items.iter().position(|i| i.path == p);
+                    self.view = shown.and_then(|s| self.items.iter().position(|i| i.path == s));
+                    self.shown_view = self.view; // (pas d'animation d'ouverture ou de fermeture)
                     self.view_dir = 0.0;
+                    self.thumb_rects.clear(); // les places de la grille ne correspondent plus
                     let what = if is_gif(&p) {
                         tr("GIF enregistré")
                     } else if is_video(&p) {
@@ -327,6 +332,12 @@ impl App {
                     ui.spacing_mut().item_spacing = vec2(gap, gap);
                     for &i in idxs {
                         let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), Sense::click());
+                        // la capture qu'on vient de quitter dans la visionneuse : amenée à l'écran (elle y
+                        // retourne en volant)
+                        if self.bring_back == Some(i) {
+                            self.bring_back = None;
+                            ui.scroll_to_rect(rect, None);
+                        }
                         if !ui.is_rect_visible(rect) {
                             continue; // chargement paresseux : seulement ce qu'on voit
                         }

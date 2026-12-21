@@ -4,8 +4,9 @@
 //!
 //! Le son, s'il n'est pas modifié (vitesse normale), est recopié tel quel, comme le fait FFmpeg (« copie
 //! de flux ») : ses paquets AAC (21 à 23 ms chacun) sont gardés ou enlevés, sans être décodés, donc sans
-//! aucune perte et au même poids que l'original. Sinon (ou si Windows refuse la copie), il est décodé
-//! puis réencodé, coupé à l'échantillon près avec un fondu de 5 ms à chaque coupe (pas de « clic »).
+//! aucune perte et au même poids que l'original (`mp4audio.rs`, sans passer par l'écriture MP4 de
+//! Windows). Sinon (ou si le résultat ne se relit pas), il est décodé puis réencodé, coupé à
+//! l'échantillon près avec un fondu de 5 ms à chaque coupe (pas de « clic »).
 //!
 //! Toutes les pistes audio sont gardées, dans l'ordre du fichier (le mélange d'abord) : le MP4 de
 //! Windows n'en accepte qu'une, les autres sont écrites chacune dans un fichier à part puis ajoutées
@@ -23,7 +24,7 @@ use std::{
 };
 use windows::{
     core::{GUID, HSTRING},
-    Win32::{Media::MediaFoundation::*, System::Com::CoTaskMemFree},
+    Win32::{Media::MediaFoundation::*, System::Com::CoTaskMemFree, System::Variant::VARIANT},
 };
 
 /// Le format de la vidéo.
@@ -95,7 +96,7 @@ pub fn bitrate(src: &Path, from: Option<Codec>, to: Codec) -> u32 {
         (Some(Codec::Av1), Codec::H264) => 1.7,
         _ => 1.0,
     };
-    (base * k).clamp(500_000.0, 150_000_000.0) as u32
+    (base * k).clamp(250_000.0, 150_000_000.0) as u32
 }
 
 /// Ce qu'il faut exporter : la source, la destination (une copie, ou l'original à remplacer), les
@@ -170,7 +171,18 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
         }
         tries.push((Codec::H264, p.h264_bitrate, false));
         let main = tmp(0);
-        let (mut i, mut copy) = (0, p.copy_audio);
+        let (mut i, mut copy, mut boost) = (0, p.copy_audio, true);
+        // le son recopié : les pistes de la source (sinon : décodé et réencodé)
+        let mut sources = None;
+        if copy {
+            match crate::mp4audio::tracks(&p.src) {
+                Ok(t) => sources = Some(t),
+                Err(e) => {
+                    log(&format!("video export: sound not copied as is ({e}), re-encoded"));
+                    copy = false;
+                }
+            }
+        }
         let n_audio = loop {
             let (codec, bitrate, hw) = tries[i];
             // (dans le journal, pour comprendre un résultat inattendu)
@@ -186,11 +198,42 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                 if p.clip { ", clip" } else { "" }
             ));
             let mut started = false;
-            let r = unsafe { encode(p, codec, bitrate, hw, copy, &tmp, &mut temps, &mut started, progress, cancel) };
+            let r = unsafe { encode(p, codec, bitrate, hw, !copy, boost, &tmp, &mut temps, &mut started, progress, cancel) };
             let r = r.and_then(|(n, (fw, fh))| {
+                // le son recopié : un fichier par piste, ajoutés à la vidéo
+                let n = match sources.as_ref().filter(|_| copy) {
+                    Some(tracks) => {
+                        for (k, t) in tracks.iter().enumerate() {
+                            let kept = pick_packets(&t.packets, p.t0, &p.pieces);
+                            let path = tmp(1 + k);
+                            temps.push(path.clone());
+                            crate::mp4audio::write(&p.src, t, &kept, &path).map_err(|e| format!("audio copy: {e}"))?;
+                            let kb = |b: f64| b * 8.0 / 1000.0;
+                            let bytes = |it: &mut dyn Iterator<Item = u32>| it.map(f64::from).sum::<f64>();
+                            let secs: f64 = t.packets.iter().map(|x| x.dur).sum();
+                            log(&format!(
+                                "video export: audio track {k}: {} of {} packets copied as is ({:.0} kb/s)",
+                                kept.len(),
+                                t.packets.len(),
+                                if secs > 0.0 { kb(bytes(&mut t.packets.iter().map(|x| x.size))) / secs } else { 0.0 }
+                            ));
+                        }
+                        tracks.len()
+                    }
+                    None => n,
+                };
                 // les pistes séparées (son du PC, micro) : ajoutées après le mélange
                 let extras: Vec<&Path> = temps.iter().skip(1).map(PathBuf::as_path).collect();
                 crate::mp4join::add_tracks(&main, &extras).map_err(|e| format!("tracks: {e}"))?;
+                // le débit de la première image ramené ensuite : vérifié (un encodeur qui l'aurait gardé
+                // donnerait un fichier bien plus lourd ; alors de nouveau, sans)
+                let secs = p.pieces.iter().map(|&(a, b)| (b - a) as f64).sum::<f64>() / 1000.0;
+                if let Some(avg) = crate::mp4tracks::video_bitrate(&main) {
+                    log(&format!("video export: result's video {} kb/s for {} kb/s aimed", avg / 1000, bitrate / 1000));
+                    if boost && secs >= 5.0 && avg as f64 > bitrate as f64 * 2.5 {
+                        return Err(format!("boost: result at {} kb/s for {} kb/s", avg / 1000, bitrate / 1000));
+                    }
+                }
                 // la taille des images dans l'index (l'écriture de Windows y met parfois celle, arrondie,
                 // de l'encodeur)
                 match crate::mp4tracks::fix_video_size(&main, fw, fh) {
@@ -211,9 +254,10 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                     log(&format!("video export: result's first frames {} KB; the original's biggest frame {:.1} KB", first.join(", "), src.iter().max().copied().unwrap_or(0) as f64 / 1000.0));
                 }
                 // le son recopié se lit bien (sinon : réencodé, plus bas)
-                if copy && !unsafe { audio_plays(&main) } {
+                if copy && n > 0 && !unsafe { audio_plays(&main) } {
                     return Err("audio copy: the sound written does not play".into());
                 }
+                log("video export: file complete");
                 Ok(n)
             });
             match r {
@@ -221,9 +265,14 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                 Err(e) if e == CANCELLED => return Err(e),
                 // Windows refuse le son recopié, ou le fichier ne se termine pas avec : de nouveau, le
                 // son réencodé (comme avant)
-                Err(e) if copy && (e.starts_with("audio copy") || e.starts_with("begin") || e.starts_with("finalize") || e.starts_with("tracks")) => {
+                Err(e) if copy && (e.starts_with("audio copy") || e.starts_with("tracks")) => {
                     log(&format!("video export: with the sound copied as is: {e}; again with the sound re-encoded"));
                     copy = false;
+                }
+                // l'encodeur a gardé le débit du départ : de nouveau, sans
+                Err(e) if boost && e.starts_with("boost") => {
+                    log(&format!("video export: {e}; again without the higher bitrate for the first image"));
+                    boost = false;
                 }
                 Err(e) if !started && i + 1 < tries.len() => {
                     log(&format!("video export: {} {} could not start ({e}), next try", codec.name(), if hw { "(graphics card allowed)" } else { "(Windows encoder)" }));
@@ -240,6 +289,10 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
         }
         if p.clip {
             mark_clip(&main).map_err(|e| format!("clip mark: {e}"))?;
+        }
+        // annulé pendant la fin (l'éditeur a peut-être déjà fermé la fenêtre) : rien ne change
+        if cancel.load(Ordering::Acquire) {
+            return Err(CANCELLED.into());
         }
         match &p.keep {
             Some(k) => {
@@ -314,23 +367,8 @@ unsafe fn pcm_type(r: &IMFSourceReader, s: u32) -> Option<IMFMediaType> {
     r.GetCurrentMediaType(s).ok()
 }
 
-/// Le format d'origine d'un flux audio, s'il peut être recopié tel quel : de l'AAC en paquets bruts (ce
-/// qu'un MP4 contient), avec sa description (que le fichier écrit reprend). Le flux est alors lu sans
-/// être décodé.
-unsafe fn aac_as_is(r: &IMFSourceReader, s: u32) -> Option<IMFMediaType> {
-    let native = r.GetNativeMediaType(s, 0).ok()?;
-    let raw = native.GetUINT32(&MF_MT_AAC_PAYLOAD_TYPE).unwrap_or(0) == 0;
-    if native.GetGUID(&MF_MT_SUBTYPE).ok()? != MFAudioFormat_AAC || !raw || native.GetBlobSize(&MF_MT_USER_DATA).unwrap_or(0) == 0 {
-        return None;
-    }
-    r.SetCurrentMediaType(s, None, &native).ok()?;
-    let mt = MFCreateMediaType().ok()?;
-    native.CopyAllItems(&mt).ok()?;
-    Some(mt)
-}
-
 /// Chaque piste audio du fichier écrit se décode-t-elle (un premier morceau de son) ? Vérifié après une
-/// copie du son : Windows pourrait accepter des paquets qu'aucun lecteur ne relit.
+/// copie du son : Windows doit savoir relire ce qui a été recopié.
 unsafe fn audio_plays(path: &Path) -> bool {
     let Ok(r) = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None) else { return false };
     let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
@@ -537,20 +575,18 @@ unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, fir
     Ok(n)
 }
 
-/// La source ouverte pour l'export : la lecture, le numéro du flux vidéo et son format décodé, et pour
-/// chaque flux audio demandé son format lu et s'il est recopié tel quel (sinon : décodé en PCM ; None pour
-/// un flux qu'on ne sait pas décoder).
+/// La source ouverte pour l'export : la lecture, le numéro du flux vidéo et son format décodé, et le
+/// format décodé de chaque flux audio demandé (None pour un flux qu'on ne sait pas décoder).
 struct Source {
     r: IMFSourceReader,
     vs: u32,
     vin: IMFMediaType,
-    pcms: Vec<Option<(IMFMediaType, bool)>>,
+    pcms: Vec<Option<IMFMediaType>>,
 }
 
 /// Ouvre la source : la vidéo décodée en NV12 (ce que les encodeurs prennent) à sa taille et sa cadence,
-/// et les flux audio `audio` (numéro, recopié tel quel si possible) en AAC d'origine ou en PCM 16 bits.
-/// Rouverte si la lecture échoue en route.
-unsafe fn open_source(src: &Path, audio: &[(u32, bool)]) -> Result<Source, String> {
+/// et les flux audio `audio` en PCM 16 bits. Rouverte si la lecture échoue en route.
+unsafe fn open_source(src: &Path, audio: &[u32]) -> Result<Source, String> {
     let mut attrs = None;
     MFCreateAttributes(&mut attrs, 1).map_err(hr("attributes"))?;
     let attrs = attrs.ok_or("attributes")?;
@@ -573,12 +609,9 @@ unsafe fn open_source(src: &Path, audio: &[(u32, bool)]) -> Result<Source, Strin
     let vin = r.GetCurrentMediaType(vs).map_err(hr("video type"))?;
     let pcms = audio
         .iter()
-        .map(|&(s, copy)| {
+        .map(|&s| {
             let _ = r.SetStreamSelection(s, true);
-            match copy.then(|| aac_as_is(&r, s)).flatten() {
-                Some(mt) => Some((mt, true)),
-                None => pcm_type(&r, s).map(|mt| (mt, false)),
-            }
+            pcm_type(&r, s)
         })
         .collect();
     Ok(Source { r, vs, vin, pcms })
@@ -592,69 +625,80 @@ unsafe fn seek_to(r: &IMFSourceReader, secs: f64) {
 
 /// Réglages de l'encodeur vidéo : débit moyen (débit variable limité, sinon constant), plafond (`peak` :
 /// celui de l'original sur une seconde, ramené au nouveau format), une image clé toutes les `gop`
-/// images, mémoire tampon pleine au départ et qualité minimale. Sans réglage explicite, certains
-/// encodeurs de carte graphique visent une qualité et donnent un fichier deux fois plus lourd ; sans les
-/// deux derniers, un encodeur de carte graphique donnait à la toute première image, sur une vidéo au
-/// débit moyen faible (bureau immobile), une poignée d'octets : une image très floue, nette quelques
-/// images plus loin. Ce que l'encodeur a vraiment pris est noté dans le journal.
-unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, peak: u32, gop: u32, codec: Codec) {
-    use windows::core::Interface;
-    use windows::Win32::System::Variant::VARIANT;
-    let mut api: *mut core::ffi::c_void = std::ptr::null_mut();
-    if w.GetServiceForStream(stream, &GUID::zeroed(), &ICodecAPI::IID, &mut api).is_err() || api.is_null() {
+/// images et une grande mémoire tampon. Sans réglage explicite, certains encodeurs de carte graphique
+/// visent une qualité et donnent un fichier deux fois plus lourd. `start` : le débit moyen pour la toute
+/// première image, plus haut (voir `boost_rate`), ramené à `bitrate` ensuite (`restore_rate`). Renvoie le
+/// plafond donné. Ce que l'encodeur a vraiment pris est noté dans le journal.
+unsafe fn rate_control(w: &IMFSinkWriter, stream: u32, bitrate: u32, start: u32, peak: u32, gop: u32) -> u32 {
+    let Some(api) = codec_api(w, stream) else {
         log("video export: no encoder settings (rate control left to the encoder)");
-        return;
-    }
-    let api = ICodecAPI::from_raw(api);
+        return 0;
+    };
     let set = |key: &GUID, v: u32| api.SetValue(key, &VARIANT::from(v)).is_ok();
     let max = peak.max(bitrate.saturating_mul(3) / 2).min(150_000_000);
     let vbr = set(&CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32);
     if vbr {
-        set(&CODECAPI_AVEncCommonMaxBitRate, max);
+        set(&CODECAPI_AVEncCommonMaxBitRate, max.max(start.saturating_mul(3) / 2).min(150_000_000));
     } else {
         set(&CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_CBR.0 as u32);
     }
-    set(&CODECAPI_AVEncCommonMeanBitRate, bitrate);
+    set(&CODECAPI_AVEncCommonMeanBitRate, start);
     set(&CODECAPI_AVEncMPVGOPSize, gop);
-    // mémoire tampon : deux secondes au débit le plus haut, pleine dès le départ (la première image, une
-    // image clé, peut en prendre une bonne part)
-    let buffer = max.saturating_mul(2);
+    // mémoire tampon : deux secondes au débit le plus haut, pleine dès le départ si l'encodeur le permet
+    let buffer = max.max(start).saturating_mul(2);
     let buf_ok = set(&CODECAPI_AVEncCommonBufferSize, buffer);
     let level_ok = set(&CODECAPI_AVEncCommonBufferInLevel, buffer);
-    // qualité minimale : un plafond de quantification, dans l'échelle de l'encodeur (0 à 51 en H.264 et
-    // HEVC ; en AV1, 0 à 255 ou 0 à 63 selon l'encodeur)
-    let (mut lo, mut hi, mut step) = (VARIANT::default(), VARIANT::default(), VARIANT::default());
-    let range = api.GetParameterRange(&CODECAPI_AVEncVideoMaxQP, &mut lo, &mut hi, &mut step).ok().and_then(|_| Some((u32::try_from(&lo).ok()?, u32::try_from(&hi).ok()?)));
-    let qp = max_qp(codec, range.map(|r| r.1));
-    let qp_ok = set(&CODECAPI_AVEncVideoMaxQP, qp);
     let get = |key: &GUID| api.GetValue(key).ok().and_then(|v| u32::try_from(&v).ok());
     log(&format!(
-        "video export: encoder {}, rate control {:?}, mean {:?} kb/s, max {:?} kb/s, key frame every {:?} frames, buffer {} ({}), max QP {qp} ({}, now {:?}, range {:?})",
+        "video export: encoder {}, rate control {:?}, mean {:?} kb/s (then {} kb/s), max {:?} kb/s, key frame every {:?} frames, buffer {} ({})",
         encoder_name(w, stream).unwrap_or_else(|| "?".into()),
         get(&CODECAPI_AVEncCommonRateControlMode),
         get(&CODECAPI_AVEncCommonMeanBitRate).map(|b| b / 1000),
+        bitrate / 1000,
         get(&CODECAPI_AVEncCommonMaxBitRate).map(|b| b / 1000),
         get(&CODECAPI_AVEncMPVGOPSize),
         buffer / 1000,
         if buf_ok && level_ok { "ok" } else if buf_ok { "size only" } else { "refused" },
-        if qp_ok { "ok" } else { "refused" },
-        get(&CODECAPI_AVEncVideoMaxQP),
-        range
     ));
+    max
 }
 
-/// Le plafond de quantification (plus haut : image plus floue) : de quoi garder une image nette même
-/// quand le débit visé est très bas (bureau immobile), sans empêcher l'encodeur de tenir le débit
-/// ailleurs. `top` : le plus haut que l'encodeur annonce (son échelle).
-fn max_qp(codec: Codec, top: Option<u32>) -> u32 {
-    // (un enregistrement de la carte graphique en qualité constante est bien en dessous : le plafond ne
-    // joue que là où le débit visé affamerait l'image, la toute première surtout)
-    match (codec, top) {
-        // AV1 en 0 à 255 (l'échelle du format) ou en 0 à 63 (celle de certains encodeurs)
-        (Codec::Av1, Some(t)) if t <= 63 => 24,
-        (Codec::Av1, _) => 96,
-        // H.264 et HEVC : 0 à 51
-        _ => 30,
+/// Les réglages de l'encodeur du flux `stream` (None : il n'en a pas).
+unsafe fn codec_api(w: &IMFSinkWriter, stream: u32) -> Option<ICodecAPI> {
+    use windows::core::Interface;
+    let mut api: *mut core::ffi::c_void = std::ptr::null_mut();
+    if w.GetServiceForStream(stream, &GUID::zeroed(), &ICodecAPI::IID, &mut api).is_err() || api.is_null() {
+        return None;
+    }
+    Some(ICodecAPI::from_raw(api))
+}
+
+/// Le débit moyen pour la toute première image. Un encodeur de carte graphique démarre « à froid » : à un
+/// débit moyen bas (bureau immobile, enregistré en qualité constante), il donnait à la première image une
+/// poignée d'octets (une image très floue, nette une dizaine d'images plus loin), alors que les images
+/// clés suivantes étaient normales. Le temps de cette image, il reçoit le débit d'une vidéo bien nette de
+/// cette taille (5 Mb/s en 1080p à 60 images par seconde) ; rien ne change quand le débit visé est déjà
+/// au-dessus (sinon les images suivantes, en mouvement, paieraient le surplus).
+fn boost_rate(bitrate: u32, (w, h): (u32, u32), fps: f64) -> u32 {
+    let sharp = (0.04 * w as f64 * h as f64 * fps).min(150e6) as u32;
+    bitrate.max(sharp)
+}
+
+/// Ramène le débit moyen à `bitrate` (et le plafond à `max`) après la première image. Err si l'encodeur
+/// le refuse ou garde l'autre : le reste de la vidéo serait trop lourd (l'export recommence alors sans).
+unsafe fn restore_rate(w: &IMFSinkWriter, stream: u32, bitrate: u32, max: u32) -> Result<(), String> {
+    let api = codec_api(w, stream).ok_or("boost: no encoder settings")?;
+    if api.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &VARIANT::from(bitrate)).is_err() {
+        return Err("boost: the encoder refused to lower its bitrate".into());
+    }
+    if max > 0 {
+        let _ = api.SetValue(&CODECAPI_AVEncCommonMaxBitRate, &VARIANT::from(max));
+    }
+    let now = api.GetValue(&CODECAPI_AVEncCommonMeanBitRate).ok().and_then(|v| u32::try_from(&v).ok());
+    log(&format!("video export: bitrate back to {} kb/s after the first image (encoder: {:?} kb/s)", bitrate / 1000, now.map(|b| b / 1000)));
+    match now {
+        Some(b) if b != bitrate => Err(format!("boost: the encoder kept {} kb/s", b / 1000)),
+        _ => Ok(()),
     }
 }
 
@@ -718,8 +762,19 @@ struct Track {
     /// où en est la lecture de ce flux (ms depuis la première image), fini
     at: f64,
     done: bool,
-    /// son recopié tel quel : où en est la copie (sinon décodé et réencodé)
-    copy: Option<Copied>,
+}
+
+/// Copie du son : les paquets gardés d'une piste (`packets` : début et durée en secondes, temps du film)
+/// et leur place dans le résultat (secondes). `t0` : l'instant de la première image de la vidéo.
+fn pick_packets(packets: &[crate::mp4audio::Packet], t0: f64, pieces: &[(u32, u32)]) -> Vec<(usize, f64)> {
+    let mut out_at = Vec::with_capacity(pieces.len());
+    let mut acc = 0.0f64;
+    for &(a, b) in pieces {
+        out_at.push(acc);
+        acc += (b - a) as f64;
+    }
+    let mut c = Copied::default();
+    packets.iter().enumerate().filter_map(|(k, x)| keep_packet(&mut c, pieces, &out_at, (x.start - t0) * 1000.0, x.dur * 1000.0).map(|at| (k, at / 1000.0))).collect()
 }
 
 /// Copie du son : le morceau en cours, et jusqu'où le son est écrit dans le résultat (ms).
@@ -758,16 +813,16 @@ fn keep_packet(c: &mut Copied, pieces: &[(u32, u32)], out_at: &[f64], ps: f64, p
     }
 }
 
-/// Décode et réencode en `codec` à `bitrate` (le son : recopié tel quel si `copy`). Écrit le fichier
-/// principal (`tmp(0)` : la vidéo et le mélange) et une piste audio de plus par fichier (`tmp(1)`…),
-/// notés dans `temps`. `started` : les encodeurs ont démarré (une erreur avant, c'est qu'ils refusent ce
-/// format). Renvoie le nombre de pistes audio et la taille des images écrites.
+/// Décode et réencode en `codec` à `bitrate` ; le son aussi si `audio` (sinon : la vidéo seule, le son est
+/// recopié à part). `boost` : un débit plus haut pour la toute première image (voir `rate_control`).
+/// Écrit le fichier principal (`tmp(0)` : la vidéo et le mélange) et une piste audio de plus par fichier
+/// (`tmp(1)`…), notés dans `temps`. `started` : les encodeurs ont démarré (une erreur avant, c'est qu'ils
+/// refusent ce format). Renvoie le nombre de pistes audio et la taille des images écrites.
 #[allow(clippy::too_many_arguments)]
-unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp: &dyn Fn(usize) -> PathBuf, temps: &mut Vec<PathBuf>, started: &mut bool, progress: &AtomicU32, cancel: &AtomicBool) -> Result<(usize, (u32, u32)), String> {
+unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, boost: bool, tmp: &dyn Fn(usize) -> PathBuf, temps: &mut Vec<PathBuf>, started: &mut bool, progress: &AtomicU32, cancel: &AtomicBool) -> Result<(usize, (u32, u32)), String> {
     crate::vdec::init();
-    let order = crate::vdec::audio_order(&p.src);
-    let streams: Vec<(u32, bool)> = order.iter().map(|&s| (s, copy)).collect();
-    let Source { mut r, vs, vin, pcms } = open_source(&p.src, &streams)?;
+    let order = if audio { crate::vdec::audio_order(&p.src) } else { Vec::new() };
+    let Source { mut r, vs, vin, pcms } = open_source(&p.src, &order)?;
     let rate = vin.GetUINT64(&MF_MT_FRAME_RATE).ok().map(|v| ((v >> 32) as u32, v as u32)).filter(|&(n, d)| n > 0 && d > 0).unwrap_or((60, 1));
     let frame_dur = (1e7 * rate.1 as f64 / rate.0 as f64) as i64;
     let decoded = vin.GetUINT64(&MF_MT_FRAME_SIZE).map_err(hr("video size"))?;
@@ -847,7 +902,11 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
         Some(pk) if src_avg > 0.0 => (pk as f64 * bitrate as f64 / src_avg * 1.1).min(150e6) as u32,
         _ => 0,
     };
-    rate_control(&w, vi, bitrate, peak, ((rate.0 as f64 / rate.1 as f64) * 2.0).round().max(1.0) as u32, codec);
+    let fps = rate.0 as f64 / rate.1 as f64;
+    let start = if boost { boost_rate(bitrate, (fw as u32, fh as u32), fps) } else { bitrate };
+    let max = rate_control(&w, vi, bitrate, start, peak, (fps * 2.0).round().max(1.0) as u32);
+    // le débit de la première image, à ramener ensuite : images écrites depuis
+    let mut boosted = (start != bitrate && max > 0).then_some(0u32);
 
     // les pistes audio dans l'ordre du fichier : la première avec la vidéo, chacune des autres à part
     let mut tracks: Vec<Track> = Vec::new();
@@ -855,7 +914,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
     // qu'il ne faut (un micro presque muet à 192 kb/s pesait plus que l'image)
     let src_audio = crate::mp4tracks::audio_tracks(&p.src, 3000).filter(|f| f.len() == order.len());
     for (k, (&s, pcm)) in order.iter().zip(pcms).enumerate() {
-        let Some((pcm, copied)) = pcm else {
+        let Some(pcm) = pcm else {
             log(&format!("video export: audio stream {s} not decodable, left out"));
             let _ = r.SetStreamSelection(s, false);
             continue;
@@ -872,22 +931,13 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
         let sr = pcm.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).unwrap_or(48000) as f64;
         // un paquet AAC : 1024 échantillons
         let src_bps = src_audio.as_ref().and_then(|f| f.get(k)).map(|t| &t.1).filter(|s| !s.is_empty()).map(|s| s.iter().map(|&x| x as f64).sum::<f64>() / s.len() as f64 * 8.0 * sr / 1024.0);
-        let out = if copied {
-            // les paquets d'origine, tels quels : pas d'encodeur (même format à l'entrée et à la sortie)
-            log(&format!("video export: audio track {k}: source {:.0} kb/s, copied as is", src_bps.unwrap_or(0.0) / 1000.0));
-            let out = aw.AddStream(&pcm).map_err(hr("audio copy"))?;
-            aw.SetInputMediaType(out, &pcm, None).map_err(hr("audio copy input"))?;
-            out
-        } else {
-            let bytes = aac_bytes(src_bps);
-            log(&format!("video export: audio track {k}: source {:.0} kb/s, exported at {} kb/s", src_bps.unwrap_or(0.0) / 1000.0, bytes * 8 / 1000));
-            let out = aw.AddStream(&aac_type(&pcm, bytes).map_err(hr("audio out"))?).map_err(hr("audio encoder"))?;
-            aw.SetInputMediaType(out, &pcm, None).map_err(hr("audio encoder input"))?;
-            out
-        };
+        let bytes = aac_bytes(src_bps);
+        log(&format!("video export: audio track {k}: source {:.0} kb/s, exported at {} kb/s", src_bps.unwrap_or(0.0) / 1000.0, bytes * 8 / 1000));
+        let out = aw.AddStream(&aac_type(&pcm, bytes).map_err(hr("audio out"))?).map_err(hr("audio encoder"))?;
+        aw.SetInputMediaType(out, &pcm, None).map_err(hr("audio encoder input"))?;
         let rate = pcm.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).map_err(hr("audio type"))? as f64;
         let ch = pcm.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).map_err(hr("audio type"))?.max(1) as usize;
-        tracks.push(Track { stream: s, rate, ch, w: aw, out, at: f64::MIN, done: false, copy: copied.then(Copied::default) });
+        tracks.push(Track { stream: s, rate, ch, w: aw, out, at: f64::MIN, done: false });
     }
     w.BeginWriting().map_err(hr("begin"))?;
     for t in tracks.iter().skip(1) {
@@ -956,11 +1006,10 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
             let past = if errors >= 2 { v_at.max(0.0) + 1000.0 * (errors - 1) as f64 } else { behind };
             err_at = v_at;
             drop(r);
-            let pending: Vec<(u32, bool)> = tracks.iter().filter(|t| !t.done).map(|t| (t.stream, t.copy.is_some())).collect();
+            let pending: Vec<u32> = tracks.iter().filter(|t| !t.done).map(|t| t.stream).collect();
             let Source { r: nr, pcms: types, .. } = open_source(&p.src, &pending)?;
-            // chaque flux lu comme avant (recopié ou décodé)
-            if types.iter().zip(&pending).any(|(ty, &(_, c))| !matches!(ty, Some((_, copied)) if *copied == c)) {
-                return Err("read: audio not readable the same way after reopening".into());
+            if types.iter().any(Option::is_none) {
+                return Err("read: audio not decodable after reopening".into());
             }
             for t in tracks.iter().filter(|t| t.done) {
                 let _ = nr.SetStreamSelection(t.stream, false);
@@ -1002,6 +1051,17 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
                     // essaie autrement)
                     *started = true;
                     keep_up(&w, vi, &mut patient);
+                    // la première image encodée (ou trente envoyées, au cas où l'encodeur en garde
+                    // d'avance) : le débit visé, pour la suite
+                    if let Some(k) = boosted.as_mut() {
+                        *k += 1;
+                        let mut st = MF_SINK_WRITER_STATISTICS { cb: std::mem::size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
+                        let encoded = w.GetStatistics(vi, &mut st).is_ok() && st.qwNumSamplesEncoded >= 1;
+                        if encoded || *k >= 30 {
+                            boosted = None;
+                            restore_rate(&w, vi, bitrate, max)?;
+                        }
+                    }
                     if let Some(mix) = tracks.first().filter(|m| m.done) {
                         if t - ticked >= 10_000_000 {
                             let _ = w.SendStreamTick(mix.out, t);
@@ -1023,24 +1083,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
             }
         } else if let Some(t) = tracks.iter_mut().find(|t| t.stream == idx) {
             t.done |= eos;
-            let sample = sample.filter(|_| !t.done);
-            if let Some(s) = sample.as_ref().filter(|_| t.copy.is_some()) {
-                // son recopié : le paquet gardé ou non, tel quel
-                let ps = (ts as f64 / 1e7 - p.t0) * 1000.0;
-                let pd = s.GetSampleDuration().ok().filter(|&d| d > 0).map_or(1_024_000.0 / t.rate, |d| d as f64 / 1e4);
-                if let Some(at) = t.copy.as_mut().and_then(|c| keep_packet(c, &p.pieces, &out_at, ps, pd)) {
-                    let buf = s.ConvertToContiguousBuffer().map_err(hr("audio copy buffer"))?;
-                    let n = MFCreateSample().map_err(hr("audio copy sample"))?;
-                    n.AddBuffer(&buf).map_err(hr("audio copy sample"))?;
-                    n.SetSampleTime((at * 1e4).round().max(0.0) as i64).map_err(hr("audio copy sample"))?;
-                    n.SetSampleDuration((pd * 1e4).round() as i64).map_err(hr("audio copy sample"))?;
-                    t.w.WriteSample(t.out, &n).map_err(hr("audio copy write"))?;
-                }
-                t.at = t.at.max(ps + pd);
-                if t.at >= end || t.copy.as_ref().is_some_and(|c| c.piece >= p.pieces.len()) {
-                    t.done = true;
-                }
-            } else if let Some(s) = sample {
+            if let Some(s) = sample.filter(|_| !t.done) {
                 let buf = s.ConvertToContiguousBuffer().map_err(hr("audio buffer"))?;
                 let (mut ptr, mut len) = (std::ptr::null_mut(), 0u32);
                 buf.Lock(&mut ptr, None, Some(&mut len)).map_err(hr("audio buffer"))?;
@@ -1083,6 +1126,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, copy: bool, tmp
     }
     progress.store(1000, Ordering::Release);
     drop(r);
+    log("video export: all frames sent, finishing the file");
     w.Finalize().map_err(hr("finalize"))?;
     for t in tracks.iter().skip(1) {
         t.w.Finalize().map_err(hr("finalize audio"))?;
