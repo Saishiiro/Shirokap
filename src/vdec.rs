@@ -360,6 +360,10 @@ pub struct Player {
     path: std::path::PathBuf,
     /// l'horloge (base, since, rate), recopiée pour le fil de décodage
     clock: Arc<Mutex<Clock>>,
+    /// en lecture, mais l'horloge attend la première image après un déplacement (depuis cet instant) :
+    /// elle partait tout de suite, et le temps de décoder depuis l'image clé d'avant, la lecture prenait
+    /// de l'avance qu'il fallait ensuite rattraper (un gel d'autant plus long que la vitesse est grande)
+    starting: Option<Instant>,
 }
 
 /// Une piste audio du lecteur : jouée ou non, son volume, et le fil qui la joue quand elle l'est.
@@ -453,7 +457,7 @@ impl Player {
         let (duration, order) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
         let n = order.len();
         let tracks = order.into_iter().map(|stream| Track { stream, on: false, volume: 1.0, sound: None }).collect();
-        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock };
+        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock, starting: None };
         if n > 0 {
             p.set_track(0, true);
         }
@@ -461,7 +465,15 @@ impl Player {
     }
 
     pub fn playing(&self) -> bool {
-        self.since.is_some()
+        self.since.is_some() || self.starting.is_some()
+    }
+
+    /// L'horloge part (la première image après un déplacement est là), et le son avec.
+    fn start_clock(&mut self) {
+        self.starting = None;
+        self.since = Some(Instant::now());
+        self.share_clock();
+        self.to_sound(|| ACmd::Play(self.base, Instant::now()));
     }
 
     /// Recopie l'horloge pour le fil de décodage (après chaque changement de `base`, `since` ou `rate`).
@@ -482,15 +494,17 @@ impl Player {
     }
 
     pub fn play(&mut self) {
-        if self.since.is_some() {
+        if self.playing() {
             return;
         }
         if self.ended && self.pos() >= self.duration - 0.05 {
             self.seek(0.0); // fini : on recommence
         }
-        self.since = Some(Instant::now());
-        self.share_clock();
-        self.to_sound(|| ACmd::Play(self.base, Instant::now()));
+        if self.waiting {
+            self.starting = Some(Instant::now()); // l'image arrive : l'horloge partira avec elle
+        } else {
+            self.start_clock();
+        }
     }
 
     /// Envoie la même demande à chaque piste jouée.
@@ -514,7 +528,7 @@ impl Player {
 
     /// Joue ou coupe la piste `k` (son fil part ou s'arrête ; elle reprend à la position de lecture).
     pub fn set_track(&mut self, k: usize, on: bool) {
-        let (volume, playing, pos) = (self.volume, self.playing(), self.pos());
+        let (volume, playing, pos) = (self.volume, self.since.is_some(), self.pos());
         let Some(t) = self.tracks.get_mut(k) else { return };
         if on == t.on {
             return;
@@ -545,6 +559,7 @@ impl Player {
     pub fn pause(&mut self) {
         self.base = self.pos();
         self.since = None;
+        self.starting = None;
         self.share_clock();
         self.to_sound(|| ACmd::Pause);
     }
@@ -566,7 +581,8 @@ impl Player {
         if (rate - self.rate).abs() < 1e-9 {
             return;
         }
-        let playing = self.playing();
+        // (l'horloge qui attend sa première image partira à la nouvelle vitesse)
+        let playing = self.since.is_some();
         if playing {
             self.base = self.pos();
             self.since = Some(Instant::now());
@@ -600,9 +616,10 @@ impl Player {
         self.gen += 1;
         let _ = self.cmd.send(Cmd::Seek(t, self.gen, from));
         self.base = t;
-        if self.since.is_some() {
-            self.since = Some(Instant::now());
-            self.to_sound(|| ACmd::Play(t, Instant::now()));
+        // en lecture : l'horloge et le son s'arrêtent le temps que la première image arrive
+        if self.since.take().is_some() || self.starting.is_some() {
+            self.starting = Some(Instant::now());
+            self.to_sound(|| ACmd::Pause);
         }
         self.share_clock();
         self.pending = None;
@@ -612,6 +629,10 @@ impl Player {
 
     /// Met dans `tex` l'image due à la position de lecture. Vrai si l'image a changé.
     pub fn tick(&mut self, ctx: &egui::Context, tex: &mut egui::TextureHandle) -> bool {
+        // la première image tarde trop : l'horloge part quand même
+        if self.starting.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
+            self.start_clock();
+        }
         let now = self.pos();
         let mut show: Option<Frame> = None;
         loop {
@@ -626,9 +647,13 @@ impl Player {
                 Msg::Frame(g, _) if g != self.gen => {}
                 Msg::Frame(_, f) => {
                     if self.waiting {
-                        // première image après un déplacement : montrée tout de suite
+                        // première image après un déplacement : montrée tout de suite (en lecture,
+                        // l'horloge part avec elle)
                         self.waiting = false;
                         show = Some(f);
+                        if self.starting.is_some() {
+                            self.start_clock();
+                        }
                         if !self.playing() {
                             break;
                         }
@@ -641,6 +666,9 @@ impl Player {
                 }
                 Msg::End(g) if g == self.gen => {
                     self.ended = true;
+                    if self.starting.is_some() {
+                        self.start_clock(); // pas d'image après ce déplacement : la fin s'en occupe
+                    }
                     break;
                 }
                 Msg::End(_) => {}
@@ -650,6 +678,7 @@ impl Player {
             if self.ended && self.pending.is_none() && now >= self.duration - 0.02 {
                 self.base = self.duration;
                 self.since = None; // fin de la vidéo : pause sur la dernière image
+                self.starting = None;
                 self.share_clock();
                 self.to_sound(|| ACmd::Pause);
             }

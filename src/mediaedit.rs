@@ -909,7 +909,13 @@ impl MediaEdit {
         match live.player.as_mut() {
             Some(pl) if self.playing => {
                 let t = live.t0 + an.start[self.cur] as f64 / 1000.0;
-                pl.seek_from(t, t - 0.0005);
+                // toujours sur l'image où le lecteur s'est arrêté : il repart de là, avec les images qu'il a
+                // déjà décodées (sans revenir à l'image clé d'avant, des centaines d'images plus tôt)
+                let next = an.start.get(self.cur + 1).map(|s| live.t0 + *s as f64 / 1000.0).unwrap_or(t + 0.1);
+                let p = pl.pos();
+                if !(p >= t - 0.0005 && p < next) {
+                    pl.seek_from(t, t - 0.0005);
+                }
                 pl.play();
                 live.stills.flush(); // les images gardées pour l'arrêt ne servent plus
             }
