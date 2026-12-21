@@ -146,6 +146,10 @@ fn bx(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
     v
 }
 
+/// Paquets par morceau du fichier écrit (environ 0,7 s de son), comme les autres logiciels : un seul
+/// morceau de plusieurs mégaoctets est permis mais inhabituel.
+const PER_CHUNK: usize = 32;
+
 /// Écrit dans `out` un MP4 avec une seule piste : les paquets `kept` de la piste `t` de `src`, chacun à
 /// sa place dans le résultat (`at`, secondes, dans l'ordre). Les paquets se suivent ; un écart (trou
 /// dans la source) allonge le paquet d'avant, un décalage au début devient un segment vide.
@@ -223,24 +227,42 @@ pub fn write(src: &Path, t: &Track, kept: &[(usize, f64)], out: &Path) -> io::Re
         stts.extend_from_slice(&c.to_be_bytes());
         stts.extend_from_slice(&d.to_be_bytes());
     }
-    let mut stsc = vec![0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1];
-    stsc.extend_from_slice(&(sizes.len() as u32).to_be_bytes());
-    stsc.extend_from_slice(&1u32.to_be_bytes());
+    // morceaux de `PER_CHUNK` paquets (le dernier : le reste), à la suite dans mdat
+    let n_chunks = sizes.len().div_ceil(PER_CHUNK);
+    let rest = sizes.len() % PER_CHUNK;
+    let mut groups = vec![(1u32, PER_CHUNK.min(sizes.len()) as u32)];
+    if rest > 0 && n_chunks > 1 {
+        groups.push((n_chunks as u32, rest as u32));
+    }
+    let mut stsc = vec![0, 0, 0, 0];
+    stsc.extend_from_slice(&(groups.len() as u32).to_be_bytes());
+    for (first, per) in groups {
+        stsc.extend_from_slice(&first.to_be_bytes());
+        stsc.extend_from_slice(&per.to_be_bytes());
+        stsc.extend_from_slice(&1u32.to_be_bytes());
+    }
     let mut stsz = vec![0u8; 8];
     stsz.extend_from_slice(&(sizes.len() as u32).to_be_bytes());
     for s in &sizes {
         stsz.extend_from_slice(&s.to_be_bytes());
     }
     let big = data_at + data.len() as u64 > u32::MAX as u64;
-    let chunk = if big {
-        let mut c = vec![0, 0, 0, 0, 0, 0, 0, 1];
-        c.extend_from_slice(&(data_at + 8).to_be_bytes());
-        bx(b"co64", &c)
-    } else {
-        let mut c = vec![0, 0, 0, 0, 0, 0, 0, 1];
-        c.extend_from_slice(&(data_at as u32).to_be_bytes());
-        bx(b"stco", &c)
-    };
+    let mut starts = Vec::with_capacity(n_chunks);
+    let mut at = if big { data_at + 8 } else { data_at };
+    for c in sizes.chunks(PER_CHUNK) {
+        starts.push(at);
+        at += c.iter().map(|&s| s as u64).sum::<u64>();
+    }
+    let mut c = vec![0, 0, 0, 0];
+    c.extend_from_slice(&(starts.len() as u32).to_be_bytes());
+    for &o in &starts {
+        if big {
+            c.extend_from_slice(&o.to_be_bytes());
+        } else {
+            c.extend_from_slice(&(o as u32).to_be_bytes());
+        }
+    }
+    let chunk = bx(if big { b"co64" } else { b"stco" }, &c);
     let stbl = [t.stsd.clone(), bx(b"stts", &stts), bx(b"stsc", &stsc), bx(b"stsz", &stsz), chunk].concat();
     let dinf = bx(b"dinf", &bx(b"dref", &[&[0u8, 0, 0, 0, 0, 0, 0, 1][..], &bx(b"url ", &[0, 0, 0, 1])].concat()));
     let minf = bx(b"minf", &[bx(b"smhd", &[0u8; 8]), dinf, bx(b"stbl", &stbl)].concat());

@@ -183,7 +183,7 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                 }
             }
         }
-        let n_audio = loop {
+        loop {
             let (codec, bitrate, hw) = tries[i];
             // (dans le journal, pour comprendre un résultat inattendu)
             log(&format!(
@@ -225,6 +225,12 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                 // les pistes séparées (son du PC, micro) : ajoutées après le mélange
                 let extras: Vec<&Path> = temps.iter().skip(1).map(PathBuf::as_path).collect();
                 crate::mp4join::add_tracks(&main, &extras).map_err(|e| format!("tracks: {e}"))?;
+                // une seule piste jouée par défaut, le mélange (les autres : au choix dans un lecteur) ;
+                // avant la vérification du son : plusieurs pistes actives d'un même groupe, c'est un
+                // fichier que des lecteurs refusent
+                if n > 1 {
+                    crate::mp4tracks::first_audio_only(&main).map_err(|e| format!("tracks: {e}"))?;
+                }
                 // le débit de la première image ramené ensuite : vérifié (un encodeur qui l'aurait gardé
                 // donnerait un fichier bien plus lourd ; alors de nouveau, sans)
                 let secs = p.pieces.iter().map(|&(a, b)| (b - a) as f64).sum::<f64>() / 1000.0;
@@ -253,15 +259,29 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                     let first: Vec<String> = out.iter().take(3).map(|b| format!("{:.1}", *b as f64 / 1000.0)).collect();
                     log(&format!("video export: result's first frames {} KB; the original's biggest frame {:.1} KB", first.join(", "), src.iter().max().copied().unwrap_or(0) as f64 / 1000.0));
                 }
-                // le son recopié se lit bien (sinon : réencodé, plus bas)
-                if copy && n > 0 && !unsafe { audio_plays(&main) } {
-                    return Err("audio copy: the sound written does not play".into());
+                // le son recopié se lit bien avec Windows (sinon : réencodé, plus bas). Le même test sur
+                // l'original, s'il échoue : un test qui échoue aussi sur l'original ne dit rien du son
+                // recopié (gardé alors)
+                if copy && n > 0 {
+                    if let Err(why) = unsafe { audio_plays(&main) } {
+                        log(&format!("video export: sound check of the result: {why}"));
+                        match unsafe { audio_plays(&p.src) } {
+                            Err(src) => log(&format!("video export: the same check fails on the original ({src}): not meaningful here, sound copied as is kept")),
+                            Ok(()) => {
+                                for (k, x) in temps.iter().skip(1).enumerate() {
+                                    let alone = unsafe { audio_plays(x) };
+                                    log(&format!("video export: copied track {k} on its own: {}", alone.err().unwrap_or_else(|| "plays".into())));
+                                }
+                                return Err(format!("audio copy: the sound written does not play ({why})"));
+                            }
+                        }
+                    }
                 }
                 log("video export: file complete");
                 Ok(n)
             });
             match r {
-                Ok(n) => break n,
+                Ok(_) => break,
                 Err(e) if e == CANCELLED => return Err(e),
                 // Windows refuse le son recopié, ou le fichier ne se termine pas avec : de nouveau, le
                 // son réencodé (comme avant)
@@ -284,9 +304,6 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                 let _ = std::fs::remove_file(t);
             }
         };
-        if n_audio > 1 {
-            crate::mp4tracks::first_audio_only(&main).map_err(|e| format!("tracks: {e}"))?;
-        }
         if p.clip {
             mark_clip(&main).map_err(|e| format!("clip mark: {e}"))?;
         }
@@ -367,26 +384,34 @@ unsafe fn pcm_type(r: &IMFSourceReader, s: u32) -> Option<IMFMediaType> {
     r.GetCurrentMediaType(s).ok()
 }
 
-/// Chaque piste audio du fichier écrit se décode-t-elle (un premier morceau de son) ? Vérifié après une
-/// copie du son : Windows doit savoir relire ce qui a été recopié.
-unsafe fn audio_plays(path: &Path) -> bool {
-    let Ok(r) = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None) else { return false };
+/// La piste audio jouée par défaut (la première) se décode-t-elle avec Windows (un premier morceau de
+/// son) ? Err : ce qui coince, en détail (pour le journal). Vérifié après une copie du son ; les autres
+/// pistes sont écrites de la même façon.
+unsafe fn audio_plays(path: &Path) -> Result<(), String> {
+    let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None).map_err(|e| format!("not opened ({e})"))?;
     let _ = r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
     for s in 0..64u32 {
         match r.GetNativeMediaType(s, 0) {
             Ok(mt) if mt.GetGUID(&MF_MT_MAJOR_TYPE).ok() == Some(MFMediaType_Audio) => {
-                if r.SetStreamSelection(s, true).is_err() || pcm_type(&r, s).is_none() {
-                    log(&format!("video export: audio stream {s} of the result: no decoder"));
-                    return false;
+                if r.SetStreamSelection(s, true).is_err() {
+                    return Err(format!("stream {s}: not selectable"));
                 }
+                if pcm_type(&r, s).is_none() {
+                    return Err(format!("stream {s}: no decoder"));
+                }
+                // ce que rend chaque lecture : drapeaux, taille (pour comprendre un échec)
+                let mut seen = Vec::new();
                 let mut heard = false;
                 for _ in 0..50 {
                     let (mut idx, mut flags, mut ts, mut sample) = (0u32, 0u32, 0i64, None);
                     if let Err(e) = r.ReadSample(s, 0, Some(&mut idx), Some(&mut flags), Some(&mut ts), Some(&mut sample)) {
-                        log(&format!("video export: audio stream {s} of the result does not decode ({e})"));
-                        return false;
+                        return Err(format!("stream {s}: read error ({e}) after {}", seen.join(" ")));
                     }
-                    if sample.is_some_and(|x| x.GetTotalLength().unwrap_or(0) > 0) {
+                    let len = sample.as_ref().map(|x| x.GetTotalLength().unwrap_or(0));
+                    if seen.len() < 6 {
+                        seen.push(format!("[stream {idx} flags {flags:#x} at {:.3} s, {len:?} bytes]", ts as f64 / 1e7));
+                    }
+                    if len.is_some_and(|n| n > 0) {
                         heard = true;
                         break;
                     }
@@ -395,16 +420,15 @@ unsafe fn audio_plays(path: &Path) -> bool {
                     }
                 }
                 if !heard {
-                    log(&format!("video export: audio stream {s} of the result: no sound decoded"));
-                    return false;
+                    return Err(format!("stream {s}: no sound decoded: {}", seen.join(" ")));
                 }
-                let _ = r.SetStreamSelection(s, false);
+                return Ok(());
             }
             Err(e) if e.code() == MF_E_INVALIDSTREAMNUMBER => break,
             _ => {}
         }
     }
-    true
+    Err("no audio stream".into())
 }
 
 /// Débit de l'AAC (octets par seconde) : le plus proche au-dessus de celui de la piste d'origine
@@ -677,10 +701,11 @@ unsafe fn codec_api(w: &IMFSinkWriter, stream: u32) -> Option<ICodecAPI> {
 /// débit moyen bas (bureau immobile, enregistré en qualité constante), il donnait à la première image une
 /// poignée d'octets (une image très floue, nette une dizaine d'images plus loin), alors que les images
 /// clés suivantes étaient normales. Le temps de cette image, il reçoit le débit d'une vidéo bien nette de
-/// cette taille (5 Mb/s en 1080p à 60 images par seconde) ; rien ne change quand le débit visé est déjà
-/// au-dessus (sinon les images suivantes, en mouvement, paieraient le surplus).
+/// cette taille (12 Mb/s en 1080p à 60 images par seconde : une première image d'environ 50 Ko, comme
+/// les images clés qui suivent ; à 5 Mb/s, elle restait un peu floue) ; rien ne change quand le débit
+/// visé est déjà au-dessus (sinon les images suivantes, en mouvement, paieraient le surplus).
 fn boost_rate(bitrate: u32, (w, h): (u32, u32), fps: f64) -> u32 {
-    let sharp = (0.04 * w as f64 * h as f64 * fps).min(150e6) as u32;
+    let sharp = (0.1 * w as f64 * h as f64 * fps).min(150e6) as u32;
     bitrate.max(sharp)
 }
 
