@@ -38,9 +38,9 @@ pub(crate) fn trim_num(v: f32) -> String {
 pub(crate) const RATES: [f32; 6] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0];
 
 /// Pilule de la vitesse de lecture dans `rr` (« ×1 » ; pleine de la couleur d'accent quand la vitesse
-/// n'est pas la normale) et son menu, qui s'ouvre au-dessus, `title` en tête. Vrai si la vitesse a changé.
+/// n'est pas la normale) et son menu, qui s'ouvre au-dessus. Vrai si la vitesse a changé.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rate_pill(ui: &mut egui::Ui, p: &egui::Painter, rr: Rect, id: egui::Id, rate: &mut f32, ready: bool, title: &str, tip: &str) -> bool {
+pub(crate) fn rate_pill(ui: &mut egui::Ui, p: &egui::Painter, rr: Rect, id: egui::Id, rate: &mut f32, ready: bool, tip: &str) -> bool {
     let resp = ui.interact(rr, id, if ready { Sense::click() } else { Sense::hover() });
     let v = ui.visuals().clone();
     let (acc, text) = (accent_of(&v), v.text_color());
@@ -65,9 +65,15 @@ pub(crate) fn rate_pill(ui: &mut egui::Ui, p: &egui::Painter, rr: Rect, id: egui
     let resp = if ui.memory(|m| m.is_popup_open(pop)) { resp } else { resp.on_hover_text(tip) };
     let mut out = false;
     egui::popup::popup_above_or_below_widget(ui, pop, &resp, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-        ui.set_min_width(170.0);
-        ui.label(egui::RichText::new(title).size(12.0).color(ui.visuals().weak_text_color()));
-        for r in RATES {
+        ui.set_min_width(200.0);
+        menu_title(ui, icons::SPEED, tr("Vitesse de lecture"));
+        // une vitesse hors de la liste (réglée par la vitesse finale) y prend sa place
+        let mut rates = RATES.to_vec();
+        if !rates.contains(rate) {
+            rates.push(*rate);
+            rates.sort_by(f32::total_cmp);
+        }
+        for r in rates {
             if menu_item(ui, "", &format!("×{}", trim_num(r)), *rate == r, "").clicked() && *rate != r {
                 *rate = r;
                 out = true;
@@ -235,7 +241,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     // la vitesse de lecture, avant les pistes (ou le son)
     let rate_right = if n > 1 { tb.x - 15.0 - 6.0 } else { bar.max.x - 50.0 - VOLUME_W - 35.0 - 6.0 };
     let rr = Rect::from_min_max(pos2(rate_right - 46.0, cy - 13.0), pos2(rate_right, cy + 13.0));
-    if rate_pill(ui, &p, rr, egui::Id::new(RATE_ID), rate, true, tr("Vitesse de lecture"), tr("Vitesse de lecture (le fichier garde sa vitesse)")) {
+    if rate_pill(ui, &p, rr, egui::Id::new(RATE_ID), rate, true, tr("Vitesse de lecture (le fichier garde sa vitesse)")) {
         pl.set_rate(*rate as f64);
     }
 

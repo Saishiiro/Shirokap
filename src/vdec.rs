@@ -464,6 +464,9 @@ pub struct Player {
     path: std::path::PathBuf,
     /// l'horloge (base, since, rate), recopiée pour le fil de décodage
     clock: Arc<Mutex<Clock>>,
+    /// durée d'une image (secondes), et le début de celle qu'on voit
+    frame: f64,
+    at: Option<f64>,
     /// l'éditeur : garder les pixels de l'image montrée (`pic`), pour y flouter une zone
     pub keep_pic: bool,
     pub pic: Option<Arc<ColorImage>>,
@@ -486,7 +489,7 @@ impl Player {
     /// `volume` : 0 (muet) à 1 (tel quel), réglable ensuite avec `set_volume`.
     pub fn open(path: &Path, volume: f32) -> Option<Player> {
         let (cmd, cmd_rx) = mpsc::channel::<Cmd>();
-        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, Vec<u32>, mpsc::Receiver<Msg>)>>();
+        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, f64, Vec<u32>, mpsc::Receiver<Msg>)>>();
         let path = path.to_path_buf();
         let path_decode = path.clone();
         let clock = Arc::new(Mutex::new(Clock { base: 0.0, since: None, rate: 1.0 }));
@@ -502,7 +505,7 @@ impl Player {
             // images décodées d'avance : trois à 60 par seconde, six à 120 (50 ms, de quoi absorber un à-coup)
             let (tx, rx) = mpsc::sync_channel::<Msg>(((r.fps / 20.0).round() as usize).clamp(3, 6));
             pace.what = format!("{} x {}, {:.0} fps", r.w, r.h, r.fps);
-            let _ = info_tx.send(Some((r.duration, unsafe { audio_order(&path) }, rx)));
+            let _ = info_tx.send(Some((r.duration, if r.fps > 0.0 { 1.0 / r.fps } else { 0.02 }, unsafe { audio_order(&path) }, rx)));
             let mut gen = 0u64;
             let mut skip_to = f64::MIN;
             let mut ended = false;
@@ -565,10 +568,10 @@ impl Player {
                 }
             }
         });
-        let (duration, order, rx) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
+        let (duration, frame, order, rx) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
         let n = order.len();
         let tracks = order.into_iter().map(|stream| Track { stream, on: false, volume: 1.0, sound: None }).collect();
-        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock, keep_pic: false, pic: None, starting: None };
+        let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock, frame, at: None, keep_pic: false, pic: None, starting: None };
         if n > 0 {
             p.set_track(0, true);
         }
@@ -716,8 +719,13 @@ impl Player {
     }
 
     pub fn seek(&mut self, secs: f64) {
-        // l'image affichée à cet instant peut avoir commencé un peu avant
-        self.seek_from(secs, secs - 0.02);
+        // l'image affichée à cet instant : elle a commencé avant, de moins que sa durée
+        self.seek_from(secs, secs - self.frame + 0.0005);
+    }
+
+    /// Début (secondes) de l'image qu'on voit.
+    pub fn shown_at(&self) -> Option<f64> {
+        self.at
     }
 
     /// Va à `secs`, et montre la première image qui commence à partir de `from` (l'éditeur vidéo : à
@@ -746,7 +754,9 @@ impl Player {
         }
         let now = self.pos();
         let mut show: Option<Frame> = None;
-        loop {
+        // en pause : une seule image après un déplacement, les suivantes attendent la reprise (les montrer
+        // faisait bouger l'image juste après le clic)
+        while self.playing() || self.waiting {
             let msg = match self.pending.take() {
                 Some(f) => Msg::Frame(self.gen, f),
                 None => match self.rx.try_recv() {
@@ -801,6 +811,7 @@ impl Player {
             Some(f) => {
                 // même taille : l'image est recopiée dans la texture existante (pas une nouvelle texture
                 // de 8 Mo réservée à chaque image, 60 fois par seconde, ce qui malmène le pilote graphique)
+                self.at = Some(f.pts);
                 let img = Arc::new(f.img);
                 if self.keep_pic {
                     self.pic = Some(img.clone());

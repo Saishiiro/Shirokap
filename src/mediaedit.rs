@@ -140,6 +140,8 @@ struct Live {
     rate: Option<f32>,
     /// le volume de chaque piste a été donné au lecteur
     tracks_set: bool,
+    /// où la lecture a mis la tête de lecture
+    ticked: usize,
     t0: f64,
     /// l'image affichée, et les annotations dessinées
     pic: paint::Pic,
@@ -662,7 +664,7 @@ impl MediaEdit {
         }
         let start = Arc::new(an.start.clone());
         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), v.t0), video::Thumbs::open(&self.src, start, v.t0));
-        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, tracks_set: false, t0: v.t0, pic: Default::default(), painted: Default::default() });
+        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, tracks_set: false, ticked: usize::MAX, t0: v.t0, pic: Default::default(), painted: Default::default() });
         // la miniature et l'image affichées sont redemandées
         self.tex_key = None;
     }
@@ -927,13 +929,13 @@ impl MediaEdit {
                 // déjà décodées (sans revenir à l'image clé d'avant, des centaines d'images plus tôt)
                 let next = an.start.get(self.cur + 1).map(|s| live.t0 + *s as f64 / 1000.0).unwrap_or(t + 0.1);
                 let p = pl.pos();
-                if !(p >= t - 0.0005 && p < next) {
+                if !(p >= t - 0.006 && p < next) {
                     pl.seek_from(t, t - 0.0005);
                 }
                 pl.play();
                 live.stills.flush(); // les images gardées pour l'arrêt ne servent plus
             }
-            Some(pl) => pl.pause(),
+            Some(_) => self.video_tick(&an), // le lecteur s'arrête
             None => self.playing = false, // pas de lecteur : la vidéo reste à l'arrêt
         }
     }
@@ -963,6 +965,14 @@ impl MediaEdit {
         if !self.playing {
             if pl.playing() {
                 pl.pause();
+                // la tête de lecture sur l'image qu'on voit : le lecteur la montre quelques millisecondes
+                // en avance, et l'image reculait d'un cran à la pause (sauf si on vient de se déplacer)
+                if let Some(at) = pl.shown_at().filter(|_| self.cur == live.ticked) {
+                    let k = frame_of(an, ((at - live.t0) * 1000.0).round().max(0.0) as u32 + 1);
+                    if k.abs_diff(self.cur) <= 2 && self.edit.piece_at(an.start[k]).is_some() {
+                        self.cur = k;
+                    }
+                }
             }
             return;
         }
@@ -981,6 +991,7 @@ impl MediaEdit {
         } else {
             self.cur = frame_of(an, t);
         }
+        live.ticked = self.cur;
     }
 
     /// Image suivante de la lecture (les passages enlevés sont sautés, le montage tourne en boucle).
@@ -1080,7 +1091,7 @@ impl MediaEdit {
                         let start = Arc::new(an.start.clone());
                         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), t0), video::Thumbs::open(&self.src, start, t0));
                         log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
-                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, tracks_set: false, t0, pic: Default::default(), painted: Default::default() });
+                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, tracks_set: false, ticked: usize::MAX, t0, pic: Default::default(), painted: Default::default() });
                     }
                     self.anim = Some(Arc::new(an));
                     self.loading = None;
@@ -1743,7 +1754,7 @@ impl MediaEdit {
         let rr = Rect::from_center_size(pos2(x + tw + 12.0 + rate_w / 2.0, bar.center().y), vec2(rate_w, 30.0));
         let p = ui.painter().clone();
         let id = ui.id().with("gif_rate");
-        crate::gallery::vplayer::rate_pill(ui, &p, rr, id, &mut self.rate, ready, tr("Lecture dans l'éditeur"), tr("Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)"));
+        crate::gallery::vplayer::rate_pill(ui, &p, rr, id, &mut self.rate, ready, tr("Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)"));
         if sound > 0.0 {
             // le fond du curseur se voit sur la pilule, quel que soit le thème
             let (changed, commit) = crate::gallery::vplayer::volume_control(ui, &p, bar.center().y, bar.right() - pad - 10.0, text.gamma_multiply(0.22), &mut self.vol, &mut self.muted);

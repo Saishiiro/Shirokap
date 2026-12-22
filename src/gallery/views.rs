@@ -716,7 +716,7 @@ impl App {
                         fwd5 = ui.add(egui::Button::new(icons::FWD_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5s en avant (L)")).clicked();
                         let (rr, _) = ui.allocate_exact_size(vec2(50.0, 26.0), Sense::hover());
                         let p = ui.painter().clone();
-                        rate_changed = vplayer::rate_pill(ui, &p, rr.shrink2(vec2(2.0, 0.0)), rate_id, &mut rate, true, tr("Vitesse de lecture"), tr("Vitesse de lecture (le fichier garde sa vitesse)"));
+                        rate_changed = vplayer::rate_pill(ui, &p, rr.shrink2(vec2(2.0, 0.0)), rate_id, &mut rate, true, tr("Vitesse de lecture (le fichier garde sa vitesse)"));
                     }
                     let (icon, tip) = if fs { (icons::EXIT_FULLSCREEN, tr("Quitter le plein écran (F11)")) } else { (icons::FULLSCREEN, tr("Plein écran (F11)")) };
                     full = ui.add(egui::Button::new(icon).min_size(vec2(34.0, 30.0))).on_hover_text(tip).clicked();

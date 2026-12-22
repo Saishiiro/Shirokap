@@ -582,14 +582,14 @@ impl Editor {
         if let Some(q) = self.pending {
             let sp = rect.min + q.to_vec2() * scale;
             p.circle_filled(sp, 3.0, Color32::WHITE);
-            p.text(sp, Align2::LEFT_TOP, &self.buf, bf(self.tsize * scale), rgb(self.col));
+            paint_op(&p, &Op::Text { pos: q, text: self.buf.clone(), col: self.col, size: self.tsize }, rect.min, scale);
             // barre clignotante juste après le texte saisi
             // la barre se place après les lettres situées avant le curseur du champ de saisie
             let prefix: String = self.buf.chars().take(self.caret_idx).collect();
             let g = ui.fonts(|f| f.layout_no_wrap(prefix, bf(self.tsize * scale), rgb(self.col)));
             ui.ctx().request_repaint_after(Duration::from_millis(280));
             if blink {
-                caret(&p, sp.x + g.size().x + 1.0, sp.y, self.tsize * scale * 1.2);
+                caret(&p, sp.x + g.size().x + 1.0, sp.y, line_h(self.tsize) * scale);
             }
         }
 
@@ -621,7 +621,7 @@ impl Editor {
                 if self.tool == Tool::Text && self.pending.is_none() {
                     ui.ctx().request_repaint_after(Duration::from_millis(280));
                     if blink {
-                        caret(&p, pos.x, pos.y, self.tsize * scale * 1.2);
+                        caret(&p, pos.x, pos.y, line_h(self.tsize) * scale);
                     }
                 }
             }

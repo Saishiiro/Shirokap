@@ -857,6 +857,17 @@ pub(crate) fn menu_item_colored(ui: &mut egui::Ui, icon: &str, label: &str, sele
     resp
 }
 
+/// Titre d'un menu : son icône et son nom, bien lisibles, au-dessus d'un trait.
+pub(crate) fn menu_title(ui: &mut egui::Ui, icon: &str, text: &str) {
+    let g = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(14.5, egui::FontFamily::Name("bold".into())), ui.visuals().text_color());
+    let (r, _) = ui.allocate_at_least(vec2(40.0 + g.size().x + 14.0, 38.0), Sense::hover());
+    let v = ui.visuals();
+    let y = r.min.y + 16.0;
+    ui.painter().text(pos2(r.min.x + 12.0, y), Align2::LEFT_CENTER, icon, FontId::proportional(16.0), v.text_color());
+    ui.painter().galley(pos2(r.min.x + 38.0, y - g.size().y / 2.0), g, v.text_color());
+    ui.painter().hline(r.min.x + 6.0..=r.min.x + r.width().max(ui.available_width()) - 6.0, r.max.y - 3.0, Stroke::new(1.0_f32, v.text_color().gamma_multiply(0.18)));
+}
+
 /// Petit titre de section dans un menu.
 pub(crate) fn menu_label(ui: &mut egui::Ui, text: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());

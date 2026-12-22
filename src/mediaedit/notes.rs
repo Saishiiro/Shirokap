@@ -3,7 +3,7 @@
 //! retoucher ou supprimer, avec le passage où on la voit (une barre sous la frise).
 
 use super::*;
-use crate::annot::{op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, Op, SHAPES};
+use crate::annot::{line_h, op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, Op, SHAPES};
 use crate::picker::{color_button, on_accent};
 
 /// Lignes de barres d'annotations sous la frise, leur place toujours prévue (au-delà, une barre de
@@ -575,7 +575,7 @@ impl MediaEdit {
             paint_op(&p, &Op::Text { pos: ty.pos, text: ty.buf.clone(), col, size }, o, s);
             let at = to_scr(ty.pos);
             p.circle_filled(at, 3.0, Color32::WHITE);
-            let below = pos2(at.x, at.y + (size * s * 1.25).max(18.0) + 6.0);
+            let below = pos2(at.x, at.y + (line_h(size) * s).max(18.0) + 6.0);
             let (mut ok, mut cancel) = (false, false);
             egui::Area::new(egui::Id::new("gif_text_input")).order(egui::Order::Foreground).fixed_pos(below).show(&ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {

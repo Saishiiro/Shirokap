@@ -199,14 +199,19 @@ pub(crate) fn pixelate(img: &mut RgbaImage, a: Pos2, b: Pos2) {
 
 // ---------- texte (police intégrée à egui, rasterisée avec ab_glyph) ----------
 
-/// Même police (Inter SemiBold) que celle rasterisée dans l'image finale.
+/// Une taille d'annotation est en points (à 96 par pouce, comme `px` la convertit) ; egui compte en pixels.
+pub(crate) const PT: f32 = 96.0 / 72.0;
+
+/// La police (Inter SemiBold) et la taille à l'écran d'un texte de taille `size` : les mêmes que dans l'image
+/// finale (sans la conversion, un texte qu'on tape ou qu'on déplace était un quart plus petit).
 pub(crate) fn bf(size: f32) -> FontId {
-    FontId::new(size, egui::FontFamily::Name("bold".into()))
+    FontId::new(size * PT, egui::FontFamily::Name("bold".into()))
 }
 
-/// Même échelle qu'egui : `em` = taille de la police en pixels (et non la hauteur totale ascendante + descendante).
+/// Échelle de la police pour une taille de `em` points (`PT` pixels chacun), et non la hauteur totale
+/// ascendante + descendante.
 pub(crate) fn px(font: &FontRef, em: f32) -> PxScale {
-    font.pt_to_px_scale(em).unwrap_or(PxScale::from(em * 1.21))
+    font.pt_to_px_scale(em).unwrap_or(PxScale::from(em * PT * 1.21))
 }
 
 pub(crate) fn text_w(font: &FontRef, size: f32, s: &str) -> f32 {
@@ -401,6 +406,8 @@ pub(crate) fn paint_op(p: &egui::Painter, op: &Op, o: Pos2, s: f32) {
             p.rect_stroke(r, 0.0, Stroke::new(1.0_f32, Color32::WHITE));
         }
         Op::Text { pos, text, col, size } => {
+            let sh = (*size / 16.0).round().max(1.0); // la même ombre que dans l'image finale
+            p.text(sp(*pos + vec2(sh, sh)), Align2::LEFT_TOP, text, bf(*size * s), Color32::from_black_alpha(140));
             p.text(sp(*pos), Align2::LEFT_TOP, text, bf(*size * s), rgb(*col));
         }
         Op::Step { pos, n, col, size } => {
@@ -523,13 +530,13 @@ fn seg_dist(q: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 
 /// Hauteur d'une ligne de texte de taille `size`, comme dans `draw_text`.
-fn line_h(size: f32) -> f32 {
+pub(crate) fn line_h(size: f32) -> f32 {
     match FontRef::try_from_slice(FONT) {
         Ok(f) => {
             let sf = f.as_scaled(px(&f, size));
             sf.ascent() - sf.descent() + sf.line_gap()
         }
-        Err(_) => size * 1.2,
+        Err(_) => size * PT * 1.2,
     }
 }
 
