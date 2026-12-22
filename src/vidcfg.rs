@@ -147,6 +147,12 @@ pub fn set_state(st: State) {
 }
 
 /// « 1:05 », « 12:30 », « 1:02:03 ».
+/// Durée d'une vidéo, comme l'affiche Windows : les secondes entamées ne comptent pas (2:00 pour 120,8 s).
+/// (Un cheveu sous la seconde compte : 119,99 s, c'est 2:00.)
+pub fn length(secs: f64) -> String {
+    clock((secs.max(0.0) + 0.02).floor() as u64)
+}
+
 pub fn clock(secs: u64) -> String {
     if secs >= 3600 {
         format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
@@ -168,6 +174,7 @@ mod tests {
         let n = Params { height: 0, ..p.clone() };
         assert_eq!(out_size(&n, (1366, 768)), (1366, 768));
         assert_eq!(clock(65), "1:05");
+        assert_eq!((length(120.9), length(119.99), length(119.5), length(0.0)), ("2:00".into(), "2:00".into(), "1:59".into(), "0:00".into()));
         assert_eq!(clock(3723), "1:02:03");
     }
 }

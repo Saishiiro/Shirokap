@@ -10,7 +10,7 @@ fn time_label(secs: f64) -> String {
 
 /// La durée : arrondie, comme sur la vignette et dans l'en-tête de la visionneuse.
 fn dur_label(secs: f64) -> String {
-    crate::vidcfg::clock(secs.max(0.0).round() as u64)
+    crate::vidcfg::length(secs)
 }
 
 /// Ce que la barre de lecture demande à la visionneuse.
@@ -110,12 +110,20 @@ pub(crate) const VOLUME_W: f32 = 70.0;
 /// Le son du lecteur, sur la ligne `cy` : le bouton muet (M), puis le curseur de volume, qui finit à
 /// `right`. `track` : le fond du curseur (il doit se voir sur la barre). Renvoie : le volume a changé (à
 /// appliquer tout de suite), et il est à garder dans les réglages (clic, fin d'un glisser).
-pub(crate) fn volume_control(ui: &mut egui::Ui, p: &egui::Painter, cy: f32, right: f32, track: Color32, vol: &mut u32, muted: &mut bool) -> (bool, bool) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn volume_control(ui: &mut egui::Ui, p: &egui::Painter, cy: f32, right: f32, track: Color32, vol: &mut u32, muted: &mut bool, none: Option<&str>) -> (bool, bool) {
     let ctx = ui.ctx().clone();
     let v = ui.visuals().clone();
     let acc = accent_of(&v);
     let (mut changed, mut commit) = (false, false);
     let slider = Rect::from_min_max(pos2(right - VOLUME_W, cy - 3.0), pos2(right, cy + 3.0));
+    // une vidéo sans aucun son : rien à régler, et pourquoi
+    if let Some(why) = none {
+        p.text(pos2(slider.min.x - 20.0, cy), Align2::CENTER_CENTER, icons::VOLUME_X, FontId::proportional(16.0), v.weak_text_color().gamma_multiply(0.7));
+        p.rect_filled(slider, 3.0, track);
+        ui.interact(Rect::from_min_max(pos2(slider.min.x - 35.0, cy - 15.0), pos2(right + 6.0, cy + 15.0)), egui::Id::new("video_no_sound"), Sense::hover()).on_hover_text(why);
+        return (false, false);
+    }
     let silent = *muted || *vol == 0;
     let vol_icon = if silent {
         icons::VOLUME_X
@@ -225,7 +233,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     if round_btn(ui, &p, pos2(bar.max.x - 25.0, cy), "video_full", fs_icon, fs_tip).clicked() {
         out.full = true;
     }
-    let (changed, commit) = volume_control(ui, &p, cy, bar.max.x - 50.0, v.widgets.inactive.weak_bg_fill, vol, muted);
+    let (changed, commit) = volume_control(ui, &p, cy, bar.max.x - 50.0, v.widgets.inactive.weak_bg_fill, vol, muted, no_sound(pl));
     out.volume |= changed;
     out.commit |= commit;
     // pistes audio : le bouton (la fenêtre est dessinée à la fin, par-dessus le reste)
@@ -324,6 +332,29 @@ pub(crate) fn track_label(n: usize, k: usize) -> (String, &'static str) {
     }
 }
 
+/// Une vidéo sans aucun son : pourquoi (pas de piste, ou toutes coupées à l'export).
+pub(crate) fn no_sound(pl: &Player) -> Option<&'static str> {
+    let n = pl.audio_tracks();
+    if n == 0 {
+        Some(tr("Cette vidéo n'a pas de son"))
+    } else {
+        (0..n).all(|k| pl.track_muted(k)).then(|| tr("Cette vidéo n'a plus de son : il a été coupé à l'export"))
+    }
+}
+
+/// Une piste coupée à l'export, dans une liste de pistes : grisée, avec la raison.
+pub(crate) fn muted_track(ui: &egui::Ui, p: &egui::Painter, v: &egui::Visuals, row: Rect, n: usize, k: usize) {
+    let col = v.weak_text_color();
+    let y = row.center().y;
+    p.text(pos2(row.min.x + 15.0, y), Align2::CENTER_CENTER, icons::VOLUME_X, FontId::proportional(15.0), col);
+    p.text(pos2(row.min.x + 34.0, y), Align2::LEFT_CENTER, track_label(n, k).0, FontId::proportional(13.5), col);
+    let g = p.layout_no_wrap(tr("coupée à l'export").to_string(), FontId::proportional(12.5), v.text_color());
+    let tag = Rect::from_min_size(pos2(row.max.x - 8.0 - g.size().x - 18.0, y - 11.0), vec2(g.size().x + 18.0, 22.0));
+    p.rect_filled(tag, 11.0, v.widgets.inactive.weak_bg_fill);
+    p.galley(tag.center() - g.size() / 2.0, g, v.text_color());
+    ui.interact(row, ui.id().with(("muted_track", k)), Sense::hover()).on_hover_text(tr("Cette piste a été coupée à l'export : elle ne contient plus aucun son"));
+}
+
 /// La piste `k` cliquée. Le mélange (piste 1) se joue seul ; une autre piste choisie le remplace (on peut
 /// en écouter plusieurs ensemble), et il revient quand plus aucune ne l'est.
 fn toggle_track(pl: &mut Player, k: usize, n: usize) {
@@ -380,6 +411,11 @@ pub(crate) fn track_menu(ui: &mut egui::Ui, p: &egui::Painter, v: &egui::Visuals
             p.line_segment([pos2(menu.min.x + 14.0, y), pos2(menu.max.x - 14.0, y)], Stroke::new(1.0_f32, v.widgets.noninteractive.bg_stroke.color));
         }
         let slider = Rect::from_min_max(pos2(row.max.x - 62.0 - 92.0, row.center().y - 3.0), pos2(row.max.x - 62.0, row.center().y + 3.0));
+        // coupée à l'export : son nom et ce qu'elle est devenue, rien à régler
+        if pl.track_muted(k) {
+            muted_track(ui, p, v, row, n, k);
+            continue;
+        }
         // nom et icône : un clic joue ou coupe la piste
         let lab = Rect::from_min_max(row.min, pos2(slider.min.x - 12.0, row.max.y));
         let rl = ui.interact(lab, egui::Id::new(("video_track", k)), Sense::click());

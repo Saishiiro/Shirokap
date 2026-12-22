@@ -267,6 +267,8 @@ pub struct MediaEdit {
     tvol: [f32; 8],
     /// pistes audio de la vidéo (0 : pas de son)
     n_tracks: usize,
+    /// celles déjà coupées par un export d'avant (du silence)
+    cut_tracks: [bool; 8],
     // poids
     orig: u64,
     est: Option<u64>,
@@ -359,6 +361,7 @@ impl MediaEdit {
             tracks_open: false,
             tvol: [1.0; 8],
             n_tracks: 0,
+            cut_tracks: [false; 8],
             cropping: None,
             orig: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             est: None,
@@ -654,7 +657,7 @@ impl MediaEdit {
             scale: self.edit.scale,
             speed: self.edit.speed,
             notes: self.edit.notes.clone(),
-            sound: self.edit.sound.outputs(self.n_tracks),
+            sound: self.edit.sound.outputs(&self.cut_tracks[..self.n_tracks.min(8)], self.edit.speed != 1.0),
             keep: keep.clone(),
         };
         self.export = Some((vexport::start(plan), replace, keep));
@@ -963,6 +966,7 @@ impl MediaEdit {
             }
             live.tracks_set = true;
             self.n_tracks = pl.audio_tracks();
+            (0..8).for_each(|k| self.cut_tracks[k] = pl.track_muted(k));
         }
         // le son du fichier vient de changer : on l'entend (le casque choisit ensuite autre chose à écouter,
         // jusqu'au prochain changement : le dernier réglé des deux compte)
@@ -1129,7 +1133,7 @@ impl MediaEdit {
                     // l'éditeur reste ouvert (le GIF est en mémoire : on continue sur l'original)
                     self.saving = None;
                     self.saved_to(&p);
-                    return Exit::Saved(p);
+                    exit = Exit::Saved(p);
                 }
                 Ok(Err(e)) => {
                     log(&format!("GIF editor: save failed: {e}"));
@@ -1142,7 +1146,7 @@ impl MediaEdit {
         }
         // export d'une vidéo : ses fenêtres, et le fichier écrit quand il est fini
         if let Some(p) = self.export_ui(&ctx) {
-            return Exit::Saved(p);
+            exit = Exit::Saved(p); // (le reste se dessine quand même : sinon la fenêtre restait vide)
         }
         let busy = self.saving.is_some() || self.export.is_some();
         let ready = self.anim.is_some() && !busy;
@@ -1776,7 +1780,8 @@ impl MediaEdit {
         crate::gallery::vplayer::rate_pill(ui, &p, rr, id, &mut self.rate, ready, tr("Vitesse de lecture dans l'éditeur, pour regarder plus vite ou plus lentement (le fichier garde sa vitesse)"));
         if sound > 0.0 {
             // le fond du curseur se voit sur la pilule, quel que soit le thème
-            let (changed, commit) = crate::gallery::vplayer::volume_control(ui, &p, bar.center().y, bar.right() - pad - 10.0, text.gamma_multiply(0.22), &mut self.vol, &mut self.muted);
+            let none = self.live.as_ref().and_then(|l| l.player.as_ref()).and_then(crate::gallery::vplayer::no_sound);
+            let (changed, commit) = crate::gallery::vplayer::volume_control(ui, &p, bar.center().y, bar.right() - pad - 10.0, text.gamma_multiply(0.22), &mut self.vol, &mut self.muted, none);
             if changed || commit {
                 self.vol_out = Some((self.vol, self.muted, commit));
             }

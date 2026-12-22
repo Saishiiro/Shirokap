@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 840] = [
+pub static TABLE: [[&str; 5]; 844] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -843,4 +843,8 @@ pub static TABLE: [[&str; 5]; 840] = [
     ["Volume de chaque piste dans le fichier enregistré", "Volume of each track in the saved file", "Volumen de cada pista en el archivo guardado", "Lautstärke jeder Spur in der gespeicherten Datei", "保存的文件中每条音轨的音量"],
     ["Couper cette piste dans le fichier", "Mute this track in the file", "Silenciar esta pista en el archivo", "Diese Spur in der Datei stummschalten", "在文件中静音此音轨"],
     ["Remettre cette piste dans le fichier", "Put this track back in the file", "Volver a poner esta pista en el archivo", "Diese Spur wieder in die Datei nehmen", "在文件中恢复此音轨"],
+    ["coupée à l'export", "muted on export", "silenciada al exportar", "beim Export stumm", "导出时已静音"],
+    ["Cette piste a été coupée à l'export : elle ne contient plus aucun son", "This track was muted on export: it no longer has any sound", "Esta pista se silenció al exportar: ya no contiene ningún sonido", "Diese Spur wurde beim Export stummgeschaltet: Sie enthält keinen Ton mehr", "此音轨在导出时被静音：其中已没有任何声音"],
+    ["Cette vidéo n'a pas de son", "This video has no sound", "Este vídeo no tiene sonido", "Dieses Video hat keinen Ton", "此视频没有声音"],
+    ["Cette vidéo n'a plus de son : il a été coupé à l'export", "This video no longer has sound: it was muted on export", "Este vídeo ya no tiene sonido: se silenció al exportar", "Dieses Video hat keinen Ton mehr: Er wurde beim Export stummgeschaltet", "此视频已没有声音：导出时被静音"],
 ];

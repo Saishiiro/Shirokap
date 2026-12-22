@@ -172,15 +172,18 @@ fn encoder_candidates(video: &[EncoderTypeInfo], p: &Params) -> Vec<EncoderTypeI
     out
 }
 
-/// Une image clé toutes les 2 secondes : un clip ne peut commencer que par l'une d'elles.
+/// Une image clé toutes les 2 secondes dans un enregistrement, toutes les secondes dans le replay : un clip
+/// ne peut commencer que par l'une d'elles, et plus elles sont serrées, plus il est près de la durée
+/// choisie (pour quelques pour cent de poids en plus).
 const KEY_SECS: i64 = 2;
+const CLIP_KEY_SECS: i64 = 1;
 
 /// Réglages de l'encodeur : qualité constante (le débit suit ce qui bouge à l'écran), une image clé
-/// toutes les `KEY_SECS`.
-fn encoder_settings(e: &EncoderTypeInfo, p: &Params) -> Result<ObsData, ObsError> {
+/// toutes les `key` secondes.
+fn encoder_settings(e: &EncoderTypeInfo, p: &Params, key: i64) -> Result<ObsData, ObsError> {
     let mut s = e.default_settings_mut()?;
     let cq = p.cq as i64;
-    s.set_int("keyint_sec", KEY_SECS)?;
+    s.set_int("keyint_sec", key)?;
     if e.id() == "obs_x264" {
         s.set_string("rate_control", "CRF")?;
         s.set_int("crf", cq)?;
@@ -457,7 +460,7 @@ impl Recorder {
         let mut audio = Some(audio);
         let mut last = String::from("no video encoder");
         for e in encoder_candidates(&encoders, &p) {
-            let settings = encoder_settings(&e, &p).map_err(err("encoder settings"))?;
+            let settings = encoder_settings(&e, &p, if buffer { CLIP_KEY_SECS } else { KEY_SECS }).map_err(err("encoder settings"))?;
             let venc = match ctx.create_video_encoder(&e, "video", Some(settings)) {
                 Ok(v) => v,
                 Err(x) => {
@@ -510,9 +513,9 @@ impl Recorder {
         let mut s = self.ctx.data().map_err(err("data"))?;
         (|| {
             // le replay se vide par le début, d'une image clé à la suivante : à la durée choisie pile, un clip
-            // faisait jusqu'à `KEY_SECS` de moins (1:59 pour 2 minutes). Avec autant de réserve, il fait
-            // toujours au moins cette durée.
-            s.set_int("max_time_sec", self.secs as i64 + KEY_SECS)?;
+            // était toujours un peu plus court (1:59 pour 2 minutes). Avec un bloc de réserve, il fait au
+            // moins cette durée, et moins d'une seconde de plus.
+            s.set_int("max_time_sec", self.secs as i64 + CLIP_KEY_SECS)?;
             s.set_int("max_size_mb", cfg.video_buffer_mb.clamp(50, 16000) as i64)?;
             s.set_string("directory", dir.to_string_lossy().to_string())?;
             s.set_string("format", ".shirokap-clip-%CCYY%MM%DD-%hh%mm%ss")?;
@@ -578,7 +581,7 @@ impl Recorder {
         // puce à part, presque sans effet sur un jeu) : deux encodages à la fois doubleraient le travail du
         // processeur. S'il ne démarre pas, l'enregistrement partage celui du replay, comme avant.
         let own = if self.replay.is_some() && vidcfg::family(&self.encoder) != "x264" {
-            let made = encoder_settings(&self.venc_type, &self.params).map_err(|e| format!("{e:?}")).and_then(|s| self.ctx.create_video_encoder(&self.venc_type, format!("video_rec{}", self.n_rec), Some(s)).map_err(|e| format!("{e:?}")));
+            let made = encoder_settings(&self.venc_type, &self.params, KEY_SECS).map_err(|e| format!("{e:?}")).and_then(|s| self.ctx.create_video_encoder(&self.venc_type, format!("video_rec{}", self.n_rec), Some(s)).map_err(|e| format!("{e:?}")));
             match made {
                 Ok(v) => Some(v),
                 Err(e) => {

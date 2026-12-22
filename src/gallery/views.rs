@@ -290,7 +290,7 @@ impl App {
         let gold = if ctx.style().visuals.dark_mode { col(251, 191, 36) } else { col(161, 98, 7) };
         let dims = if video {
             // durée plutôt que la taille de l'image décodée
-            self.vplay.as_ref().map(|v| crate::vidcfg::clock(v.1.duration.round() as u64)).unwrap_or_default()
+            self.vplay.as_ref().map(|v| crate::vidcfg::length(v.1.duration)).unwrap_or_default()
         } else {
             handle.as_ref().map(|t| format!("{}×{}", t.size()[0], t.size()[1])).unwrap_or_default()
         };

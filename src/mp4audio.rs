@@ -193,6 +193,26 @@ pub fn silence(t: &Track, secs: f64, out: &Path) -> io::Result<()> {
     save(t, &packet.repeat(n), &vec![packet.len() as u32; n], &vec![dur; n], 0, out)
 }
 
+/// Les pistes audio de `path` (dans l'ordre du fichier) coupées à l'export : rien que des paquets de silence
+/// écrits par `silence`. Vide si le fichier ne se lit pas ainsi.
+pub fn muted(path: &Path) -> Vec<bool> {
+    let Ok(list) = tracks(path) else { return Vec::new() };
+    let Ok(mut f) = File::open(path) else { return Vec::new() };
+    list.iter()
+        .map(|t| {
+            let Some(first) = t.packets.first() else { return false };
+            let Some(want) = [&SILENT_STEREO[..], &SILENT_MONO[..]].into_iter().find(|s| s.len() == first.size as usize) else { return false };
+            // toutes les tailles, et le contenu de la première, du milieu et de la dernière
+            let n = t.packets.len();
+            t.packets.iter().all(|p| p.size == first.size)
+                && [0, n / 2, n - 1].iter().all(|&i| {
+                    let mut got = vec![0u8; want.len()];
+                    f.seek(SeekFrom::Start(t.packets[i].off)).is_ok() && f.read_exact(&mut got).is_ok() && got == want
+                })
+        })
+        .collect()
+}
+
 /// Le type d'AAC (2 : LC) et le nombre de canaux, lus dans la description d'une piste (`esds`).
 fn aac_config(stsd: &[u8]) -> Option<(u8, u8)> {
     let at = stsd.windows(4).position(|w| w == b"esds")? + 8; // après la version

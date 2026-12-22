@@ -57,6 +57,7 @@ impl App {
                         tr("Image enregistrée")
                     };
                     self.status = ic(icons::SUCCESS, what);
+                    ctx.request_repaint(); // la liste et la notification, sans attendre la souris
                 }
             }
             return;
@@ -511,7 +512,7 @@ impl App {
                                 // durée notée avec la vignette
                                 let d = *self.durs.entry(path.clone()).or_insert_with(|| crate::vdec::duration(&path));
                                 match d {
-                                    Some(d) => format!("{}  {}", icons::PLAY, crate::vidcfg::clock(d.round() as u64)),
+                                    Some(d) => format!("{}  {}", icons::PLAY, crate::vidcfg::length(d)),
                                     None => icons::PLAY.to_string(),
                                 }
                             } else {

@@ -25,7 +25,7 @@ impl MediaEdit {
         let n = self.n_tracks;
         let plain = self.edit.sound.plain(n);
         let rows = Sound::rows(n);
-        let muted = rows.clone().all(|k| self.edit.sound.gain(k) == 0.0);
+        let muted = rows.clone().all(|k| self.edit.sound.gain(k) == 0.0 || self.cut_tracks[k]);
         // une seule piste : son volume se lit sur le bouton
         let label = if muted {
             format!("{}  {}", icons::VOLUME_X, tr("Son coupé"))
@@ -81,6 +81,12 @@ impl MediaEdit {
         let (name, icon) = if n == 1 { (tr("Son de la vidéo").to_string(), icons::SOUND) } else { track_label(n, k) };
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
         let v = ui.visuals().clone();
+        // coupée par un export d'avant : plus rien à régler
+        if self.cut_tracks[k] {
+            let p = ui.painter().clone();
+            crate::gallery::vplayer::muted_track(ui, &p, &v, row.shrink2(vec2(5.0, 0.0)), n, k);
+            return;
+        }
         let (on, vol) = s.0[k];
         let lab = Rect::from_min_max(row.min + vec2(2.0, 3.0), pos2(row.min.x + 146.0, row.max.y - 3.0));
         let rl = ui.interact(lab, ui.id().with(("sound_track", k)), Sense::click());

@@ -226,7 +226,7 @@ impl eframe::App for Preview {
                 p.text(c + vec2(1.5, 0.0), Align2::CENTER_CENTER, icons::PLAY, FontId::proportional(18.0), Color32::WHITE);
                 let bold = FontId::new(11.5, egui::FontFamily::Name("bold".into()));
                 if let Some(d) = self.dur {
-                    let g = p.layout_no_wrap(crate::vidcfg::clock(d.round() as u64), bold.clone(), Color32::WHITE);
+                    let g = p.layout_no_wrap(crate::vidcfg::length(d), bold.clone(), Color32::WHITE);
                     let tag = Rect::from_min_size(area.max - g.size() - vec2(20.0, 14.0), g.size() + vec2(12.0, 6.0));
                     p.rect_filled(tag, 6.0, Color32::from_black_alpha(170));
                     p.galley(tag.min + vec2(6.0, 3.0), g, Color32::WHITE);

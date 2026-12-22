@@ -480,6 +480,8 @@ pub struct Player {
 struct Track {
     /// son numéro de flux chez Media Foundation
     stream: u32,
+    /// coupée à l'export : elle ne contient que du silence
+    muted: bool,
     on: bool,
     volume: f32,
     sound: Option<Sound>,
@@ -489,7 +491,7 @@ impl Player {
     /// `volume` : 0 (muet) à 1 (tel quel), réglable ensuite avec `set_volume`.
     pub fn open(path: &Path, volume: f32) -> Option<Player> {
         let (cmd, cmd_rx) = mpsc::channel::<Cmd>();
-        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, f64, Vec<u32>, mpsc::Receiver<Msg>)>>();
+        let (info_tx, info_rx) = mpsc::channel::<Option<(f64, f64, Vec<(u32, bool)>, mpsc::Receiver<Msg>)>>();
         let path = path.to_path_buf();
         let path_decode = path.clone();
         let clock = Arc::new(Mutex::new(Clock { base: 0.0, since: None, rate: 1.0 }));
@@ -505,7 +507,10 @@ impl Player {
             // images décodées d'avance : trois à 60 par seconde, six à 120 (50 ms, de quoi absorber un à-coup)
             let (tx, rx) = mpsc::sync_channel::<Msg>(((r.fps / 20.0).round() as usize).clamp(3, 6));
             pace.what = format!("{} x {}, {:.0} fps", r.w, r.h, r.fps);
-            let _ = info_tx.send(Some((r.duration, if r.fps > 0.0 { 1.0 / r.fps } else { 0.02 }, unsafe { audio_order(&path) }, rx)));
+            // les pistes, et celles que Shirokap a coupées à l'export
+            let order = unsafe { audio_order(&path) };
+            let muted = Some(crate::mp4audio::muted(&path)).filter(|m| m.len() == order.len()).unwrap_or_else(|| vec![false; order.len()]);
+            let _ = info_tx.send(Some((r.duration, if r.fps > 0.0 { 1.0 / r.fps } else { 0.02 }, order.into_iter().zip(muted).collect(), rx)));
             let mut gen = 0u64;
             let mut skip_to = f64::MIN;
             let mut ended = false;
@@ -570,7 +575,7 @@ impl Player {
         });
         let (duration, frame, order, rx) = info_rx.recv_timeout(Duration::from_secs(5)).ok().flatten()?;
         let n = order.len();
-        let tracks = order.into_iter().map(|stream| Track { stream, on: false, volume: 1.0, sound: None }).collect();
+        let tracks = order.into_iter().map(|(stream, muted)| Track { stream, muted, on: false, volume: 1.0, sound: None }).collect();
         let mut p = Player { cmd, rx, gen: 0, duration, base: 0.0, since: None, pending: None, waiting: true, ended: false, shown: false, tracks, volume, rate: 1.0, path: path.clone(), clock, frame, at: None, keep_pic: false, pic: None, starting: None };
         if n > 0 {
             p.set_track(0, true);
@@ -638,6 +643,11 @@ impl Player {
     /// Piste `k` : jouée ou non, et son volume (0 à 1).
     pub fn track(&self, k: usize) -> (bool, f32) {
         self.tracks.get(k).map(|t| (t.on, t.volume)).unwrap_or((false, 0.0))
+    }
+
+    /// La piste `k` a été coupée à l'export (plus aucun son dedans).
+    pub fn track_muted(&self, k: usize) -> bool {
+        self.tracks.get(k).is_some_and(|t| t.muted)
     }
 
     /// Joue ou coupe la piste `k` (son fil part ou s'arrête ; elle reprend à la position de lecture).

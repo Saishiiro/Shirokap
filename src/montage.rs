@@ -66,13 +66,18 @@ impl Sound {
         Sound::rows(n).all(|k| self.gain(k) == 1.0)
     }
 
-    /// Les pistes du résultat. None : le son n'est pas changé.
-    pub fn outputs(&self, n: usize) -> Option<Vec<TrackOut>> {
+    /// Les pistes du résultat, pour un fichier dont `cut` dit quelles pistes ne sont déjà que du silence
+    /// (coupées par un export d'avant). `speed` : la vitesse change. None : le son n'est pas réglé, et rien
+    /// ne demande de le refaire piste par piste.
+    pub fn outputs(&self, cut: &[bool], speed: bool) -> Option<Vec<TrackOut>> {
+        let n = cut.len();
         if n == 0 || self.plain(n) {
-            return None;
+            // à une autre vitesse, tout est réencodé : une piste déjà coupée reste du vrai silence
+            let again = speed && cut.contains(&true);
+            return again.then(|| (0..n).map(|k| if cut[k] { TrackOut::Mix(Vec::new()) } else { TrackOut::Same(k) }).collect());
         }
         let mix = |from: std::ops::Range<usize>| {
-            let v: Vec<(usize, f32)> = from.map(|k| (k, self.gain(k))).filter(|x| x.1 > 0.0).collect();
+            let v: Vec<(usize, f32)> = from.map(|k| (k, if cut[k] { 0.0 } else { self.gain(k) })).filter(|x| x.1 > 0.0).collect();
             match v.as_slice() {
                 // une seule piste, telle quelle : rien à refaire
                 [(k, g)] if *g == 1.0 => TrackOut::Same(*k),
@@ -425,17 +430,23 @@ mod tests {
             v.iter().for_each(|&(k, on, g)| s.0[k] = (on, g));
             s
         };
-        assert_eq!(set(&[]).outputs(3), None);
+        assert_eq!(set(&[]).outputs(&[false; 3], false), None);
         // micro coupé : le mélange devient le son du PC, rien n'est réencodé
-        assert_eq!(set(&[(2, false, 1.0)]).outputs(3), Some(vec![Same(1), Same(1), Mix(vec![])]));
+        assert_eq!(set(&[(2, false, 1.0)]).outputs(&[false; 3], false), Some(vec![Same(1), Same(1), Mix(vec![])]));
         // micro plus fort : le mélange refait, le son du PC tel quel
-        assert_eq!(set(&[(2, true, 1.5)]).outputs(3), Some(vec![Mix(vec![(1, 1.0), (2, 1.5)]), Same(1), Mix(vec![(2, 1.5)])]));
-        assert_eq!(set(&[(1, false, 1.0), (2, false, 1.0)]).outputs(3), Some(vec![Mix(vec![]); 3]));
+        assert_eq!(set(&[(2, true, 1.5)]).outputs(&[false; 3], false), Some(vec![Mix(vec![(1, 1.0), (2, 1.5)]), Same(1), Mix(vec![(2, 1.5)])]));
+        assert_eq!(set(&[(1, false, 1.0), (2, false, 1.0)]).outputs(&[false; 3], false), Some(vec![Mix(vec![]); 3]));
         // le mélange lui-même ne se règle pas ; une seule piste, oui
-        assert_eq!(set(&[(0, true, 0.5)]).outputs(3), None);
-        assert_eq!(set(&[(0, true, 0.5)]).outputs(1), Some(vec![Mix(vec![(0, 0.5)])]));
-        assert_eq!(set(&[(0, true, 0.5)]).outputs(2), Some(vec![Mix(vec![(0, 0.5)]), Same(1)]));
-        assert_eq!(set(&[(0, false, 1.0)]).outputs(0), None);
+        assert_eq!(set(&[(0, true, 0.5)]).outputs(&[false; 3], false), None);
+        assert_eq!(set(&[(0, true, 0.5)]).outputs(&[false; 1], false), Some(vec![Mix(vec![(0, 0.5)])]));
+        assert_eq!(set(&[(0, true, 0.5)]).outputs(&[false; 2], false), Some(vec![Mix(vec![(0, 0.5)]), Same(1)]));
+        assert_eq!(set(&[(0, false, 1.0)]).outputs(&[false; 0], false), None);
+        // déjà coupée : pas reprise dans le mélange, et du vrai silence même à une autre vitesse
+        let cut = [false, false, true];
+        assert_eq!(set(&[(1, true, 0.5), (2, true, 2.0)]).outputs(&cut, false), Some(vec![Mix(vec![(1, 0.5)]), Mix(vec![(1, 0.5)]), Mix(vec![])]));
+        assert_eq!(set(&[]).outputs(&cut, false), None);
+        assert_eq!(set(&[]).outputs(&cut, true), Some(vec![Same(0), Same(1), Mix(vec![])]));
+        assert_eq!(set(&[]).outputs(&[false; 3], true), None);
     }
 
     #[test]
