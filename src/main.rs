@@ -49,6 +49,7 @@ mod vidcfg;
 mod vidctl;
 mod video;
 mod vsound;
+mod watched;
 mod zoom;
 
 fn main() {

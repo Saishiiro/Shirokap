@@ -237,13 +237,14 @@ impl App {
         heading(ui, tr("Vidéo"));
         let mut open_video = false;
         if c.video && crate::obsrt::installed() {
-            let r = grid_rects(ui, 5, cols, TILE_H);
+            let r = grid_rects(ui, 6, cols, TILE_H);
             let (vid, sound, after) = (tr("Vidéo"), tr("Son"), tr("Après un clip ou un enregistrement"));
             toggle_tile(ui, r[0], icons::MEMORY, tip(tr("Replay buffer"), tr("Replay buffer"), vid, tr("Replay buffer")), &mut c.video_buffer);
             toggle_tile(ui, r[1], icons::SOUND, tip(tr("Son du PC"), tr("Son du PC"), vid, sound), &mut c.video_audio);
             toggle_tile(ui, r[2], icons::MIC, tip(tr("Micro"), tr("Micro"), vid, sound), &mut c.video_mic);
             toggle_tile(ui, r[3], icons::PREVIEW, tip(tr("Aperçu des vidéos"), tr("Aperçu flottant"), vid, after), &mut c.video_preview);
             toggle_tile(ui, r[4], icons::BELL, tip(tr("Notification"), tr("Notification discrète"), vid, after), &mut c.video_notify);
+            toggle_tile(ui, r[5], icons::AUDIO_LINES, tip(tr("Réduction de bruit"), tr("Réduction de bruit"), vid, sound), &mut c.video_mic_noise);
         } else {
             // la largeur de deux tuiles
             let r = grid_rects(ui, 1, cols, TILE_H);
@@ -278,7 +279,7 @@ impl App {
             (SetCat::Video, icons::VIDEO, tr("Vidéo"), tr("Replay, qualité, son et micro, moteur vidéo")),
             (SetCat::Files, icons::FOLDER, tr("Fichiers"), tr("Dossier, noms des fichiers, format, rangement")),
             (SetCat::Look, icons::PALETTE, tr("Apparence"), tr("Thème, couleur d'accent, visionneuse, menu du tray")),
-            (SetCat::Privacy, icons::SHIELD, tr("Confidentialité"), tr("Les fenêtres à ne jamais capturer")),
+            (SetCat::Privacy, icons::SHIELD, tr("Confidentialité"), tr("Les fenêtres à ne jamais capturer ni filmer")),
             (SetCat::System, icons::SYSTEM, tr("Système"), tr("Langue, démarrage, sauvegarde des réglages, journal")),
         ];
         let r = grid_rects(ui, cats.len(), columns(ui, 240.0).min(cats.len()), 78.0);

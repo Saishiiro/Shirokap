@@ -254,6 +254,8 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::Look, "Galerie", "Commandes récentes dans la palette", "ctrl+k"),
     (SetCat::Look, "Menu de l'icône du tray", "Style du menu", ""),
     (SetCat::Privacy, "Fenêtres à ne jamais capturer", "Mots à surveiller", ""),
+    (SetCat::Privacy, "Fenêtres à ne jamais enregistrer/clipper", "Mots à surveiller dans les vidéos", ""),
+    (SetCat::Privacy, "Fenêtres à ne jamais enregistrer/clipper", "Couper aussi le son", ""),
     (SetCat::System, "Langue", "Langue de l'interface", ""),
     (SetCat::System, "Démarrage", "Lancer avec Windows", ""),
     (SetCat::System, "Démarrage", "En administrateur", "admin"),

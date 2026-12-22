@@ -921,6 +921,15 @@ fn toast(kind: &str, title: &str, sub: &str) {
     let _ = spawn_self(&["--toast", kind, title, sub]);
 }
 
+/// Titre et programme de la fenêtre active, pour nommer une vidéo ; rien si elle ne doit pas être filmée.
+fn video_name(cfg: &Config) -> (String, String) {
+    let title = active_title();
+    if is_blocked(&cfg.blocklist_video, &title) {
+        return Default::default();
+    }
+    (title, active_app())
+}
+
 /// Raccourci ou menu « Garder un clip ».
 fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     if !cfg.video || !crate::obsrt::installed() {
@@ -928,7 +937,10 @@ fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     }
     if video.buffer_starting() {
         toast("info", tr("Le replay démarre"), tr("Réessaie dans un instant."));
-    } else if !video.clip(&active_title(), &active_app()) {
+        return;
+    }
+    let (title, app) = video_name(cfg);
+    if !video.clip(&title, &app) {
         toast("info", tr("Le replay n'est pas actif"), tr("Active le « Replay buffer » dans Paramètres > Vidéo."));
     }
 }
@@ -936,7 +948,7 @@ fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
 /// Raccourci ou menu « Enregistrer » : démarre ou arrête l'enregistrement. Le bip de début passe avant :
 /// joué une fois l'enregistrement lancé, il finissait au début de la vidéo (le son du PC est enregistré).
 fn toggle_rec(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
-    let (title, app) = (active_title(), active_app());
+    let (title, app) = video_name(cfg);
     if !video.recording() && cfg.sound && cfg.video && crate::obsrt::installed() {
         video_sound(VideoSound::RecStart); // jusqu'au bout (un quart de seconde)
         std::thread::sleep(Duration::from_millis(150)); // le temps qu'il sorte des haut-parleurs

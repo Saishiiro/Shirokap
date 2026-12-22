@@ -178,8 +178,8 @@ impl Bar {
         let frame_bytes = (self.zone.2 as usize * self.zone.3 as usize * 4).max(1);
         let (tx, rx) = mpsc::sync_channel::<Msg>((150_000_000 / frame_bytes).clamp(2, 12));
         let (zone, fps, cursor, stop) = (self.zone, self.cfg.gif_fps.clamp(5, 30), self.cfg.gif_cursor, self.stop.clone());
-        let (paused, rec_ms) = (self.paused.clone(), self.rec_ms.clone());
-        self.threads.push(std::thread::spawn(move || grab(zone, fps, cursor, Clock { stop, paused, rec_ms }, tx, t0)));
+        let (paused, rec_ms, words) = (self.paused.clone(), self.rec_ms.clone(), self.cfg.blocklist.clone());
+        self.threads.push(std::thread::spawn(move || grab(zone, fps, cursor, &words, Clock { stop, paused, rec_ms }, tx, t0)));
         let (cancel, phase, cfg, title, app) = (self.cancel.clone(), self.phase.clone(), self.cfg.clone(), self.title.clone(), self.app.clone());
         let (w, h) = (zone.2 as u32, zone.3 as u32);
         self.threads.push(std::thread::spawn(move || {
@@ -378,7 +378,7 @@ struct Clock {
 /// Prend la zone à intervalle régulier (GDI : rapide pour une partie de l'écran), avec la souris si
 /// demandé, et l'envoie au fil d'écriture. S'il est en retard, l'image est sautée. Les pauses ne
 /// comptent pas : l'heure de chaque image est la durée enregistrée, sans elles.
-fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, clock: Clock, tx: SyncSender<Msg>, t0: Instant) {
+fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, words: &str, clock: Clock, tx: SyncSender<Msg>, t0: Instant) {
     use windows_sys::Win32::{
         Graphics::Gdi::*,
         Media::{timeBeginPeriod, timeEndPeriod},
@@ -411,6 +411,7 @@ fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, clock: Clock
         let mut n: u64 = 0;
         let mut paused_total = Duration::ZERO;
         let mut pause_from: Option<Instant> = None;
+        let mut watched = crate::watched::Watched::default();
         loop {
             let rec = |pt: Duration| t0.elapsed().saturating_sub(pt).as_secs_f64();
             if clock.paused.load(Ordering::Acquire) && !clock.stop.load(Ordering::Acquire) {
@@ -436,6 +437,7 @@ fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, clock: Clock
                 let _ = tx.send(Msg::End(t));
                 break;
             }
+            let hidden = watched.active(words);
             BitBlt(mem, 0, 0, w, h, screen, x, y, SRCCOPY | CAPTUREBLT);
             if cursor {
                 let mut ci: CURSORINFO = std::mem::zeroed();
@@ -465,7 +467,10 @@ fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, clock: Clock
                 d[2] = s[0];
                 d[3] = 255;
             }
-            let _ = tx.try_send(Msg::Frame(t, px)); // plein : image sautée
+            // une fenêtre à ne jamais capturer (avant ou juste après l'image) : le GIF reste sur la précédente
+            if !hidden && !watched.active(words) {
+                let _ = tx.try_send(Msg::Frame(t, px)); // plein : image sautée
+            }
             clock.rec_ms.store((t * 1000.0) as u64, Ordering::Release);
             // en retard (zone très grande, machine chargée) : on reprend au prochain créneau
             n = (n + 1).max((rec(paused_total) / interval) as u64 + 1);

@@ -164,7 +164,11 @@ impl App {
                 c.palette_recent = d.palette_recent;
                 c.no_anim = d.no_anim;
             }
-            SetCat::Privacy => c.blocklist = d.blocklist,
+            SetCat::Privacy => {
+                c.blocklist = d.blocklist;
+                c.blocklist_video = d.blocklist_video;
+                c.blocklist_mute = d.blocklist_mute;
+            }
             SetCat::System => c.language = d.language,
             // (pas de bouton sur cette page : ses réglages sont ceux des autres rubriques)
             SetCat::Quick => {}
@@ -609,18 +613,30 @@ impl App {
     }
 
     pub(super) fn set_privacy(&mut self, ui: &mut egui::Ui) {
-        page_head(ui, icons::SHIELD, tr("Confidentialité"), tr("Évite de capturer des fenêtres sensibles par accident."));
+        page_head(ui, icons::SHIELD, tr("Confidentialité"), tr("Évite de capturer ou de filmer des fenêtres sensibles par accident."));
         let c = &mut self.cfg;
         group(ui, tr("Fenêtres à ne jamais capturer"), |ui, rows| {
             row_below(
                 ui,
                 rows,
                 tr("Mots à surveiller"),
-                tr("Si le titre de la fenêtre active contient l'un de ces mots (séparés par des virgules), la capture est ignorée."),
+                tr("Pour les captures d'écran, les textes, le timelapse et les GIF. Si le titre de la fenêtre active contient l'un de ces mots (séparés par des virgules), la capture est ignorée ; pendant un GIF, l'image reste figée tant que cette fenêtre est active."),
                 |ui| {
-                    field(ui, &mut c.blocklist, tr("ex : keepass, bitwarden, banque"), ui.available_width());
+                    ui.push_id("words", |ui| field(ui, &mut c.blocklist, tr("ex : keepass, bitwarden, banque"), ui.available_width()));
                 },
             );
+        });
+        group(ui, tr("Fenêtres à ne jamais enregistrer/clipper"), |ui, rows| {
+            row_below(
+                ui,
+                rows,
+                tr("Mots à surveiller dans les vidéos"),
+                tr("Pour les enregistrements et les clips. Tant que le titre de la fenêtre active contient l'un de ces mots (séparés par des virgules), l'image de la vidéo est noire ; elle revient dès que tu changes de fenêtre. Le replay buffer la cache aussi : un clip gardé plus tard ne la montre pas."),
+                |ui| {
+                    ui.push_id("words-video", |ui| field(ui, &mut c.blocklist_video, tr("ex : keepass, bitwarden, banque"), ui.available_width()));
+                },
+            );
+            toggle_row(ui, rows, tr("Couper aussi le son"), tr("Le son du PC et le micro sont muets pendant que l'image est cachée."), &mut c.blocklist_mute);
         });
         self.reset_row(ui, SetCat::Privacy);
     }
@@ -729,7 +745,7 @@ impl App {
                     }
                     if pill(ui, icons::FOLDER_OPEN, tr("Importer…")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter(tr("Configuration"), &["toml"]).pick_file() {
-                            if let Some(c) = std::fs::read_to_string(p).ok().and_then(|s| toml::from_str::<Config>(&s).ok()) {
+                            if let Some(c) = std::fs::read_to_string(p).ok().and_then(|s| Config::parse(&s).ok()) {
                                 self.cfg = c; // à enregistrer ensuite avec la pilule du bas
                             }
                         }

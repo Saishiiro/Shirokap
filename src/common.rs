@@ -45,7 +45,9 @@ pub struct Config {
     pub hotkey_clip: String,    // vidéo : garde les dernières secondes (replay) dans un clip
     pub hotkey_record: String,  // vidéo : démarre / arrête un enregistrement de l'écran
     pub interval_secs: u32,     // intervalle du timelapse
-    pub blocklist: String,      // fenêtres à ne jamais capturer (mots séparés par des virgules)
+    pub blocklist: String,      // fenêtres à ne jamais capturer (mots séparés par des virgules) : images, textes, GIF
+    pub blocklist_video: String, // la même chose pour les vidéos et les clips : l'image est cachée pendant ce temps
+    pub blocklist_mute: bool,   // … et le son coupé
     pub cleanup_days: u32,      // 0 = jamais ; sinon corbeille des captures plus vieilles (favoris épargnés)
     pub editor: String,         // éditeur externe (vide = Paint)
     pub monitor_mode: String,   // "primary" | "cursor" | "all"
@@ -208,6 +210,8 @@ impl Default for Config {
             hotkey_record: "Ctrl+F10".into(),
             interval_secs: 30,
             blocklist: String::new(),
+            blocklist_video: String::new(),
+            blocklist_mute: true,
             cleanup_days: 0,
             editor: "mspaint".into(),
             monitor_mode: "primary".into(),
@@ -421,9 +425,18 @@ pub fn config_mtime() -> Option<SystemTime> {
     fs::metadata(config_path()).and_then(|m| m.modified()).ok()
 }
 impl Config {
+    /// Lit des réglages écrits dans un fichier (les nôtres, ou un fichier importé). Jusqu'à la 1.5.2, une
+    /// seule liste de fenêtres sensibles : ses mots valent aussi pour les vidéos.
+    pub fn parse(s: &str) -> Result<Self, toml::de::Error> {
+        let mut c = toml::from_str::<Config>(s)?;
+        if !s.contains("blocklist_video") {
+            c.blocklist_video = c.blocklist.clone();
+        }
+        Ok(c)
+    }
     pub fn load() -> Self {
         match fs::read_to_string(config_path()) {
-            Ok(s) => match toml::from_str::<Config>(&s) {
+            Ok(s) => match Config::parse(&s) {
                 Ok(mut c) => {
                     // chaque programme (galerie, menu, notifications…) lit ce réglage avec la config
                     crate::motion::set_off(c.no_anim);

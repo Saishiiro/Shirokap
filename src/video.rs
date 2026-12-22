@@ -28,6 +28,7 @@ use libobs_wrapper::{
     encoders::{audio::ObsAudioEncoder, video::ObsVideoEncoder},
     enums::ObsLogLevel,
     logger::ObsLogger,
+    runtime::ObsRuntime,
     data::object::ObsObjectTrait,
     enums::ObsBoundsType,
     scenes::{ObsSceneItemRef, ObsSceneRef, ObsTransformInfoBuilder, SceneItemTrait},
@@ -38,7 +39,10 @@ use std::{
     fs,
     io::{BufRead, Write},
     path::{Path, PathBuf},
-    sync::{mpsc, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -235,8 +239,111 @@ struct Recorder {
     game: Option<Game>,
     /// son : sources, volumes, jeu suivi (donné au recorder qui a pu démarrer)
     audio: Option<crate::vaudio::Audio>,
+    /// fenêtres à ne jamais filmer (donné lui aussi au recorder qui a pu démarrer)
+    privacy: Option<Privacy>,
     /// date des réglages relus en dernier (le son suit leurs changements en direct)
     cfg_at: Option<std::time::SystemTime>,
+}
+
+/// Les fenêtres à ne jamais filmer (Paramètres › Confidentialité) : tant que l'une d'elles est active,
+/// l'écran est retiré de la scène (la vidéo est noire) et le son coupé si demandé. Dans un fil à part :
+/// la boucle de l'enregistreur peut être occupée une seconde ou deux par un clip à écrire. Le replay
+/// passe par la même scène : un clip gardé plus tard ne montre pas non plus ces fenêtres.
+struct Privacy {
+    /// les mots à surveiller, et « couper aussi le son »
+    words: Arc<Mutex<(String, bool)>>,
+    hidden: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Privacy {
+    fn start(cfg: &Config, screen: impl Fn(bool) -> bool + Send + 'static, rt: ObsRuntime) -> Privacy {
+        let words = Arc::new(Mutex::new((cfg.blocklist_video.clone(), cfg.blocklist_mute)));
+        let (hidden, stop) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (w, h, s) = (words.clone(), hidden.clone(), stop.clone());
+        let thread = std::thread::spawn(move || watch_windows(&w, &h, &s, screen, &rt));
+        Privacy { words, hidden, stop, thread: Some(thread) }
+    }
+
+    /// Les réglages ont changé : pris en compte tout de suite.
+    fn set(&self, cfg: &Config) {
+        *self.words.lock().unwrap_or_else(|e| e.into_inner()) = (cfg.blocklist_video.clone(), cfg.blocklist_mute);
+    }
+
+    fn hidden(&self) -> bool {
+        self.hidden.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Privacy {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// Windows prévient dès qu'une autre fenêtre passe au premier plan : le fil se réveille aussitôt.
+unsafe extern "system" fn front_changed(_: *mut std::ffi::c_void, _: u32, _: *mut std::ffi::c_void, _: i32, _: i32, _: u32, _: u32) {}
+
+/// Le fil de `Privacy`. `screen` montre ou retire l'écran, et dit si c'est fait (sinon, réessayé au tour
+/// suivant).
+fn watch_windows(words: &Mutex<(String, bool)>, hidden: &AtomicBool, stop: &AtomicBool, screen: impl Fn(bool) -> bool, rt: &ObsRuntime) {
+    use windows_sys::Win32::UI::{
+        Accessibility::{SetWinEventHook, UnhookWinEvent},
+        WindowsAndMessaging::{DispatchMessageW, MsgWaitForMultipleObjectsEx, PeekMessageW, EVENT_SYSTEM_FOREGROUND, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WINEVENT_OUTOFCONTEXT},
+    };
+    let hook = unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, std::ptr::null_mut(), Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT) };
+    let mut watched = crate::watched::Watched::default();
+    let (mut off, mut muted, mut since) = (false, false, Instant::now());
+    while !stop.load(Ordering::Acquire) {
+        let (list, mute) = words.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let want = watched.active(&list);
+        hidden.store(want, Ordering::Release);
+        if want != off && screen(!want) {
+            off = want;
+            if want {
+                since = Instant::now();
+                log("video: picture hidden (a window never to record is active)");
+            } else {
+                log(&format!("video: picture back after {:.1} s", since.elapsed().as_secs_f32()));
+            }
+        }
+        let quiet = want && mute;
+        if quiet != muted && mute_all(rt, quiet) {
+            muted = quiet;
+        }
+        // le titre d'une fenêtre change aussi sans qu'on la quitte (un onglet) : regardé 60 fois par
+        // seconde, ou rarement quand il n'y a aucun mot à surveiller
+        let wait = if list.trim().is_empty() { 250 } else { 15 };
+        unsafe {
+            MsgWaitForMultipleObjectsEx(0, std::ptr::null(), wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            let mut m: MSG = std::mem::zeroed();
+            while PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                DispatchMessageW(&m);
+            }
+        }
+    }
+    if !hook.is_null() {
+        unsafe { UnhookWinEvent(hook) };
+    }
+}
+
+/// Coupe ou rend tout le son des vidéos : celui de la scène entière, quelles que soient ses sources (leurs
+/// propres réglages ne changent pas).
+fn mute_all(rt: &ObsRuntime, on: bool) -> bool {
+    use libobs_wrapper::sys::{obs_get_output_source, obs_source_release, obs_source_set_muted};
+    rt.run_with_obs_result(move || unsafe {
+        // SAFETY : dans le fil d'OBS ; la scène est retenue le temps de l'appel, puis relâchée
+        let s = obs_get_output_source(0);
+        if !s.is_null() {
+            obs_source_set_muted(s, on);
+            obs_source_release(s);
+        }
+    })
+    .is_ok()
 }
 
 /// La capture de jeu dans la scène, par-dessus l'écran. Elle ne se montre que quand le jeu est au
@@ -306,22 +413,15 @@ pub(crate) fn fullscreen_window(device: &str) -> Option<isize> {
     use windows_sys::Win32::{
         Foundation::RECT,
         Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST},
-        UI::WindowsAndMessaging::{GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GWL_STYLE, WS_BORDER, WS_MAXIMIZE},
+        UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GWL_STYLE, WS_BORDER, WS_MAXIMIZE},
     };
     unsafe {
         let w = GetForegroundWindow();
         if w.is_null() {
             return None;
         }
-        let mut class = [0u16; 64];
-        let n = GetClassNameW(w, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
-        let class = String::from_utf16_lossy(&class[..n]);
-        // le bureau, la barre des tâches, et les écrans de Windows qui couvrent tout (Alt+Tab, Win+Tab,
-        // menu Démarrer…) ne sont pas des jeux
-        if matches!(
-            class.as_str(),
-            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame" | "TaskSwitcherWnd" | "ForegroundStaging" | "Windows.UI.Core.CoreWindow"
-        ) {
+        // le bureau, la barre des tâches et les écrans de Windows qui couvrent tout ne sont pas des jeux
+        if crate::watched::is_shell(w as isize) {
             return None;
         }
         let style = GetWindowLongPtrW(w, GWL_STYLE) as u32;
@@ -350,15 +450,15 @@ pub(crate) fn fullscreen_window(device: &str) -> Option<isize> {
 impl Game {
     /// À chaque tour de l'enregistreur : le jeu au premier plan en plein écran sur l'écran filmé (jamais
     /// Shirokap, un navigateur ni les écrans de Windows), la capture de jeu visée sur lui, montrée ou
-    /// non, le 4:3 étiré ou non.
-    fn tick(&mut self) {
+    /// non, le 4:3 étiré ou non. `hidden` : une fenêtre à ne jamais filmer est active.
+    fn tick(&mut self, hidden: bool) {
         let found = fullscreen_window(&self.screen).and_then(crate::vaudio::window_spec).filter(|(_, exe, _)| !self.browsers.contains(&exe.to_lowercase()));
         if let Some((_, exe, spec)) = &found {
             if self.target.as_deref() != Some(exe.as_str()) {
                 self.aim(exe, spec);
             }
         }
-        let show = found.is_some();
+        let show = found.is_some() && !hidden;
         if show != self.shown && self.item.set_visible(show).is_ok() {
             self.shown = show;
         }
@@ -422,7 +522,8 @@ impl Recorder {
         note_encoders(&encoders);
         let mut scene = ctx.scene("main", Some(0)).map_err(err("scene"))?;
         let mut game = None;
-        ctx.source_builder::<MonitorCaptureSourceBuilder, _>("screen")
+        let screen = ctx
+            .source_builder::<MonitorCaptureSourceBuilder, _>("screen")
             .map_err(err("screen"))?
             .set_monitor(&mon)
             .set_capture_cursor(cfg.video_cursor)
@@ -432,6 +533,8 @@ impl Recorder {
             .set_capture_method(ObsDisplayCaptureMethod::MethodAuto)
             .add_to_scene(&mut scene)
             .map_err(err("screen"))?;
+        // avant le premier encodeur : même le début du replay ne montre pas une fenêtre à ne jamais filmer
+        let mut privacy = Some(Privacy::start(cfg, move |on| screen.set_visible(on).is_ok(), ctx.runtime().clone()));
         if cfg.video_game {
             // capture de jeu par-dessus l'écran : elle prend la place quand un jeu plein écran tourne
             let item = ctx
@@ -486,16 +589,19 @@ impl Recorder {
                 n_rec: 0,
                 game: game.clone(),
                 audio: None,
+                privacy: None,
                 cfg_at: fs::metadata(config_path()).and_then(|m| m.modified()).ok(),
             };
             if !buffer {
                 r.audio = audio.take();
+                r.privacy = privacy.take();
                 return Ok(r);
             }
             // l'encodeur ne démarre vraiment qu'avec la première sortie : un échec fait passer au suivant
             match r.start_buffer(cfg) {
                 Ok(()) => {
                     r.audio = audio.take();
+                    r.privacy = privacy.take();
                     return Ok(r);
                 }
                 Err(x) => {
@@ -658,13 +764,18 @@ impl Recorder {
         self.rec.as_ref().is_some_and(|r| !r.out.is_active().unwrap_or(false))
     }
 
-    /// Le son suit les réglages en direct (relus quand le fichier change) et le jeu au premier plan.
+    /// Le son et les fenêtres à ne jamais filmer suivent les réglages en direct (relus quand le fichier
+    /// change) ; le son suit aussi le jeu au premier plan.
     fn sound_tick(&mut self) {
         let at = fs::metadata(config_path()).and_then(|m| m.modified()).ok();
         if at != self.cfg_at {
             self.cfg_at = at;
+            let cfg = Config::load();
             if let Some(a) = self.audio.as_mut() {
-                a.apply(&crate::vaudio::AudioCfg::of(&Config::load()));
+                a.apply(&crate::vaudio::AudioCfg::of(&cfg));
+            }
+            if let Some(p) = &self.privacy {
+                p.set(&cfg);
             }
         }
         if let Some(a) = self.audio.as_mut() {
@@ -679,6 +790,7 @@ impl Recorder {
         if let Some(r) = self.replay.take() {
             let _ = r.stop();
         }
+        self.privacy = None; // en dernier : jusqu'au bout, rien de ces fenêtres n'est filmé
     }
 }
 
@@ -794,7 +906,7 @@ pub fn run_recorder(args: Vec<String>) {
             Ok(c) => c,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if let Some(g) = r.game.as_mut() {
-                    g.tick(); // jeu au premier plan ou non ; un jeu en 4:3 vient peut-être d'être accroché
+                    g.tick(r.privacy.as_ref().is_some_and(|p| p.hidden())); // jeu au premier plan ou non ; un jeu en 4:3 vient peut-être d'être accroché
                 }
                 r.sound_tick();
                 if r.rec_died() {

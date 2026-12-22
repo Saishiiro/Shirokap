@@ -360,6 +360,8 @@ pub(crate) fn stepper(ui: &mut egui::Ui, salt: &str, value: &mut u32, range: std
 
 /// Champ de texte aux proportions des autres réglages (hauteur 38, coins arrondis).
 pub(crate) fn field(ui: &mut egui::Ui, text: &mut String, hint: &str, width: f32) -> egui::Response {
+    // l'exemple en gris, comme les descriptions : de la couleur du texte, il avait l'air déjà rempli
+    let hint = egui::RichText::new(hint).color(ui.visuals().weak_text_color());
     ui.add(egui::TextEdit::singleline(text).desired_width(width).margin(vec2(12.0, 10.0)).hint_text(hint))
 }
 
