@@ -47,7 +47,7 @@ pub struct Config {
     pub interval_secs: u32,     // intervalle du timelapse
     pub blocklist: String,      // fenêtres à ne jamais capturer (mots séparés par des virgules) : images, textes, GIF
     pub blocklist_video: String, // la même chose pour les vidéos et les clips : l'image est cachée pendant ce temps
-    pub blocklist_mute: bool,   // … et le son coupé
+    pub blocklist_mute: bool,   // … et le son coupé (désactivé au départ : le son continue)
     pub cleanup_days: u32,      // 0 = jamais ; sinon corbeille des captures plus vieilles (favoris épargnés)
     pub editor: String,         // éditeur externe (vide = Paint)
     pub monitor_mode: String,   // "primary" | "cursor" | "all"
@@ -211,7 +211,7 @@ impl Default for Config {
             interval_secs: 30,
             blocklist: String::new(),
             blocklist_video: String::new(),
-            blocklist_mute: true,
+            blocklist_mute: false,
             cleanup_days: 0,
             editor: "mspaint".into(),
             monitor_mode: "primary".into(),
