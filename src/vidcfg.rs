@@ -143,7 +143,7 @@ pub fn set_state(st: State) {
     if let Some(t) = st.rec_since {
         parts.push(format!("rec {}", t.duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)));
     }
-    let _ = fs::write(state_path(), parts.join(" "));
+    crate::common::write_shared(&state_path(), &parts.join(" "));
 }
 
 /// « 1:05 », « 12:30 », « 1:02:03 ».

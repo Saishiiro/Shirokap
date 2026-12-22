@@ -642,8 +642,11 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
         return;
     };
     let (cfg, tx) = (cfg.clone(), tx.clone());
+    SAVING.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     std::thread::spawn(move || {
-        if let Some(path) = finish(&cfg, opaque(img), &title, &app) {
+        let path = finish(&cfg, opaque(img), &title, &app);
+        SAVING.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        if let Some(path) = path {
             let _ = tx.send(!quiet);
             if !quiet {
                 show_preview(&cfg, &path); // pas pendant un timelapse
@@ -652,6 +655,17 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
         set_efficiency(true);
         trim_memory(); // l'image et l'encodage sont finis : on rend la mémoire
     });
+}
+
+/// Captures en cours d'enregistrement.
+static SAVING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Avant de quitter : une capture faite juste avant finit de s'écrire (5 s au plus), sinon elle était perdue.
+fn wait_for_captures() {
+    let end = Instant::now() + Duration::from_secs(5);
+    while SAVING.load(std::sync::atomic::Ordering::Acquire) > 0 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Copie la couleur (#RRGGBB) du pixel sous le curseur dans le presse-papiers.
@@ -720,7 +734,7 @@ fn focus_gallery() {
 /// Ouvre l'éditeur de la galerie sur la capture `path` (galerie déjà ouverte ou non).
 fn open_editor(child: &mut Option<Child>, path: &str) {
     if running(child) {
-        let _ = std::fs::write(gallery_cmd_path(), format!("edit:{path}"));
+        write_shared(&gallery_cmd_path(), &format!("edit:{path}"));
         focus_gallery();
         return;
     }
@@ -730,7 +744,7 @@ fn open_editor(child: &mut Option<Child>, path: &str) {
 fn open_gallery(child: &mut Option<Child>, settings: bool) {
     if running(child) {
         // la galerie déjà ouverte lit ce fichier : elle passe au premier plan (et sur les paramètres)
-        let _ = std::fs::write(gallery_cmd_path(), if settings { "settings" } else { "show" });
+        write_shared(&gallery_cmd_path(), if settings { "settings" } else { "show" });
         focus_gallery();
         return;
     }
@@ -826,7 +840,9 @@ unsafe extern "system" fn scan_window(h: *mut c_void, lp: isize) -> i32 {
 }
 
 /// « Quitter » ferme toute l'appli : on demande poliment aux fenêtres de se fermer (comme le bouton ✕,
-/// la galerie enregistre donc son état), puis on arrête au bout de 2 s celles qu'on a lancées et qui traînent.
+/// la galerie enregistre donc son état), puis on arrête au bout de 10 s celles qu'on a lancées et qui traînent :
+/// la galerie se ferme aussitôt, sauf si elle termine un GIF, une image ou l'arrêt d'un export (voir
+/// `MediaEdit::stop_work`).
 fn close_app_windows(children: &mut [&mut Option<Child>]) {
     // l'exe de lancement, et son emplacement actuel s'il a été déplacé depuis (fenêtres lancées après)
     let low = |p: Option<PathBuf>| p.map(|p| p.display().to_string().to_lowercase()).unwrap_or_default();
@@ -841,7 +857,7 @@ fn close_app_windows(children: &mut [&mut Option<Child>]) {
             }
         }
     }
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(10);
     for c in children.iter_mut() {
         while running(c) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(50));
@@ -1338,8 +1354,15 @@ pub fn run() {
     let mut vstate = crate::vidcfg::State::default();
     crate::vidcfg::set_state(vstate); // rien en cours au démarrage
     let mut vdot = video_dot(vstate, &cfg);
+    // « Quitter » ou redémarrage en administrateur : plus rien ne doit repartir (l'enregistreur vidéo
+    // relancé au tour même où l'on s'arrête tournait encore quelques secondes, à côté du nouveau)
+    let mut leaving = false;
 
     event_loop.run(move |_, _, flow| {
+        if leaving {
+            *flow = ControlFlow::Exit;
+            return;
+        }
         let now = Instant::now();
         // le démon dort entre deux réveils (~10 par seconde) : CPU ≈ 0 %
         *flow = ControlFlow::WaitUntil(now + Duration::from_millis(100));
@@ -1430,7 +1453,7 @@ pub fn run() {
                 Cmd::SettingsSystem => {
                     // galerie déjà ouverte : elle passe sur Paramètres > Système ; sinon elle s'ouvre dessus
                     if running(&mut gallery) {
-                        let _ = std::fs::write(gallery_cmd_path(), "settings:system");
+                        write_shared(&gallery_cmd_path(), "settings:system");
                         focus_gallery();
                     } else {
                         gallery = spawn_self(&["--gui", "--settings", "--system"]);
@@ -1465,7 +1488,7 @@ pub fn run() {
                         }
                     } else if running(&mut gallery) {
                         // moteur pas encore installé : la page qui l'installe
-                        let _ = std::fs::write(gallery_cmd_path(), "settings:video");
+                        write_shared(&gallery_cmd_path(), "settings:video");
                         focus_gallery();
                     } else {
                         gallery = spawn_self(&["--gui", "--settings", "--video"]);
@@ -1474,7 +1497,7 @@ pub fn run() {
                 }
                 Cmd::SettingsVideo => {
                     if running(&mut gallery) {
-                        let _ = std::fs::write(gallery_cmd_path(), "settings:video");
+                        write_shared(&gallery_cmd_path(), "settings:video");
                         focus_gallery();
                     } else {
                         gallery = spawn_self(&["--gui", "--settings", "--video"]);
@@ -1541,8 +1564,10 @@ pub fn run() {
                     video.shutdown(); // un enregistrement en cours est gardé
                     crate::vidcfg::set_state(Default::default());
                     close_app_windows(&mut [&mut gallery, &mut region, &mut popup, &mut keywin]);
+                    wait_for_captures();
                     log("quit from the tray menu");
-                    *flow = ControlFlow::Exit;
+                    leaving = true;
+                    break;
                 }
                 Cmd::TogAutostart if !admin_busy => {
                     // le désactiver peut retirer la tâche « en administrateur » : Windows demande alors
@@ -1583,9 +1608,11 @@ pub fn run() {
                     }
                     // raccourcis libérés : le nouveau Shirokap doit pouvoir les prendre
                     release_keys(&mgr, &mut keys);
+                    wait_for_captures();
                     if hand_over_elevated(&mut lock) {
                         log("restarted as administrator");
-                        *flow = ControlFlow::Exit;
+                        leaving = true;
+                        break;
                     } else {
                         log("the administrator task did not start");
                         let _ = std::fs::remove_file(reopen_settings_path());
@@ -1683,6 +1710,11 @@ pub fn run() {
                     sync(&it, &cfg, today);
                 }
             }
+        }
+
+        if leaving {
+            *flow = ControlFlow::Exit;
+            return;
         }
 
         // nouveau dossier des captures choisi dans le menu

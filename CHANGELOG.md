@@ -4,6 +4,15 @@
 
 ## English
 
+### 1.5.5 — in progress
+
+Small fixes only.
+
+- **Nothing starts again when quitting**: with the replay on, "Quit" (and restarting as administrator) started a second video recorder at the last moment, which kept running for a few seconds.
+- **Settings can no longer be read half-written**: they are written next to the file, then put in place at once. Another part of Shirokap reading them at that very moment could see an empty file and go back to the default settings. Same for the favorites.
+- **"Quit" lets the gallery finish** a GIF or a picture being saved, and stop a video export cleanly (10 seconds at most, instead of being cut after 2).
+- **A capture taken just before quitting is no longer lost**: Shirokap waits until it is saved.
+
 ### 1.5.4 — December 2026
 
 - **One folder per type**: captures, GIFs, videos and clips now each go into their own folder (`Captures`, `GIF`, `Videos`, `Clips`) inside the captures folder; subfolders by window or by month are made inside. The files already in the main folder are sorted the first time the gallery opens, with their date, favorites and thumbnails; nothing is replaced and existing subfolders are left alone. If you chose another folder than Shirokap's own, it may hold files of yours: nothing moves by itself, a "Sort" button is offered. Settings > Files > "One folder per type" turns it off.
@@ -361,6 +370,15 @@ First stable release.
 ---
 
 ## Français
+
+### 1.5.5 — en cours
+
+Seulement de petites corrections.
+
+- **Plus rien ne repart quand on quitte** : avec le replay actif, « Quitter » (et le redémarrage en administrateur) lançait un deuxième enregistreur vidéo au dernier moment, qui tournait encore quelques secondes.
+- **Les réglages ne peuvent plus être lus à moitié écrits** : ils sont écrits à côté du fichier, puis mis en place d'un coup. Une autre partie de Shirokap qui les lisait à cet instant précis pouvait voir un fichier vide et reprendre les réglages de départ. Pareil pour les favoris.
+- **« Quitter » laisse la galerie finir** un GIF ou une image en cours d'enregistrement, et arrêter proprement un export vidéo (10 secondes au plus, au lieu d'être coupée après 2).
+- **Une capture faite juste avant de quitter n'est plus perdue** : Shirokap attend qu'elle soit enregistrée.
 
 ### 1.5.4 — décembre 2026
 

@@ -463,9 +463,27 @@ impl Config {
             let _ = fs::create_dir_all(d);
         }
         if let Ok(s) = toml::to_string_pretty(self) {
-            let _ = fs::write(p, s);
+            write_shared(&p, &s);
         }
     }
+}
+
+/// Écrit un petit fichier que plusieurs programmes de Shirokap lisent (réglages, favoris…) : à côté, puis
+/// renommé. Celui qui le lit au même moment voit l'ancien ou le nouveau, jamais un fichier vide ou coupé
+/// (le tray prenait alors les réglages de départ, et pouvait les enregistrer à la place des vrais).
+pub fn write_shared(path: &Path, text: &str) {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let tmp = path.with_file_name(format!("{name}.{}.tmp", std::process::id()));
+    if fs::write(&tmp, text).is_ok() {
+        for _ in 0..10 {
+            if fs::rename(&tmp, path).is_ok() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5)); // lu à cet instant (un antivirus…)
+        }
+        let _ = fs::remove_file(&tmp);
+    }
+    let _ = fs::write(path, text);
 }
 
 // ---------- système ----------
@@ -1107,7 +1125,7 @@ pub fn save_favs(f: &HashSet<PathBuf>) {
     if let Some(d) = fav_path().parent() {
         let _ = fs::create_dir_all(d);
     }
-    let _ = fs::write(fav_path(), txt.join("\n"));
+    write_shared(&fav_path(), &txt.join("\n"));
 }
 
 // ---------- liste des captures ----------
