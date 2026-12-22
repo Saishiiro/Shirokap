@@ -659,11 +659,11 @@ impl Player {
         }
     }
 
-    /// Volume de la piste `k` (0 à 1).
+    /// Volume de la piste `k` (0 à 1 ; jusqu'à 2 pour entendre un son monté dans l'éditeur).
     pub fn set_track_volume(&mut self, k: usize, v: f32) {
         let volume = self.volume;
         if let Some(t) = self.tracks.get_mut(k) {
-            t.volume = v.clamp(0.0, 1.0);
+            t.volume = v.clamp(0.0, crate::montage::VOL_MAX);
             if let Some(s) = &t.sound {
                 s.send(ACmd::Volume(volume * t.volume));
             }
@@ -1137,8 +1137,12 @@ impl AudioOut {
             }
             let Ok(p) = self.render.GetBuffer(n as u32) else { return };
             let out = std::slice::from_raw_parts_mut(p as *mut f32, n * self.ch);
+            let (v, loud) = (self.volume, self.volume > 1.0);
             for (o, s) in out.iter_mut().zip(self.queue.drain(..n * self.ch)) {
-                *o = s * self.volume;
+                let x = s * v;
+                // monté au-dessus de 100 % : les crêtes arrondies au lieu d'être coupées net (le fichier, lui,
+                // a une vraie protection)
+                *o = if loud && x.abs() > 0.8 { x.signum() * (0.8 + 0.2 * ((x.abs() - 0.8) / 0.2).tanh()) } else { x };
             }
             let _ = self.render.ReleaseBuffer(n as u32, 0);
         }

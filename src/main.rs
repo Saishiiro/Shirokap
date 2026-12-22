@@ -19,6 +19,7 @@ mod daemon;
 mod editor;
 mod gif;
 mod montage;
+mod mixdown;
 mod mp4audio;
 mod mp4join;
 mod mp4tracks;
@@ -47,6 +48,7 @@ mod vexport;
 mod vidcfg;
 mod vidctl;
 mod video;
+mod vsound;
 mod zoom;
 
 fn main() {

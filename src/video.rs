@@ -172,12 +172,15 @@ fn encoder_candidates(video: &[EncoderTypeInfo], p: &Params) -> Vec<EncoderTypeI
     out
 }
 
+/// Une image clé toutes les 2 secondes : un clip ne peut commencer que par l'une d'elles.
+const KEY_SECS: i64 = 2;
+
 /// Réglages de l'encodeur : qualité constante (le débit suit ce qui bouge à l'écran), une image clé
-/// toutes les 2 secondes (découpe précise des clips).
+/// toutes les `KEY_SECS`.
 fn encoder_settings(e: &EncoderTypeInfo, p: &Params) -> Result<ObsData, ObsError> {
     let mut s = e.default_settings_mut()?;
     let cq = p.cq as i64;
-    s.set_int("keyint_sec", 2)?;
+    s.set_int("keyint_sec", KEY_SECS)?;
     if e.id() == "obs_x264" {
         s.set_string("rate_control", "CRF")?;
         s.set_int("crf", cq)?;
@@ -506,7 +509,10 @@ impl Recorder {
         let _ = fs::create_dir_all(&dir);
         let mut s = self.ctx.data().map_err(err("data"))?;
         (|| {
-            s.set_int("max_time_sec", self.secs as i64)?;
+            // le replay se vide par le début, d'une image clé à la suivante : à la durée choisie pile, un clip
+            // faisait jusqu'à `KEY_SECS` de moins (1:59 pour 2 minutes). Avec autant de réserve, il fait
+            // toujours au moins cette durée.
+            s.set_int("max_time_sec", self.secs as i64 + KEY_SECS)?;
             s.set_int("max_size_mb", cfg.video_buffer_mb.clamp(50, 16000) as i64)?;
             s.set_string("directory", dir.to_string_lossy().to_string())?;
             s.set_string("format", ".shirokap-clip-%CCYY%MM%DD-%hh%mm%ss")?;

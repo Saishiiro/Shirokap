@@ -170,9 +170,56 @@ pub fn write(src: &Path, t: &Track, kept: &[(usize, f64)], out: &Path) -> io::Re
         let next = kept.get(j + 1).map_or(units(at) + units(p.dur).max(1), |&(_, b)| units(b));
         deltas.push(next.saturating_sub(units(at)).clamp(1, u32::MAX as u64) as u32);
     }
-    let first = kept.first().map_or(0.0, |k| k.1);
+    save(t, &data, &sizes, &deltas, units(kept.first().map_or(0.0, |k| k.1)), out)
+}
+
+/// Un paquet AAC (LC, 1024 échantillons) de silence, en stéréo et en mono.
+const SILENT_STEREO: [u8; 9] = [0x21, 0x00, 0x49, 0x90, 0x02, 0x19, 0x00, 0x23, 0x80];
+const SILENT_MONO: [u8; 6] = [0x00, 0xc8, 0x00, 0x80, 0x23, 0x80];
+
+/// Écrit dans `out` une piste silencieuse de `secs` secondes, du même format que la piste `t` : quelques
+/// octets par paquet, rien n'est encodé. Err : un format dont on ne connaît pas le silence.
+pub fn silence(t: &Track, secs: f64, out: &Path) -> io::Result<()> {
+    let no = || io::Error::new(io::ErrorKind::Unsupported, "no silence for this format");
+    let packet: &[u8] = match aac_config(&t.stsd) {
+        Some((2, 2)) => &SILENT_STEREO,
+        Some((2, 1)) => &SILENT_MONO,
+        _ => return Err(no()),
+    };
+    // la durée d'un paquet : celle de presque tous ceux de la piste
+    let mid = t.packets.get(t.packets.len() / 2).ok_or_else(no)?;
+    let dur = (mid.dur * t.timescale as f64).round().max(1.0) as u32;
+    let n = ((secs * t.timescale as f64 / dur as f64).ceil().max(1.0)) as usize;
+    save(t, &packet.repeat(n), &vec![packet.len() as u32; n], &vec![dur; n], 0, out)
+}
+
+/// Le type d'AAC (2 : LC) et le nombre de canaux, lus dans la description d'une piste (`esds`).
+fn aac_config(stsd: &[u8]) -> Option<(u8, u8)> {
+    let at = stsd.windows(4).position(|w| w == b"esds")? + 8; // après la version
+    // une étiquette et sa longueur (1 à 4 octets, 7 bits chacun) : où commence son contenu
+    let tag = |at: usize, want: u8| -> Option<usize> {
+        let mut i = at + 1;
+        while *stsd.get(i)? & 0x80 != 0 && i < at + 4 {
+            i += 1;
+        }
+        (stsd[at] == want).then_some(i + 1)
+    };
+    let es = tag(at, 3)?;
+    let flags = *stsd.get(es + 2)?;
+    if flags & 0xe0 != 0 {
+        return None; // des champs en plus, jamais vus ici
+    }
+    let dec = tag(es + 3, 4)?;
+    let cfg = tag(dec + 13, 5)?;
+    let (a, b) = (*stsd.get(cfg)?, *stsd.get(cfg + 1)?);
+    Some((a >> 3, (b >> 3) & 0x0f))
+}
+
+/// Écrit le MP4 d'une piste : ses paquets bout à bout (`data`), leurs tailles et leurs durées, et où le
+/// premier commence (`first`), en unités de temps de la piste.
+fn save(t: &Track, data: &[u8], sizes: &[u32], deltas: &[u32], first: u64, out: &Path) -> io::Result<()> {
     let dur: u64 = deltas.iter().map(|&d| d as u64).sum();
-    let total = units(first) + dur;
+    let total = first + dur;
     // en-tête : ftyp, puis mdat (les paquets à la suite : un seul morceau), puis moov
     let ftyp = bx(b"ftyp", b"isom\0\0\x02\0isomiso2mp41");
     let data_at = ftyp.len() as u64 + 8;
@@ -195,9 +242,9 @@ pub fn write(src: &Path, t: &Track, kept: &[(usize, f64)], out: &Path) -> io::Re
     }
     let mut trak = bx(b"tkhd", &tkhd);
     // un début décalé : segment vide, puis la piste
-    if units(first) > 0 {
+    if first > 0 {
         let mut elst = vec![0, 0, 0, 0, 0, 0, 0, 2];
-        elst.extend_from_slice(&(units(first).min(u32::MAX as u64) as u32).to_be_bytes());
+        elst.extend_from_slice(&(first.min(u32::MAX as u64) as u32).to_be_bytes());
         elst.extend_from_slice(&(-1i32).to_be_bytes());
         elst.extend_from_slice(&0x0001_0000u32.to_be_bytes());
         elst.extend_from_slice(&(dur.min(u32::MAX as u64) as u32).to_be_bytes());
@@ -215,7 +262,7 @@ pub fn write(src: &Path, t: &Track, kept: &[(usize, f64)], out: &Path) -> io::Re
     hdlr.extend_from_slice(b"SoundHandler\0");
     // stts : durées regroupées
     let mut runs: Vec<(u32, u32)> = Vec::new();
-    for &d in &deltas {
+    for &d in deltas {
         match runs.last_mut() {
             Some((c, v)) if *v == d => *c += 1,
             _ => runs.push((1, d)),
@@ -243,7 +290,7 @@ pub fn write(src: &Path, t: &Track, kept: &[(usize, f64)], out: &Path) -> io::Re
     }
     let mut stsz = vec![0u8; 8];
     stsz.extend_from_slice(&(sizes.len() as u32).to_be_bytes());
-    for s in &sizes {
+    for s in sizes {
         stsz.extend_from_slice(&s.to_be_bytes());
     }
     let big = data_at + data.len() as u64 > u32::MAX as u64;
@@ -278,7 +325,7 @@ pub fn write(src: &Path, t: &Track, kept: &[(usize, f64)], out: &Path) -> io::Re
         o.write_all(&((data.len() + 8) as u32).to_be_bytes())?;
         o.write_all(b"mdat")?;
     }
-    o.write_all(&data)?;
+    o.write_all(data)?;
     o.write_all(&moov)?;
     o.into_inner().map_err(|e| e.into_error())?.sync_all()
 }

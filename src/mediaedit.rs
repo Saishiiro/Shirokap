@@ -13,7 +13,7 @@ use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, containe
 use crate::i18n::*;
 use crate::icons;
 use crate::annot::ShapeKind;
-use crate::montage::{Edit, History, Note, OutFrame, SPEED_MAX, SPEED_MIN};
+use crate::montage::{Edit, History, Note, OutFrame, Sound, SPEED_MAX, SPEED_MIN};
 use crate::vdec::Player;
 use crate::vexport::{self, Codec};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Pos2, Rect, Sense, Stroke};
@@ -30,6 +30,7 @@ use std::{
 mod gifanim;
 mod notes;
 mod paint;
+mod sound;
 mod video;
 use gifanim::{Anim, Count, State};
 use notes::{ATool, NDrag, Typing, LANES_SHOWN, LANE_H};
@@ -140,6 +141,8 @@ struct Live {
     rate: Option<f32>,
     /// le volume de chaque piste a été donné au lecteur
     tracks_set: bool,
+    /// réglage du son du fichier donné au lecteur
+    sound: Sound,
     /// où la lecture a mis la tête de lecture
     ticked: usize,
     t0: f64,
@@ -262,6 +265,8 @@ pub struct MediaEdit {
     /// vidéo : la fenêtre des pistes audio ouverte, et le volume de chaque piste (0 à 1)
     tracks_open: bool,
     tvol: [f32; 8],
+    /// pistes audio de la vidéo (0 : pas de son)
+    n_tracks: usize,
     // poids
     orig: u64,
     est: Option<u64>,
@@ -337,7 +342,7 @@ impl MediaEdit {
             drag: None,
             tex_key: None,
             annot: false,
-            tool: ATool::Shape,
+            tool: ATool::Select,
             shape: ShapeKind::Arrow,
             col: [239, 68, 68],
             width: 4.0,
@@ -353,6 +358,7 @@ impl MediaEdit {
             seen_speed: 1.0,
             tracks_open: false,
             tvol: [1.0; 8],
+            n_tracks: 0,
             cropping: None,
             orig: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             est: None,
@@ -648,6 +654,7 @@ impl MediaEdit {
             scale: self.edit.scale,
             speed: self.edit.speed,
             notes: self.edit.notes.clone(),
+            sound: self.edit.sound.outputs(self.n_tracks),
             keep: keep.clone(),
         };
         self.export = Some((vexport::start(plan), replace, keep));
@@ -664,7 +671,7 @@ impl MediaEdit {
         }
         let start = Arc::new(an.start.clone());
         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), v.t0), video::Thumbs::open(&self.src, start, v.t0));
-        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, tracks_set: false, ticked: usize::MAX, t0: v.t0, pic: Default::default(), painted: Default::default() });
+        self.live = Some(Live { stills, thumbs, player: Player::open(&self.src, 0.0), shown: None, vol: None, rate: None, tracks_set: false, sound: Sound::default(), ticked: usize::MAX, t0: v.t0, pic: Default::default(), painted: Default::default() });
         // la miniature et l'image affichées sont redemandées
         self.tex_key = None;
     }
@@ -955,6 +962,13 @@ impl MediaEdit {
                 pl.set_track_volume(k, *v);
             }
             live.tracks_set = true;
+            self.n_tracks = pl.audio_tracks();
+        }
+        // le son du fichier vient de changer : on l'entend (le casque choisit ensuite autre chose à écouter,
+        // jusqu'au prochain changement : le dernier réglé des deux compte)
+        if live.sound != self.edit.sound {
+            live.sound = self.edit.sound;
+            sound::listen(pl, &self.edit.sound, &mut self.tvol);
         }
         // la vitesse de lecture (que la vitesse finale règle aussi quand elle change)
         let rate = self.rate;
@@ -1091,7 +1105,7 @@ impl MediaEdit {
                         let start = Arc::new(an.start.clone());
                         let (stills, thumbs) = (video::Stills::open(&self.src, start.clone(), t0), video::Thumbs::open(&self.src, start, t0));
                         log(&format!("video editor: {} frames, {} ms, {} x {}, sound {}", an.start.len(), an.total, an.w, an.h, if player.is_some() { "yes" } else { "no" }));
-                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, tracks_set: false, ticked: usize::MAX, t0, pic: Default::default(), painted: Default::default() });
+                        self.live = Some(Live { stills, thumbs, player, shown: None, vol: None, rate: None, tracks_set: false, sound: Sound::default(), ticked: usize::MAX, t0, pic: Default::default(), painted: Default::default() });
                     }
                     self.anim = Some(Arc::new(an));
                     self.loading = None;
@@ -1220,9 +1234,14 @@ impl MediaEdit {
                                 self.change(e, "scale");
                             }
                         });
+                        if self.video && self.n_tracks > 0 {
+                            self.sound_menu(ui);
+                        }
                         let tip = if self.video { tr("Texte, flèches, formes, flou… sur un passage de la vidéo, et sa vitesse finale") } else { tr("Texte, flèches, formes, flou… sur tout le GIF ou un passage, et sa vitesse finale") };
                         if pill(ui, icons::ANNOTATE, tr("Annoter")).on_hover_text(tip).clicked() {
                             self.annot = true;
+                            // d'abord choisir et déplacer ; l'outil d'avant ne revient pas tout seul
+                            self.tool = ATool::Select;
                             self.playing = false;
                         }
                     });

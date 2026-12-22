@@ -124,6 +124,8 @@ pub struct Plan {
     pub speed: f32,
     /// les annotations (en pixels de l'éditeur, avant le recadrage)
     pub notes: Vec<crate::montage::Note>,
+    /// le son réglé dans l'éditeur : les pistes du résultat (None : celles de l'original, inchangées)
+    pub sound: Option<Vec<crate::montage::TrackOut>>,
     /// l'original remplacé est d'abord mis là (caché) au lieu d'être écrasé : l'éditeur, qui reste
     /// ouvert, continue de le lire
     pub keep: Option<PathBuf>,
@@ -179,7 +181,9 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
         }
         tries.push((Codec::H264, p.h264_bitrate, false));
         let main = tmp(0);
-        let (mut i, mut copy, mut boost) = (0, p.copy_audio, true);
+        // (le son réglé : ses pistes inchangées et le silence peuvent être recopiés, même à une autre vitesse
+        // pour le silence)
+        let (mut i, mut copy, mut boost) = (0, p.copy_audio || p.sound.is_some(), true);
         // le son recopié : les pistes de la source (sinon : décodé et réencodé)
         let mut sources = None;
         if copy {
@@ -202,14 +206,35 @@ fn run(p: &Plan, progress: &AtomicU32, cancel: &AtomicBool) -> Result<PathBuf, S
                 crate::mp4tracks::video_bitrate(&p.src).unwrap_or(0) / 1000,
                 p.pieces.len(),
                 p.t0,
-                if copy { "copied as is" } else { "re-encoded" },
+                if p.sound.is_some() { "set in the editor" } else if copy { "copied as is" } else { "re-encoded" },
                 if p.clip { ", clip" } else { "" }
             ));
             let mut started = false;
-            let r = unsafe { encode(p, codec, bitrate, hw, !copy, boost, &tmp, &mut temps, &mut started, progress, cancel) };
+            // le son réglé dans l'éditeur : fait à part, en même temps que la vidéo
+            let failed = AtomicBool::new(false);
+            let (r, made) = std::thread::scope(|s| {
+                let made = p.sound.as_ref().map(|outs| {
+                    let from = sources.as_deref().filter(|_| copy);
+                    let (tmp, failed) = (&tmp, &failed);
+                    s.spawn(move || -> Result<usize, String> {
+                        let stop = || cancel.load(Ordering::Acquire) || failed.load(Ordering::Acquire);
+                        for (k, out) in outs.iter().enumerate() {
+                            crate::vsound::write(p, k, out, from, &tmp(1 + k), &stop)?;
+                        }
+                        Ok(outs.len())
+                    })
+                });
+                let r = unsafe { encode(p, codec, bitrate, hw, !copy && p.sound.is_none(), boost, &tmp, &mut temps, &mut started, progress, cancel) };
+                failed.store(r.is_err(), Ordering::Release);
+                (r, made.map(|h| h.join().unwrap_or_else(|_| Err("sound: stopped".into()))))
+            });
+            if let Some(outs) = &p.sound {
+                temps.extend((0..outs.len()).map(|k| tmp(1 + k)));
+            }
             let r = r.and_then(|(n, (fw, fh))| {
                 // le son recopié : un fichier par piste, ajoutés à la vidéo
                 let n = match sources.as_ref().filter(|_| copy) {
+                    _ if made.is_some() => made.transpose()?.unwrap_or(0),
                     Some(tracks) => {
                         for (k, t) in tracks.iter().enumerate() {
                             let kept = pick_packets(&t.packets, p.t0, &p.pieces);
@@ -367,13 +392,13 @@ fn hide(p: &Path) {
     }
 }
 
-fn hr(what: &'static str) -> impl Fn(windows::core::Error) -> String {
+pub(crate) fn hr(what: &'static str) -> impl Fn(windows::core::Error) -> String {
     move |e| format!("{what}: {e}")
 }
 
 /// Le format du son décodé : PCM 16 bits, à 44,1 ou 48 kHz (ce que l'encodeur AAC accepte), en stéréo
 /// au plus.
-unsafe fn pcm_type(r: &IMFSourceReader, s: u32) -> Option<IMFMediaType> {
+pub(crate) unsafe fn pcm_type(r: &IMFSourceReader, s: u32) -> Option<IMFMediaType> {
     let native = r.GetNativeMediaType(s, 0).ok()?;
     let rate = native.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).unwrap_or(48000);
     let ch = native.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).unwrap_or(2);
@@ -442,12 +467,12 @@ unsafe fn audio_plays(path: &Path) -> Result<(), String> {
 /// Débit de l'AAC (octets par seconde) : le plus proche au-dessus de celui de la piste d'origine
 /// (`src_bps`, bits par seconde), parmi ceux que l'encodeur de Windows accepte (96, 128, 160 ou
 /// 192 kb/s). Sans le connaître : 192 kb/s.
-fn aac_bytes(src_bps: Option<f64>) -> u32 {
+pub(crate) fn aac_bytes(src_bps: Option<f64>) -> u32 {
     let Some(need) = src_bps.map(|b| b / 8.0) else { return 24000 };
     [12000, 16000, 20000, 24000].into_iter().find(|&b| b as f64 >= need * 0.95).unwrap_or(24000)
 }
 
-unsafe fn aac_type(pcm: &IMFMediaType, bytes: u32) -> windows::core::Result<IMFMediaType> {
+pub(crate) unsafe fn aac_type(pcm: &IMFMediaType, bytes: u32) -> windows::core::Result<IMFMediaType> {
     let mt = MFCreateMediaType()?;
     mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
     mt.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_AAC)?;
@@ -459,7 +484,7 @@ unsafe fn aac_type(pcm: &IMFMediaType, bytes: u32) -> windows::core::Result<IMFM
 }
 
 /// Un fichier MP4 en cours d'écriture (`hw` : l'encodeur de la carte graphique s'il y en a un).
-unsafe fn writer(path: &Path, hw: bool) -> windows::core::Result<IMFSinkWriter> {
+pub(crate) unsafe fn writer(path: &Path, hw: bool) -> windows::core::Result<IMFSinkWriter> {
     let mut attrs = None;
     MFCreateAttributes(&mut attrs, 3)?;
     let attrs = attrs.ok_or_else(windows::core::Error::empty)?;
@@ -511,7 +536,7 @@ unsafe fn keep_up(w: &IMFSinkWriter, stream: u32, patient: &mut bool) {
 }
 
 /// Un morceau de son (PCM) écrit à l'instant `t` (100 ns).
-unsafe fn write_pcm(w: &IMFSinkWriter, stream: u32, data: &[u8], t: i64, dur: i64) -> windows::core::Result<()> {
+pub(crate) unsafe fn write_pcm(w: &IMFSinkWriter, stream: u32, data: &[u8], t: i64, dur: i64) -> windows::core::Result<()> {
     let buf = MFCreateMemoryBuffer(data.len() as u32)?;
     let mut p = std::ptr::null_mut();
     buf.Lock(&mut p, None, None)?;
@@ -527,7 +552,7 @@ unsafe fn write_pcm(w: &IMFSinkWriter, stream: u32, data: &[u8], t: i64, dur: i6
 
 /// Fondu de 5 ms aux coupes (PCM 16 bits entrelacé, `ch` canaux) : `t` est l'instant du premier
 /// échantillon, `a` et `b` le début et la fin du morceau, `fade_in` / `fade_out` s'ils sont des coupes.
-fn fade(seg: &mut [u8], ch: usize, rate: f64, t: f64, (a, b): (f64, f64), fade_in: bool, fade_out: bool) {
+pub(crate) fn fade(seg: &mut [u8], ch: usize, rate: f64, t: f64, (a, b): (f64, f64), fade_in: bool, fade_out: bool) {
     const F: f64 = 0.005;
     let n = seg.len() / (2 * ch);
     for j in 0..n {
@@ -896,7 +921,7 @@ unsafe fn flush_stretched(t: &mut Track, out: &[f32], cap: u64) -> windows::core
 
 /// Copie du son : les paquets gardés d'une piste (`packets` : début et durée en secondes, temps du film)
 /// et leur place dans le résultat (secondes). `t0` : l'instant de la première image de la vidéo.
-fn pick_packets(packets: &[crate::mp4audio::Packet], t0: f64, pieces: &[(u32, u32)]) -> Vec<(usize, f64)> {
+pub(crate) fn pick_packets(packets: &[crate::mp4audio::Packet], t0: f64, pieces: &[(u32, u32)]) -> Vec<(usize, f64)> {
     let mut out_at = Vec::with_capacity(pieces.len());
     let mut acc = 0.0f64;
     for &(a, b) in pieces {

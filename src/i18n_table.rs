@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 830] = [
+pub static TABLE: [[&str; 5]; 840] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -833,4 +833,14 @@ pub static TABLE: [[&str; 5]; 830] = [
     ["Fondu", "Fade", "Fundido", "Überblenden", "淡入淡出"],
     ["Fondu activé : l'annotation apparaît et disparaît en douceur", "Fade on: the annotation appears and disappears smoothly", "Fundido activado: la anotación aparece y desaparece suavemente", "Überblenden an: Die Anmerkung erscheint und verschwindet sanft", "淡入淡出已开启：标注会平滑地出现和消失"],
     ["Fondu : faire apparaître et disparaître l'annotation en douceur", "Fade: make the annotation appear and disappear smoothly", "Fundido: hacer que la anotación aparezca y desaparezca suavemente", "Überblenden: Die Anmerkung sanft erscheinen und verschwinden lassen", "淡入淡出：让标注平滑地出现和消失"],
+    ["Son coupé", "Sound off", "Sin sonido", "Ton aus", "已静音"],
+    ["Son du fichier", "Sound of the file", "Sonido del archivo", "Ton der Datei", "文件的声音"],
+    ["Son de la vidéo", "Video sound", "Sonido del vídeo", "Ton des Videos", "视频声音"],
+    ["Remettre à 100 %", "Back to 100%", "Volver al 100 %", "Zurück auf 100 %", "恢复到 100%"],
+    ["Le mélange (la piste lue partout) est refait avec ces volumes, et les pistes séparées restent dans le fichier. Une piste coupée y devient silencieuse.", "The mix (the track played everywhere) is made again with these volumes, and the separate tracks stay in the file. A muted track becomes silent there.", "La mezcla (la pista que se reproduce en todas partes) se rehace con estos volúmenes, y las pistas separadas siguen en el archivo. Una pista silenciada queda en silencio.", "Der Mix (die überall abgespielte Spur) wird mit diesen Lautstärken neu gemacht, und die getrennten Spuren bleiben in der Datei. Eine stumme Spur ist dort still.", "混音（各处默认播放的音轨）会按这些音量重新生成，独立音轨仍保留在文件中。被静音的音轨在文件中没有声音。"],
+    ["Au-delà de 100 %, une protection évite que le son sature.", "Above 100%, a protection keeps the sound from distorting.", "Por encima del 100 %, una protección evita que el sonido sature.", "Über 100 % verhindert ein Schutz, dass der Ton übersteuert.", "超过 100% 时，会有保护防止声音失真。"],
+    ["On entend le résultat tout de suite. Le casque et le volume de la barre de lecture changent seulement l'écoute.", "You hear the result right away. The headphones and the volume in the playback bar only change what you hear.", "El resultado se oye al momento. Los auriculares y el volumen de la barra de reproducción solo cambian lo que oyes.", "Du hörst das Ergebnis sofort. Der Kopfhörer und die Lautstärke in der Wiedergabeleiste ändern nur, was du hörst.", "可以立即听到效果。播放栏中的耳机和音量只影响你听到的声音。"],
+    ["Volume de chaque piste dans le fichier enregistré", "Volume of each track in the saved file", "Volumen de cada pista en el archivo guardado", "Lautstärke jeder Spur in der gespeicherten Datei", "保存的文件中每条音轨的音量"],
+    ["Couper cette piste dans le fichier", "Mute this track in the file", "Silenciar esta pista en el archivo", "Diese Spur in der Datei stummschalten", "在文件中静音此音轨"],
+    ["Remettre cette piste dans le fichier", "Put this track back in the file", "Volver a poner esta pista en el archivo", "Diese Spur wieder in die Datei nehmen", "在文件中恢复此音轨"],
 ];

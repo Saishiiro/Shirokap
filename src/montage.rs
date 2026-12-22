@@ -18,6 +18,69 @@ pub struct Edit {
     /// annotations (texte, flèches, flou…) ; chacune sur sa ligne sous la frise, celles du haut
     /// dessinées devant
     pub notes: Vec<Note>,
+    /// le son du fichier (vidéos)
+    pub sound: Sound,
+}
+
+/// Pistes audio réglables, et volume maximal de chacune.
+pub const TRACKS: usize = 8;
+pub const VOL_MAX: f32 = 2.0;
+
+/// Le son du fichier enregistré : pour chaque piste de la source (dans l'ordre du fichier), gardée ou
+/// coupée, et son volume (1 : tel quel).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Sound(pub [(bool, f32); TRACKS]);
+
+impl Default for Sound {
+    fn default() -> Sound {
+        Sound([(true, 1.0); TRACKS])
+    }
+}
+
+/// Une piste audio du résultat : une piste de la source telle quelle, ou un mélange de pistes à leur
+/// volume (aucune : le silence).
+#[derive(Clone, PartialEq, Debug)]
+pub enum TrackOut {
+    Same(usize),
+    Mix(Vec<(usize, f32)>),
+}
+
+impl Sound {
+    /// Volume de la piste `k` dans le fichier (0 : coupée).
+    pub fn gain(&self, k: usize) -> f32 {
+        self.0.get(k).map_or(1.0, |&(on, v)| if on { v.clamp(0.0, VOL_MAX) } else { 0.0 })
+    }
+
+    /// Les pistes qu'on règle dans un fichier de `n` pistes : toutes, sauf avec les pistes séparées (3 : le
+    /// mélange, le son du PC, le micro), où le mélange est refait à partir des deux autres.
+    pub fn rows(n: usize) -> std::ops::Range<usize> {
+        if n == 3 {
+            1..3
+        } else {
+            0..n.min(TRACKS)
+        }
+    }
+
+    /// Rien n'est changé dans un fichier de `n` pistes.
+    pub fn plain(&self, n: usize) -> bool {
+        Sound::rows(n).all(|k| self.gain(k) == 1.0)
+    }
+
+    /// Les pistes du résultat. None : le son n'est pas changé.
+    pub fn outputs(&self, n: usize) -> Option<Vec<TrackOut>> {
+        if n == 0 || self.plain(n) {
+            return None;
+        }
+        let mix = |from: std::ops::Range<usize>| {
+            let v: Vec<(usize, f32)> = from.map(|k| (k, self.gain(k))).filter(|x| x.1 > 0.0).collect();
+            match v.as_slice() {
+                // une seule piste, telle quelle : rien à refaire
+                [(k, g)] if *g == 1.0 => TrackOut::Same(*k),
+                _ => TrackOut::Mix(v),
+            }
+        };
+        Some((0..n).map(|k| if n == 3 && k == 0 { mix(1..3) } else { mix(k..k + 1) }).collect())
+    }
 }
 
 /// Une annotation : ce qu'on dessine, en pixels de la source (avant recadrage et redimensionnement),
@@ -74,7 +137,7 @@ pub const SPEED_MAX: f32 = 4.0;
 
 impl Edit {
     pub fn new(total: u32) -> Edit {
-        Edit { pieces: vec![(0, total)], speed: 1.0, crop: None, scale: 1.0, notes: Vec::new() }
+        Edit { pieces: vec![(0, total)], speed: 1.0, crop: None, scale: 1.0, notes: Vec::new(), sound: Sound::default() }
     }
 
     /// Durée du montage (ms de la source mis bout à bout, avant la vitesse).
@@ -352,6 +415,27 @@ mod tests {
 
     fn lanes(e: &Edit) -> Vec<u32> {
         e.notes.iter().map(|n| n.lane).collect()
+    }
+
+    #[test]
+    fn sound_of_the_file() {
+        use TrackOut::{Mix, Same};
+        let set = |v: &[(usize, bool, f32)]| {
+            let mut s = Sound::default();
+            v.iter().for_each(|&(k, on, g)| s.0[k] = (on, g));
+            s
+        };
+        assert_eq!(set(&[]).outputs(3), None);
+        // micro coupé : le mélange devient le son du PC, rien n'est réencodé
+        assert_eq!(set(&[(2, false, 1.0)]).outputs(3), Some(vec![Same(1), Same(1), Mix(vec![])]));
+        // micro plus fort : le mélange refait, le son du PC tel quel
+        assert_eq!(set(&[(2, true, 1.5)]).outputs(3), Some(vec![Mix(vec![(1, 1.0), (2, 1.5)]), Same(1), Mix(vec![(2, 1.5)])]));
+        assert_eq!(set(&[(1, false, 1.0), (2, false, 1.0)]).outputs(3), Some(vec![Mix(vec![]); 3]));
+        // le mélange lui-même ne se règle pas ; une seule piste, oui
+        assert_eq!(set(&[(0, true, 0.5)]).outputs(3), None);
+        assert_eq!(set(&[(0, true, 0.5)]).outputs(1), Some(vec![Mix(vec![(0, 0.5)])]));
+        assert_eq!(set(&[(0, true, 0.5)]).outputs(2), Some(vec![Mix(vec![(0, 0.5)]), Same(1)]));
+        assert_eq!(set(&[(0, false, 1.0)]).outputs(0), None);
     }
 
     #[test]

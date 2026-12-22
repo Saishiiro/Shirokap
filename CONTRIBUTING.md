@@ -61,6 +61,7 @@ src/
     video.rs     the video in the editor: timing of each frame, still frame and timeline thumbnails decoded on demand
     notes.rs     "Annotate" mode of the editor: drawing tools, editable annotations, their bars under the timeline (rows you move them between), final speed
     paint.rs     annotations of a video on screen: one texture each, the blur made again from every image
+    sound.rs     "Sound" menu: volume of each track in the saved file
   montage.rs     edit of an animation or a video, independent of its format: kept pieces, speed, crop, size, annotations, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture (or a clip, a video)
@@ -77,6 +78,8 @@ src/
   av1hdr.rs      AV1 headers: reads and corrects the max size announced by the sequence header (some graphics card encoders round it up)
   mp4join.rs     adds the tracks of other MP4 files to an MP4 (Windows' MP4 writer only takes one audio track)
   mp4audio.rs    copies the sound of an MP4 without decoding it: kept AAC packets written as one small MP4 per track, with the original's sample description
+  vsound.rs      sound of an exported video when it was set in the editor: each track copied, silent or mixed again
+  mixdown.rs     adds audio tracks up at their volumes, with a look-ahead limiter (nothing Windows-specific)
   nv12.rs        crops and shrinks NV12 pictures for a video export (averaging filter, spread over several cores)
   overlay.rs     annotations drawn once, then laid on each image of a video: in color for the preview, in NV12 for the export (fade, blur)
   stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
@@ -194,6 +197,7 @@ src/
     video.rs     la vidéo dans l'éditeur : moment de chaque image, image à l'arrêt et miniatures de la frise décodées à la demande
     notes.rs     mode « Annoter » de l'éditeur : outils de dessin, annotations modifiables, leurs barres sous la frise (des lignes entre lesquelles on les déplace), vitesse finale
     paint.rs     annotations d'une vidéo à l'écran : une texture chacune, le flou refait à chaque image
+    sound.rs     menu « Son » : volume de chaque piste dans le fichier enregistré
   montage.rs     montage d'une animation ou d'une vidéo, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture (ou un clip, une vidéo)
@@ -210,6 +214,8 @@ src/
   av1hdr.rs      en-têtes AV1 : lit et corrige la taille maximale annoncée par la description de la séquence (certains encodeurs de carte graphique l'arrondissent)
   mp4join.rs     ajoute à un MP4 les pistes d'autres MP4 (celui de Windows n'accepte qu'une piste audio)
   mp4audio.rs    recopie le son d'un MP4 sans le décoder : paquets AAC gardés écrits dans un petit MP4 par piste, avec la description d'origine
+  vsound.rs      son d'une vidéo exportée quand on l'a réglé dans l'éditeur : chaque piste recopiée, silencieuse ou remélangée
+  mixdown.rs     additionne des pistes audio à leurs volumes, avec une protection qui voit les crêtes d'avance (rien de propre à Windows)
   nv12.rs        recadre et réduit les images NV12 pour l'export d'une vidéo (filtre qui fait la moyenne, réparti sur plusieurs cœurs)
   overlay.rs     annotations dessinées une fois puis posées sur chaque image d'une vidéo : en couleurs pour l'aperçu, en NV12 pour l'export (fondu, flou)
   stretch.rs     change la vitesse d'un son sans changer sa hauteur (WSOLA) : vitesse de lecture de l'éditeur vidéo

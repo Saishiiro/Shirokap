@@ -312,7 +312,7 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
 
 /// Nom et icône de la piste `k` sur `n`. Trois pistes : celles de Shirokap avec les pistes séparées (le
 /// mélange, le son du PC, le micro) ; sinon, des pistes numérotées.
-fn track_label(n: usize, k: usize) -> (String, &'static str) {
+pub(crate) fn track_label(n: usize, k: usize) -> (String, &'static str) {
     if n == 3 {
         match k {
             0 => (tr("Mélange").to_string(), icons::AUDIO_LINES),
@@ -410,7 +410,7 @@ pub(crate) fn track_menu(ui: &mut egui::Ui, p: &egui::Painter, v: &egui::Visuals
         let sk = ctx.animate_bool_with_time(rs.id.with("h"), rs.hovered() || rs.dragged(), crate::motion::t(anim::HOVER));
         let tr_v = slider.expand2(vec2(0.0, 1.0 * sk));
         p.rect_filled(tr_v, tr_v.height() / 2.0, v.widgets.inactive.weak_bg_fill);
-        let done = Rect::from_min_max(tr_v.min, pos2(tr_v.min.x + tr_v.width() * vol, tr_v.max.y));
+        let done = Rect::from_min_max(tr_v.min, pos2(tr_v.min.x + tr_v.width() * vol.min(1.0), tr_v.max.y));
         let fill = if on { acc } else { v.weak_text_color() };
         p.rect_filled(done, tr_v.height() / 2.0, fill);
         p.circle_filled(pos2(done.max.x, row.center().y), 4.5 + 1.5 * sk, fill);
