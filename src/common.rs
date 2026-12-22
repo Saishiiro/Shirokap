@@ -903,6 +903,39 @@ fn rgb_bytes(img: &RgbaImage) -> Vec<u8> {
     v
 }
 
+/// Fichier de travail à côté de `dst` pendant qu'il s'écrit (export d'une vidéo, d'un GIF, import) : caché
+/// de la galerie, avec le numéro du programme pour `clean_work_files`.
+pub fn work_file(dst: &Path, what: &str) -> PathBuf {
+    dst.with_file_name(format!(".shirokap-{what}-{}.part", std::process::id()))
+}
+
+/// Le numéro du programme qui écrit (ou écrivait) ce fichier de travail ; None si ce n'en est pas un.
+/// (« .shirokap-export-1234-0.part », « .shirokap-gif-1234.part », « .import-1234.part »)
+fn work_owner(name: &str) -> Option<u32> {
+    let s = name.strip_suffix(".part")?;
+    let s = ["export-", "gif-", "import-"].iter().find_map(|w| s.strip_prefix(".shirokap-")?.strip_prefix(w)).or_else(|| s.strip_prefix(".import-"))?;
+    s.split('-').next()?.parse().ok()
+}
+
+/// Fichiers de travail laissés par un export ou un import interrompu net (galerie fermée au milieu,
+/// plantage, PC éteint) : incomplets, ils ne servent plus à rien et peuvent peser lourd. Effacés, sauf ceux
+/// d'un Shirokap encore ouvert.
+pub fn clean_work_files(root: &str) {
+    let mut dirs = vec![PathBuf::from(root)];
+    dirs.extend(fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+    for e in dirs.iter().filter_map(|d| fs::read_dir(d).ok()).flatten().flatten() {
+        let Some(pid) = work_owner(&e.file_name().to_string_lossy()) else { continue };
+        let alive = pid == std::process::id() || crate::daemon::exe_of(pid).is_some_and(|x| x.contains("shirokap"));
+        if !alive && e.path().is_file() {
+            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+            match fs::remove_file(e.path()) {
+                Ok(()) => log(&format!("leftover of an interrupted export removed ({} KB)", size / 1024)),
+                Err(e) => log(&format!("leftover of an interrupted export not removed: {e}")),
+            }
+        }
+    }
+}
+
 /// Écrit un fichier d'un coup : d'abord sous un nom provisoire (`….part`, ignoré par la galerie),
 /// puis renommé. La galerie ne voit jamais une image à moitié écrite (sinon sa miniature reste grise).
 fn write_whole(path: &Path, write: impl FnOnce(std::io::BufWriter<fs::File>) -> Option<()>) -> Option<()> {
@@ -1570,5 +1603,23 @@ pub fn save_ui(u: &UiState) {
     }
     if let Ok(s) = toml::to_string(u) {
         let _ = fs::write(ui_path(), s);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_files_are_ours() {
+        assert_eq!(work_owner(".shirokap-export-17948-0.part"), Some(17948));
+        assert_eq!(work_owner(".shirokap-gif-42.part"), Some(42));
+        assert_eq!(work_owner(".shirokap-import-42.part"), Some(42));
+        assert_eq!(work_owner(".import-42.part"), Some(42));
+        // rien d'autre n'est touché : téléchargement d'un navigateur, vidéo en cours, original gardé
+        for n in ["photo.png.part", "export-12.part", ".shirokap-export-12.mp4", ".shirokap-rec-20261222.mp4", ".shirokap~orig-12-a.mp4", ".shirokap-export-.part", ".shirokap-export-abc.part"] {
+            assert_eq!(work_owner(n), None, "{n}");
+        }
+        assert_eq!(work_owner(&work_file(Path::new("a/b.gif"), "gif").file_name().unwrap().to_string_lossy()), Some(std::process::id()));
     }
 }

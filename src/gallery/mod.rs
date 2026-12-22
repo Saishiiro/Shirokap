@@ -264,6 +264,8 @@ impl App {
         let cfg = Config::load();
         let ui_state = load_ui();
         let _ = std::fs::remove_file(gallery_cmd_path()); // pas de vieille demande oubliée
+        let dir = cfg.save_dir.clone();
+        std::thread::spawn(move || clean_work_files(&dir));
         install_fonts(ctx);
         apply_style(ctx, &cfg);
         Self {
@@ -847,7 +849,11 @@ impl App {
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save_state();
-        self.import = None; // un import en cours s'arrête proprement
+        // un import, un export en cours s'arrête proprement, sans laisser de fichier à moitié écrit
+        self.import = None;
+        if let Some(e) = &self.editor {
+            e.stop_work();
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, f: &mut eframe::Frame) {

@@ -51,6 +51,13 @@ impl Bench {
             Bench::Media(t) => t.ui(ui),
         }
     }
+
+    /// La galerie se ferme.
+    pub fn stop_work(&self) {
+        if let Bench::Media(t) = self {
+            t.stop_work();
+        }
+    }
 }
 
 /// Petit éditeur d'annotations : stylo, rectangle, flèche, surligneur, flou, texte, étapes numérotées.

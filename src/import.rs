@@ -99,7 +99,6 @@ enum One {
 fn run(files: &[PathBuf], dir: &Path, stop: &AtomicBool, done: &AtomicU64) -> Report {
     let mut r = Report::default();
     let _ = fs::create_dir_all(dir);
-    clean_leftovers(dir);
     let mut before = 0;
     for p in files {
         if stop.load(Ordering::Acquire) {
@@ -164,7 +163,7 @@ fn one(p: &Path, dir: &Path, stop: &AtomicBool, done: &AtomicU64) -> Result<One,
     let meta = fs::metadata(p).map_err(|e| e.to_string())?;
     let date = meta.modified().map_err(|e| e.to_string())?;
     let stem = p.file_stem().map(|s| s.to_string_lossy().trim_start_matches('.').to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "import".into());
-    let tmp = dir.join(format!(".import-{}.part", std::process::id()));
+    let tmp = crate::common::work_file(&dir.join("x"), "import");
     let ext = match &k {
         Kind::Copy(e) => e,
         Kind::Convert(f) if *f == image::ImageFormat::WebP && animated(p) => "gif",
@@ -268,15 +267,4 @@ fn webp_to_gif(src: &Path, dst: &Path, stop: &AtomicBool) -> Result<(), String> 
         t += (n as f64 / div.max(1) as f64 / 1000.0).max(0.02);
     }
     out.finish(t)?.flush().map_err(|e| e.to_string())
-}
-
-/// Un import interrompu net (PC éteint) a pu laisser un fichier à moitié écrit.
-fn clean_leftovers(dir: &Path) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let n = e.file_name().to_string_lossy().to_string();
-        if n.starts_with(".import-") && n.ends_with(".part") {
-            let _ = fs::remove_file(e.path());
-        }
-    }
 }

@@ -78,7 +78,7 @@ pub(super) fn write(s: &Source, edit: &Edit, width: u32, fps: u32, dst: &std::pa
     let k = (2.0 * w as f64 / cw.max(1) as f64).min(1.0);
     let max = ((s.size.0 as f64 * k).ceil() as u32 + 1, (s.size.1 as f64 * k).ceil() as u32 + 1);
     let mut seq = Seq::open(&s.path, s.start.clone(), s.t0, max).ok_or("unreadable")?;
-    let tmp = dst.with_extension("gif.part");
+    let tmp = crate::common::work_file(dst, "gif");
     crate::common::log(&format!("video to GIF: {} image(s), {len:.1} s, {w} x {h}, {fps} per second", list.len()));
     let r = (|| -> Result<RgbaImage, String> {
         let mut gif = crate::gif::GifWriter::new(&tmp, w, h)?.for_video();

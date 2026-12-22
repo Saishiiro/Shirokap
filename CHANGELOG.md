@@ -11,6 +11,7 @@
   - "Remove old captures" now counts from the day a file arrived in the folder: an old photo just imported is not moved to the Recycle Bin the next day.
 - **Video editor: "Keep the picture shown"** ("…" menu) saves the picture on screen as a screenshot, in the video's resolution, with the crop and the annotations.
 - **Video editor: "Export as GIF…"** ("…" menu): the piece selected on the timeline, or the whole edit, up to 60 seconds, with the crop, the annotations and the final speed. You choose the width and the images per second. The colors are chosen with care (a red arrow stays red on a green landscape). The editor stays open in both cases, with your edit.
+- **No more leftover `.shirokap-export-….part` files** in the captures folder: work files of a video export that was cut short (gallery closed in the middle, crash, PC turned off). Closing the gallery now stops an export properly, and the leftovers are removed when Shirokap or the gallery starts.
 - **Videos filmed with a phone held upright show upright** (viewer, thumbnails, editor, export): they carry a rotation that was not taken into account.
 
 ### 1.5.3 — December 2026
@@ -361,6 +362,7 @@ First stable release.
   - « Vider les vieilles captures » compte maintenant à partir du jour où un fichier est arrivé dans le dossier : une vieille photo qu'on vient d'importer ne part pas à la corbeille le lendemain.
 - **Éditeur vidéo : « Garder l'image affichée »** (menu « … ») enregistre l'image à l'écran comme une capture, dans la définition de la vidéo, avec le recadrage et les annotations.
 - **Éditeur vidéo : « Exporter en GIF… »** (menu « … ») : le morceau choisi sur la frise, ou tout le montage, 60 secondes au plus, avec le recadrage, les annotations et la vitesse finale. On choisit la largeur et le nombre d'images par seconde. Les couleurs sont choisies avec soin (une flèche rouge reste rouge sur un paysage vert). Dans les deux cas, l'éditeur reste ouvert, avec le montage.
+- **Plus de fichiers `.shirokap-export-….part` oubliés** dans le dossier des captures : ce sont les fichiers de travail d'un export vidéo interrompu (galerie fermée au milieu, plantage, PC éteint). Fermer la galerie arrête maintenant un export proprement, et les restes sont effacés au démarrage de Shirokap ou de la galerie.
 - **Les vidéos filmées avec un téléphone tenu debout s'affichent droites** (visionneuse, miniatures, éditeur, export) : elles portent une rotation qui n'était pas prise en compte.
 
 ### 1.5.3 — décembre 2026

@@ -146,6 +146,12 @@ impl Job {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Release);
     }
+
+    /// La galerie se ferme : arrête l'export et attend (un peu) qu'il ait effacé ses fichiers de travail.
+    pub fn stop(&self) {
+        self.cancel();
+        let _ = self.rx.recv_timeout(Duration::from_secs(4));
+    }
 }
 
 pub fn start(plan: Plan) -> Job {

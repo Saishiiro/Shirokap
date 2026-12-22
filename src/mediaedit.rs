@@ -969,6 +969,17 @@ impl MediaEdit {
         None
     }
 
+    /// La galerie se ferme : un export est arrêté proprement ; un GIF ou une image en train d'être
+    /// enregistrés (c'est court) sont terminés.
+    pub fn stop_work(&self) {
+        if let Some((job, _, _)) = &self.export {
+            job.stop();
+        }
+        for rx in [&self.saving, &self.pic_rx].into_iter().flatten() {
+            let _ = rx.recv_timeout(Duration::from_secs(8));
+        }
+    }
+
     fn save(&mut self, replace: bool) {
         if self.video {
             self.save_video(replace);
@@ -981,7 +992,7 @@ impl MediaEdit {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             // écrit à côté, puis remplace : l'original reste intact si quelque chose échoue
-            let tmp = target.with_extension("gif.part");
+            let tmp = crate::common::work_file(&target, "gif");
             let r = (|| -> Result<PathBuf, String> {
                 let file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
                 let g = an.gif().ok_or("not a GIF")?;

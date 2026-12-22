@@ -784,7 +784,7 @@ fn open_popup(child: &mut Option<Child>, x: i32, y: i32, paused: bool, auto: boo
 }
 
 /// Chemin complet de l'exécutable d'un processus (en minuscules), ou None si inaccessible.
-fn exe_of(pid: u32) -> Option<String> {
+pub(crate) fn exe_of(pid: u32) -> Option<String> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
@@ -1299,6 +1299,8 @@ pub fn run() {
         return;
     };
     log("tray icon created, daemon ready");
+    let dir = cfg.save_dir.clone();
+    std::thread::spawn(move || clean_work_files(&dir));
 
     let (tx, rx) = mpsc::channel::<bool>();
     let (dir_tx, dir_rx) = mpsc::channel::<String>(); // dossier choisi depuis le menu
