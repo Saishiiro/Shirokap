@@ -480,6 +480,18 @@ pub fn allow_foreground() {
     }
 }
 
+/// Une fenêtre réduite dans la barre des tâches revient, comme elle était (agrandie si elle l'était). Les
+/// autres ne bougent pas : sur une fenêtre agrandie ou calée sur un bord, SW_RESTORE la remettait à sa
+/// taille de départ.
+pub fn unminimize(hwnd: isize) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, ShowWindow, SW_RESTORE};
+    unsafe {
+        if IsIconic(hwnd as _) != 0 {
+            ShowWindow(hwnd as _, SW_RESTORE);
+        }
+    }
+}
+
 /// Montre l'aperçu flottant de la capture `path` (s'il est activé dans les réglages : un réglage pour
 /// les captures et les GIF, un autre pour les vidéos et les clips).
 pub fn show_preview(cfg: &Config, path: &Path) {

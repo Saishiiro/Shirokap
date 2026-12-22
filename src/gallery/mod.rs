@@ -468,9 +468,9 @@ impl App {
         save_favs(&self.favs);
     }
 
-    /// Met la fenêtre au premier plan (réduite : elle revient).
+    /// Met la fenêtre au premier plan, à la taille qu'elle a (réduite : elle revient comme elle était).
     fn bring_to_front(&self, ctx: &egui::Context) {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        unminimize(self.hwnd);
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 

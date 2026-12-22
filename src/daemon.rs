@@ -23,7 +23,7 @@ use windows_sys::Win32::{
     System::Threading::{CreateMutexW, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION},
     UI::WindowsAndMessaging::{
         AllowSetForegroundWindow, EnumWindows, FindWindowW, GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowTextW,
-        GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, SW_RESTORE, WM_CLOSE,
+        GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow, WM_CLOSE,
     },
 };
 
@@ -709,7 +709,7 @@ fn focus_gallery() {
     unsafe {
         let h = FindWindowW(std::ptr::null(), t.as_ptr());
         if !h.is_null() {
-            ShowWindow(h, SW_RESTORE);
+            unminimize(h as isize);
             SetForegroundWindow(h);
             InvalidateRect(h, std::ptr::null(), 0); // la fait se redessiner (et lire une éventuelle demande)
         }
