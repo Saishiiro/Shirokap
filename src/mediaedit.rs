@@ -301,6 +301,7 @@ pub struct MediaEdit {
     gif_ask: Option<Option<usize>>,
     gif_width: u32,
     gif_fps: u32,
+    gif_weight: togif::Weight,
     /// « Garder l'image affichée » : demandé (l'image est celle où la lecture s'arrête), en cours
     pic_ask: bool,
     pic_rx: Option<mpsc::Receiver<Result<PathBuf, String>>>,
@@ -395,6 +396,7 @@ impl MediaEdit {
             gif_ask: None,
             gif_width: 480,
             gif_fps: 15,
+            gif_weight: Default::default(),
             pic_ask: false,
             pic_rx: None,
             vol: 100,
@@ -668,13 +670,19 @@ impl MediaEdit {
         self.pic_rx = Some(rx);
     }
 
-    /// Lance l'export en GIF d'un morceau, ou de tout le montage.
-    fn start_gif(&mut self, piece: Option<usize>) {
-        let Some(src) = self.source() else { return };
+    /// Ce qui sera dans le GIF : un morceau, ou tout le montage.
+    fn gif_edit(&self, piece: Option<usize>) -> Edit {
         let mut edit = self.edit.clone();
         if let Some(p) = piece.and_then(|i| edit.pieces.get(i).copied()) {
             edit.pieces = vec![p];
         }
+        edit
+    }
+
+    /// Lance l'export en GIF d'un morceau, ou de tout le montage.
+    fn start_gif(&mut self, piece: Option<usize>) {
+        let Some(src) = self.source() else { return };
+        let edit = self.gif_edit(piece);
         let (width, fps, dst) = (self.gif_width, self.gif_fps, self.beside(&Config::load(), kinds::GIF, "gif"));
         self.export = Some((vexport::job("video to GIF", move |p, c| togif::write(&src, &edit, width, fps, &dst, p, c)), false, None));
         self.export_gif = true;
@@ -695,6 +703,8 @@ impl MediaEdit {
         let ms = self.edit.out_ms(ms);
         self.gif_width = self.gif_width.clamp(16.min(cw), cw.max(1));
         let (mut width, mut fps) = (self.gif_width, self.gif_fps);
+        let mut weight = std::mem::take(&mut self.gif_weight);
+        weight.follow(ctx, self.auto_est, &self.gif_edit(piece), width, fps, || self.source());
         let (answer, dismissed) = crate::gallery::ui_kit::dialog(ctx, "video_to_gif", icons::GIF, acc, tr("Exporter en GIF"), true, |ui| {
             let weak = ui.visuals().weak_text_color();
             let what = if piece.is_some() { trf("Le morceau choisi sur la frise ({0}).", &[&fmt(ms)]) } else { trf("Tout le montage ({0}).", &[&fmt(ms)]) };
@@ -724,6 +734,23 @@ impl MediaEdit {
                     }
                 }
             });
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.label(egui::RichText::new(icons::WEIGHT).size(15.0).color(weak));
+                ui.label(crate::gallery::ui_kit::bold_text(tr("Poids"), 14.0));
+                match weight.bytes {
+                    Some(b) => ui.label(format!("≈ {}", togif::about(b))),
+                    None if weight.idle() => {
+                        let r = ui.link(tr("Calculer"));
+                        if r.clicked() {
+                            weight.ask();
+                        }
+                        r
+                    }
+                    None => ui.label(egui::RichText::new(tr("calcul…")).color(weak)),
+                };
+            });
             ui.add_space(8.0);
             ui.label(egui::RichText::new(tr("Plus large, plus fluide ou plus long : un fichier plus lourd. Un GIF n'a pas de son.")).size(13.0).color(weak));
             ui.add_space(14.0);
@@ -739,6 +766,9 @@ impl MediaEdit {
             answer
         });
         (self.gif_width, self.gif_fps) = (width, fps);
+        if answer.is_none() && !dismissed {
+            self.gif_weight = weight; // (sinon la fenêtre se ferme : le calcul s'arrête)
+        }
         match (answer, dismissed) {
             (Some(true), _) => {
                 self.gif_ask = None;

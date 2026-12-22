@@ -673,6 +673,12 @@ impl<W: std::io::Write> GifWriter<W> {
         Ok(())
     }
 
+    /// Écrit tout de suite l'image en attente, sans attendre la suivante (pour mesurer des poids).
+    pub fn write_pending(&mut self) -> Result<(), String> {
+        let t = self.pending.as_ref().map_or(0.0, |p| p.0);
+        self.flush_pending(t + 0.1)
+    }
+
     /// Ajoute une image RGBA opaque de la taille du GIF, affichée à partir de `t` secondes.
     pub fn push(&mut self, t: f64, px: Vec<u8>) -> Result<(), String> {
         use gif::{DisposalMethod, Frame};
