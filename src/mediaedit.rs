@@ -12,6 +12,7 @@ use crate::gallery::vplayer::trim_num;
 use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
 use crate::i18n::*;
 use crate::icons;
+use crate::kinds;
 use crate::annot::ShapeKind;
 use crate::montage::{Edit, History, Note, OutFrame, Sound, SPEED_MAX, SPEED_MIN};
 use crate::vdec::Player;
@@ -634,16 +635,11 @@ impl MediaEdit {
         p
     }
 
-    /// Un nouveau fichier du même nom que la vidéo, à côté d'elle (« nom.gif », puis « nom_2.gif »…).
-    fn beside(&self, ext: &str) -> PathBuf {
+    /// Un nouveau fichier du même nom que la vidéo (« nom.gif », puis « nom_2.gif »…), dans le dossier de son
+    /// type, ou à côté d'elle.
+    fn beside(&self, cfg: &Config, kind: u8, ext: &str) -> PathBuf {
         let stem = self.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let mut p = self.path.with_file_name(format!("{stem}.{ext}"));
-        let mut n = 2;
-        while p.exists() {
-            p = self.path.with_file_name(format!("{stem}_{n}.{ext}"));
-            n += 1;
-        }
-        p
+        kinds::free(&kinds::dir_beside(Path::new(&cfg.save_dir), cfg.folder_per_kind, &self.path, kind), &stem, ext, None)
     }
 
     fn source(&self) -> Option<togif::Source> {
@@ -656,7 +652,7 @@ impl MediaEdit {
         let Some(src) = self.source() else { return };
         let cfg = Config::load();
         let jpg = cfg.format == "jpg";
-        let (edit, k, dst) = (self.edit.clone(), self.cur, self.beside(if jpg { "jpg" } else { "png" }));
+        let (edit, k, dst) = (self.edit.clone(), self.cur, self.beside(&cfg, kinds::CAPTURE, if jpg { "jpg" } else { "png" }));
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             crate::common::thread_role("video picture");
@@ -679,7 +675,7 @@ impl MediaEdit {
         if let Some(p) = piece.and_then(|i| edit.pieces.get(i).copied()) {
             edit.pieces = vec![p];
         }
-        let (width, fps, dst) = (self.gif_width, self.gif_fps, self.beside("gif"));
+        let (width, fps, dst) = (self.gif_width, self.gif_fps, self.beside(&Config::load(), kinds::GIF, "gif"));
         self.export = Some((vexport::job("video to GIF", move |p, c| togif::write(&src, &edit, width, fps, &dst, p, c)), false, None));
         self.export_gif = true;
         self.export_cancel = None;
@@ -709,7 +705,7 @@ impl MediaEdit {
             ui.add_space(12.0);
             ui.label(crate::gallery::ui_kit::bold_text(tr("Largeur"), 14.0));
             ui.horizontal_wrapped(|ui| {
-                for v in [320u32, 480, 640, 800].into_iter().filter(|&v| v < cw) {
+                for v in [320u32, 480, 640, 800, 960, 1280, 1600].into_iter().filter(|&v| v < cw) {
                     if chip(ui, width == v, "", &v.to_string()).clicked() {
                         width = v;
                     }

@@ -900,7 +900,69 @@ pub(crate) fn tex(ctx: &egui::Context, name: &str, img: &image::RgbaImage) -> Te
     ctx.load_texture(name, ci, Default::default())
 }
 
-pub(crate) fn load_thumb(ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
+/// Une miniature de la grille. Les cartes sont en 16:9 : une image presque de cette forme remplit la carte
+/// (un peu de ses bords dépasse) ; une autre (vidéo verticale, zone en longueur…) se montre entière au
+/// milieu, sur elle-même en flou.
+pub(crate) struct Thumb {
+    tex: TextureHandle,
+    back: Option<TextureHandle>,
+}
+
+/// Une image remplit la carte si elle n'a pas à perdre plus que ça de sa largeur ou de sa hauteur.
+const THUMB_CROP: f32 = 0.16;
+
+/// Le morceau du milieu d'une image de `w` × `h` qui a les proportions `ratio` (coordonnées de 0 à 1).
+fn middle(w: f32, h: f32, ratio: f32) -> Rect {
+    let r = w / h.max(1.0);
+    let part = if r > ratio { vec2(ratio / r, 1.0) } else { vec2(1.0, r / ratio) };
+    Rect::from_center_size(pos2(0.5, 0.5), part)
+}
+
+impl Thumb {
+    pub(crate) fn new(ctx: &egui::Context, img: &image::RgbaImage) -> Thumb {
+        let (w, h) = (img.width() as f32, img.height() as f32);
+        let m = middle(w, h, 16.0 / 9.0);
+        let back = (m.width().min(m.height()) < 1.0 - THUMB_CROP).then(|| {
+            // quelques pixels suffisent : agrandis, ils sont flous
+            let (x, y) = ((m.min.x * w) as u32, (m.min.y * h) as u32);
+            let part = image::imageops::crop_imm(img, x, y, ((m.width() * w) as u32).max(1), ((m.height() * h) as u32).max(1)).to_image();
+            let small = image::imageops::blur(&image::imageops::resize(&part, 48, 27, image::imageops::FilterType::Triangle), 2.0);
+            tex(ctx, "tb", &small)
+        });
+        Thumb { tex: tex(ctx, "t", img), back }
+    }
+
+    /// Dans la carte `card` : la place de l'image, et la partie qui s'en voit.
+    pub(crate) fn place(&self, card: Rect) -> (Rect, Rect) {
+        let s = self.tex.size_vec2();
+        if self.back.is_none() {
+            return (card, middle(s.x, s.y, card.width() / card.height().max(1.0)));
+        }
+        let k = (card.width() / s.x.max(1.0)).min(card.height() / s.y.max(1.0));
+        (Rect::from_center_size(card.center(), s * k), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)))
+    }
+
+    /// `alpha` : son fondu ; `away` : l'image est en train de revenir en volant (seul le fond se voit).
+    pub(crate) fn paint(&self, p: &egui::Painter, card: Rect, rnd: f32, alpha: f32, away: bool) {
+        let put = |t: &TextureHandle, r: Rect, uv: Rect, rnd: f32, light: f32| {
+            let c = (light * alpha * 255.0) as u8;
+            let mut s = egui::epaint::RectShape::filled(r, rnd, Color32::from_rgba_premultiplied(c, c, c, (alpha * 255.0) as u8));
+            (s.fill_texture_id, s.uv) = (t.id(), uv);
+            p.add(s);
+        };
+        if let Some(b) = &self.back {
+            put(b, card, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), rnd, 0.55);
+        }
+        if !away {
+            let (r, uv) = self.place(card);
+            // les coins de l'image ne dépassent pas de ceux de la carte
+            let gap = (r.min.x - card.min.x).max(r.min.y - card.min.y);
+            put(&self.tex, r, uv, (rnd - gap).max(0.0), 1.0);
+        }
+    }
+}
+
+pub(crate) fn load_thumb(ctx: &egui::Context, path: &Path) -> Option<Thumb> {
     let tp = thumb_path(path);
     // une miniature plus ancienne que le fichier est celle d'un autre fichier du même nom (ou d'une
     // version d'avant) : refaite
@@ -920,7 +982,7 @@ pub(crate) fn load_thumb(ctx: &egui::Context, path: &Path) -> Option<TextureHand
             make_thumb(&image::open(path).ok()?.to_rgba8(), &tp);
         }
     }
-    Some(tex(ctx, "t", &image::open(&tp).ok()?.to_rgba8()))
+    Some(Thumb::new(ctx, &image::open(&tp).ok()?.to_rgba8()))
 }
 
 pub(crate) fn day_label(t: SystemTime) -> String {

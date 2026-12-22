@@ -148,6 +148,7 @@ impl App {
                 c.format = d.format;
                 c.jpg_quality = d.jpg_quality;
                 c.png_level = d.png_level;
+                c.folder_per_kind = d.folder_per_kind;
                 c.folder_per_window = d.folder_per_window;
                 c.folder_per_month = d.folder_per_month;
                 c.cleanup_days = d.cleanup_days;
@@ -306,6 +307,9 @@ impl App {
 
     pub(super) fn set_files(&mut self, ui: &mut egui::Ui) {
         page_head(ui, icons::FOLDER, tr("Fichiers"), tr("Où et comment les captures sont enregistrées."));
+        // rangement par type : ce qui reste dans le dossier principal
+        let unsorted = if self.cfg.folder_per_kind { self.unsorted() } else { 0 };
+        let mut sort_now = false;
         let c = &mut self.cfg;
         group(ui, tr("Enregistrement"), |ui, rows| {
             row_below(ui, rows, tr("Dossier des captures"), tr("Le dossier est créé automatiquement s'il n'existe pas."), |ui| {
@@ -385,7 +389,14 @@ impl App {
                     segmented(ui, &mut c.png_level, &[(0u8, tr("Rapide")), (1u8, tr("Normale")), (2u8, tr("Maximale"))]);
                 });
             }
-            // sous-dossiers : un seul rangement à la fois (la galerie lit un niveau de sous-dossiers)
+            toggle_row(ui, rows, tr("Un dossier par type"), tr("Les captures, les GIF, les vidéos et les clips vont chacun dans leur dossier : Captures, GIF, Videos et Clips."), &mut c.folder_per_kind);
+            if unsorted > 0 {
+                row(ui, rows, tr("Fichiers pas encore rangés"), &trf("{0} fichier(s) dans le dossier principal. Les sous-dossiers existants ne sont pas touchés.", &[&unsorted]), |ui| {
+                    sort_now = pill(ui, icons::FOLDER_TREE, tr("Ranger")).clicked();
+                });
+            }
+            // sous-dossiers : un seul rangement à la fois (la galerie lit un niveau de sous-dossiers, dans le
+            // dossier principal et dans ceux de type)
             row(ui, rows, tr("Sous-dossiers"), tr("Range chaque capture dans un dossier au nom de la fenêtre active, ou du mois (« 2026-12 »)."), |ui| {
                 let mut mode = if c.folder_per_window { 1u8 } else if c.folder_per_month { 2 } else { 0 };
                 if segmented(ui, &mut mode, &[(0u8, tr("Aucun")), (1u8, tr("Par fenêtre")), (2u8, tr("Par mois"))]) {
@@ -419,6 +430,9 @@ impl App {
                 });
             });
         });
+        if sort_now {
+            self.sort_files();
+        }
         self.reset_row(ui, SetCat::Files);
     }
 
@@ -700,7 +714,7 @@ impl App {
             if self.autostart {
                 let mut admin = self.admin_start;
                 let busy = self.admin_job.is_some();
-                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage. Le glisser-déposer depuis l'Explorateur vers la galerie ne marche plus.");
+                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage.");
                 let changed = ui.add_enabled_ui(!busy, |ui| toggle_row(ui, rows, tr("En administrateur"), desc, &mut admin)).inner;
                 if changed && !busy {
                     let (tx, rx) = std::sync::mpsc::channel();

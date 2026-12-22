@@ -11,7 +11,7 @@
 //! Le replay garde les dernières secondes encodées en mémoire (jamais sur le disque) ; un seul
 //! encodeur sert au replay et à l'enregistrement. Les fichiers sont écrits sous un nom caché
 //! (`.shirokap-…`), puis renommés selon le modèle de nom des captures ; un clip est marqué dans le
-//! fichier même (voir `common::is_clip`), pas dans son nom.
+//! fichier même (voir `kinds::is_clip`), pas dans son nom.
 
 use crate::common::*;
 use crate::vidcfg::{self, Params};
@@ -647,7 +647,7 @@ impl Recorder {
         let secs = self.buffer_since.elapsed().as_secs().min(self.secs as u64);
         let saved = replay.save_buffer().map_err(err("save"))?;
         let cfg = Config::load(); // dossier et modèle de nom actuels
-        let dst = capture_path(&cfg, title, app, "mp4", self.size).ok_or("no destination")?;
+        let dst = capture_path(&cfg, title, app, crate::kinds::CLIP, "mp4", self.size).ok_or("no destination")?;
         // marqué comme clip (dans le fichier, pas dans son nom) une fois qu'OBS l'a fermé, sous un nom
         // caché, avant d'apparaître dans la galerie
         let ready = dst.with_file_name(format!(".shirokap-ready-{}.mp4", std::process::id()));
@@ -746,7 +746,7 @@ impl Recorder {
         drop(rec.out);
         drop(rec._own); // (OBS ne le détruit qu'une fois arrêté)
         let cfg = Config::load();
-        let res = capture_path(&cfg, &rec.title, &rec.app, "mp4", self.size).ok_or_else(|| "no destination".to_string());
+        let res = capture_path(&cfg, &rec.title, &rec.app, crate::kinds::VIDEO, "mp4", self.size).ok_or_else(|| "no destination".to_string());
         Some(res.and_then(|dst| {
             move_file(&rec.tmp, &dst)?;
             // la vignette sert aussi de vérification : un enregistrement court qu'on ne peut pas lire
@@ -846,14 +846,14 @@ fn file_size(p: &Path) -> u64 {
 /// Fichiers cachés laissés par un enregistrement interrompu (PC éteint, plantage) : ils restent
 /// lisibles, on leur donne un vrai nom pour qu'ils apparaissent avec les autres.
 fn recover(cfg: &Config) {
-    let Ok(rd) = fs::read_dir(&cfg.save_dir) else { return };
-    for e in rd.flatten() {
+    for e in crate::kinds::folders(Path::new(&cfg.save_dir)).iter().filter_map(|(d, _)| fs::read_dir(d).ok()).flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         if name.starts_with(".shirokap-") && name.ends_with(".mp4") && e.metadata().is_ok_and(|m| m.len() > 0) {
-            if name.starts_with(".shirokap-clip") || name.starts_with(".shirokap-ready") {
+            let clip = name.starts_with(".shirokap-clip") || name.starts_with(".shirokap-ready");
+            if clip {
                 let _ = mark_clip(&e.path());
             }
-            if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", "mp4", (0, 0)) {
+            if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", if clip { crate::kinds::CLIP } else { crate::kinds::VIDEO }, "mp4", (0, 0)) {
                 if fs::rename(e.path(), &dst).is_ok() {
                     mix_first(&dst);
                     log(&format!("video: recovered {}", dst.display()));

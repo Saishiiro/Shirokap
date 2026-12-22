@@ -109,7 +109,12 @@ impl App {
                 .collect();
             let mut by: HashMap<String, (usize, u64)> = HashMap::new();
             for i in &self.items {
-                let name = if i.folder.is_empty() { tr("(racine)").to_string() } else { i.folder.clone() };
+                // directement dans le dossier de son type : le nom de ce dossier
+                let name = match i.path.parent() {
+                    _ if !i.folder.is_empty() => i.folder.clone(),
+                    Some(d) if d != Path::new(&self.cfg.save_dir) => file_name(d),
+                    _ => tr("(racine)").to_string(),
+                };
                 let e = by.entry(name).or_default();
                 e.0 += 1;
                 e.1 += i.size;

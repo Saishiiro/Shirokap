@@ -12,21 +12,23 @@ impl App {
         self.import_next.append(&mut files);
         if self.import.is_none() && !self.import_next.is_empty() {
             let wake = ctx.clone();
-            self.import = Some(Job::start(std::mem::take(&mut self.import_next), PathBuf::from(&self.cfg.save_dir), move || wake.request_repaint()));
+            self.import = Some(Job::start(std::mem::take(&mut self.import_next), PathBuf::from(&self.cfg.save_dir), self.cfg.folder_per_kind, move || wake.request_repaint()));
         }
     }
 
     /// Fenêtre de Windows pour choisir les fichiers à importer.
     pub(super) fn pick_import(&mut self, ctx: &egui::Context) {
-        if let Some(f) = rfd::FileDialog::new().add_filter(tr("Photos, GIF et vidéos"), &EXTENSIONS).pick_files() {
+        if let Some(f) = rfd::FileDialog::new().add_filter(tr("Images, GIF et vidéos"), &EXTENSIONS).pick_files() {
             self.import(ctx, f);
         }
     }
 
     /// À chaque image, sur toutes les pages : fichiers déposés, avancement, fin de l'import.
     pub(super) fn import_tick(&mut self, ctx: &egui::Context) {
-        let (dropped, hover) = ctx.input(|i| (i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect::<Vec<_>>(), !i.raw.hovered_files.is_empty()));
+        let (mut dropped, hover) = ctx.input(|i| (i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect::<Vec<_>>(), !i.raw.hovered_files.is_empty()));
+        dropped.append(&mut dropfiles::take()); // (Shirokap en administrateur)
         if !dropped.is_empty() {
+            log(&format!("import: {} file(s) dropped on the window", dropped.len()));
             self.import(ctx, dropped);
         }
         if hover {

@@ -6,13 +6,19 @@
 
 ### 1.5.4 — in progress
 
-- **Import everything into the gallery**: photos, GIFs, videos and clips, with the new "Import…" button (also in the command palette) or by dropping the files on the window, whatever page is open. Until now only PNG, JPEG and GIF files could be dropped, and only on the gallery. WebP and BMP images are converted to PNG, an animated WebP to a GIF. A clip stays a clip.
+- **One folder per type**: captures, GIFs, videos and clips now each go into their own folder (`Captures`, `GIF`, `Videos`, `Clips`) inside the captures folder; subfolders by window or by month are made inside. The files already in the main folder are sorted the first time the gallery opens, with their date, favorites and thumbnails; nothing is replaced and existing subfolders are left alone. If you chose another folder than Shirokap's own, it may hold files of yours: nothing moves by itself, a "Sort" button is offered. Settings > Files > "One folder per type" turns it off.
+- **Turn a video into a clip, or a clip into a video**: right-click in the gallery, or the selection bar for several files at once. The file goes to the other tab (and folder); nothing is encoded again, its date does not change, and "Undo" puts it back.
+- **The "Photos" tab is now "Captures"**, like the rest of the app.
+- **Thumbnails are no longer stretched**: a vertical video, a square or a long region shows whole, on a blurred background; pictures close to 16:9 fill the card.
+- **Import everything into the gallery**: images, GIFs, videos and clips, with the new "Import…" button (also in the command palette) or by dropping the files on the window, whatever page is open. Until now only PNG, JPEG and GIF files could be dropped, and only on the gallery. WebP and BMP images are converted to PNG, an animated WebP to a GIF. A clip stays a clip.
   - The files are copied in the background, with the progress and "Cancel" for large ones; the originals stay where they are. Each copy keeps the date of its original: the gallery selects the imported files and scrolls to them. A file already imported is not copied twice.
-  - "Remove old captures" now counts from the day a file arrived in the folder: an old photo just imported is not moved to the Recycle Bin the next day.
+  - Dropping files on the window now also works when Shirokap runs as administrator (Windows blocked it).
+  - "Remove old captures" now counts from the day a file arrived in the folder: an old image just imported is not moved to the Recycle Bin the next day.
 - **Video editor: "Keep the picture shown"** ("…" menu) saves the picture on screen as a screenshot, in the video's resolution, with the crop and the annotations.
-- **Video editor: "Export as GIF…"** ("…" menu): the piece selected on the timeline, or the whole edit, up to 60 seconds, with the crop, the annotations and the final speed. You choose the width and the images per second. The colors are chosen with care (a red arrow stays red on a green landscape). The editor stays open in both cases, with your edit.
+- **Video editor: "Export as GIF…"** ("…" menu): the piece selected on the timeline, or the whole edit, up to 60 seconds, with the crop, the annotations and the final speed. You choose the width (up to that of the video) and the images per second. The colors are chosen with care (a red arrow stays red on a green landscape). The editor stays open in both cases, with your edit.
 - **No more leftover `.shirokap-export-….part` files** in the captures folder: work files of a video export that was cut short (gallery closed in the middle, crash, PC turned off). Closing the gallery now stops an export properly, and the leftovers are removed when Shirokap or the gallery starts.
 - **Videos filmed with a phone held upright show upright** (viewer, thumbnails, editor, export): they carry a rotation that was not taken into account.
+- **Task Manager shows "Shirokap"**, without the description after it.
 
 ### 1.5.3 — December 2026
 
@@ -357,13 +363,19 @@ First stable release.
 
 ### 1.5.4 — en cours
 
-- **Tout s'importe dans la galerie** : photos, GIF, vidéos et clips, avec le nouveau bouton « Importer… » (aussi dans la palette de commandes) ou en déposant les fichiers sur la fenêtre, quelle que soit la page ouverte. Jusqu'ici, seuls les PNG, JPEG et GIF pouvaient être déposés, et seulement sur la galerie. Les images WebP et BMP sont converties en PNG, une WebP animée en GIF. Un clip reste un clip.
+- **Un dossier par type** : les captures, les GIF, les vidéos et les clips vont maintenant chacun dans leur dossier (`Captures`, `GIF`, `Videos`, `Clips`), dans le dossier des captures ; les sous-dossiers par fenêtre ou par mois se font à l'intérieur. Les fichiers déjà dans le dossier principal sont rangés à la première ouverture de la galerie, avec leur date, leurs favoris et leurs miniatures ; rien n'est remplacé, et les sous-dossiers existants ne sont pas touchés. Si tu as choisi un autre dossier que celui de Shirokap, il peut contenir tes propres fichiers : rien ne bouge tout seul, un bouton « Ranger » est proposé. Paramètres > Fichiers > « Un dossier par type » le désactive.
+- **Passer une vidéo en clip, ou un clip en vidéo** : clic droit dans la galerie, ou barre de sélection pour plusieurs fichiers à la fois. Le fichier passe dans l'autre onglet (et l'autre dossier) ; rien n'est réencodé, sa date ne change pas, et « Annuler » le remet comme avant.
+- **L'onglet « Photos » s'appelle maintenant « Captures »**, comme dans le reste de l'appli.
+- **Les miniatures ne sont plus étirées** : une vidéo verticale, un carré ou une zone en longueur se montrent en entier, sur un fond flou ; les images proches du 16:9 remplissent la carte.
+- **Tout s'importe dans la galerie** : images, GIF, vidéos et clips, avec le nouveau bouton « Importer… » (aussi dans la palette de commandes) ou en déposant les fichiers sur la fenêtre, quelle que soit la page ouverte. Jusqu'ici, seuls les PNG, JPEG et GIF pouvaient être déposés, et seulement sur la galerie. Les images WebP et BMP sont converties en PNG, une WebP animée en GIF. Un clip reste un clip.
   - Les fichiers sont recopiés en arrière-plan, avec l'avancement et « Annuler » pour les gros ; les originaux restent où ils sont. Chaque copie garde la date de l'original : la galerie sélectionne les fichiers importés et défile jusqu'à eux. Un fichier déjà importé n'est pas copié deux fois.
-  - « Vider les vieilles captures » compte maintenant à partir du jour où un fichier est arrivé dans le dossier : une vieille photo qu'on vient d'importer ne part pas à la corbeille le lendemain.
+  - Déposer des fichiers sur la fenêtre marche maintenant aussi quand Shirokap tourne en administrateur (Windows le bloquait).
+  - « Vider les vieilles captures » compte maintenant à partir du jour où un fichier est arrivé dans le dossier : une vieille image qu'on vient d'importer ne part pas à la corbeille le lendemain.
 - **Éditeur vidéo : « Garder l'image affichée »** (menu « … ») enregistre l'image à l'écran comme une capture, dans la définition de la vidéo, avec le recadrage et les annotations.
-- **Éditeur vidéo : « Exporter en GIF… »** (menu « … ») : le morceau choisi sur la frise, ou tout le montage, 60 secondes au plus, avec le recadrage, les annotations et la vitesse finale. On choisit la largeur et le nombre d'images par seconde. Les couleurs sont choisies avec soin (une flèche rouge reste rouge sur un paysage vert). Dans les deux cas, l'éditeur reste ouvert, avec le montage.
+- **Éditeur vidéo : « Exporter en GIF… »** (menu « … ») : le morceau choisi sur la frise, ou tout le montage, 60 secondes au plus, avec le recadrage, les annotations et la vitesse finale. On choisit la largeur (jusqu'à celle de la vidéo) et le nombre d'images par seconde. Les couleurs sont choisies avec soin (une flèche rouge reste rouge sur un paysage vert). Dans les deux cas, l'éditeur reste ouvert, avec le montage.
 - **Plus de fichiers `.shirokap-export-….part` oubliés** dans le dossier des captures : ce sont les fichiers de travail d'un export vidéo interrompu (galerie fermée au milieu, plantage, PC éteint). Fermer la galerie arrête maintenant un export proprement, et les restes sont effacés au démarrage de Shirokap ou de la galerie.
 - **Les vidéos filmées avec un téléphone tenu debout s'affichent droites** (visionneuse, miniatures, éditeur, export) : elles portent une rotation qui n'était pas prise en compte.
+- **Le gestionnaire des tâches affiche « Shirokap »**, sans la description à la suite.
 
 ### 1.5.3 — décembre 2026
 

@@ -684,6 +684,7 @@ fn auto_cfg(cfg: &Config) -> Config {
     let mut c = cfg.clone();
     c.clipboard = false;
     c.sound = false;
+    c.folder_per_kind = false; // (le timelapse a son dossier)
     c.folder_per_window = false;
     c.folder_per_month = false;
     c.save_dir = PathBuf::from(&cfg.save_dir).join("Timelapse").display().to_string();

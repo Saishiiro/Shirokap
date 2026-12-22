@@ -5,7 +5,8 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/logo.ico")
             .set("ProductName", "Shirokap")
-            .set("FileDescription", "Shirokap - lightweight screenshot tool")
+            // le nom montré par le gestionnaire des tâches et le mélangeur de volume
+            .set("FileDescription", "Shirokap")
             .set("CompanyName", "Saishiiro")
             .set("LegalCopyright", "Copyright (c) 2026 Saishiiro")
             .set("OriginalFilename", "shirokap.exe")

@@ -1,13 +1,16 @@
-//! Import dans la galerie (bouton « Importer… », ou fichiers glissés sur la fenêtre) : photos, GIF, vidéos
-//! et clips sont recopiés dans le dossier des captures. Les originaux restent où ils sont. Dans un fil à
-//! part : une vidéo peut peser plusieurs Go.
+//! Import dans la galerie (bouton « Importer… », ou fichiers glissés sur la fenêtre) : images, GIF, vidéos
+//! et clips sont recopiés dans le dossier des captures (chacun dans celui de son type). Les originaux
+//! restent où ils sont. Dans un fil à part : une vidéo peut peser plusieurs Go.
 //!
 //! Chaque copie garde la date de l'original (elle se range à cette date dans la galerie) et n'apparaît
 //! qu'une fois complète : elle est d'abord écrite sous un nom caché. Un clip reste un clip, sa marque est
-//! dans le fichier (voir `common::is_clip`). Les images WebP et BMP sont converties en PNG, une WebP
-//! animée en GIF.
+//! dans le fichier (voir `kinds::is_clip`). Les images WebP et BMP sont converties en PNG, une WebP animée
+//! en GIF.
 
-use crate::common::{is_video, log, thread_role};
+use crate::{
+    common::{is_video, log, thread_role},
+    kinds,
+};
 use std::{
     fs,
     io::{BufReader, Read, Write},
@@ -46,15 +49,16 @@ pub struct Job {
 }
 
 impl Job {
-    /// Copie `files` dans `dir`. `wake` : à la fin, réveille la fenêtre.
-    pub fn start(files: Vec<PathBuf>, dir: PathBuf, wake: impl FnOnce() + Send + 'static) -> Job {
+    /// Copie `files` dans `dir`, le dossier des captures (`per_kind` : chacun dans le dossier de son type).
+    /// `wake` : à la fin, réveille la fenêtre.
+    pub fn start(files: Vec<PathBuf>, dir: PathBuf, per_kind: bool, wake: impl FnOnce() + Send + 'static) -> Job {
         let total = files.iter().filter_map(|p| fs::metadata(p).ok()).map(|m| m.len()).sum::<u64>().max(1);
         let (tx, rx) = mpsc::channel();
         let (stop, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
         let (s, d) = (stop.clone(), done.clone());
         let thread = std::thread::spawn(move || {
             thread_role("import");
-            let _ = tx.send(run(&files, &dir, &s, &d));
+            let _ = tx.send(run(&files, &dir, per_kind, &s, &d));
             wake();
         });
         Job { rx, stop, done, total, since: Instant::now(), thread: Some(thread) }
@@ -96,7 +100,7 @@ enum One {
     Refused,
 }
 
-fn run(files: &[PathBuf], dir: &Path, stop: &AtomicBool, done: &AtomicU64) -> Report {
+fn run(files: &[PathBuf], dir: &Path, per_kind: bool, stop: &AtomicBool, done: &AtomicU64) -> Report {
     let mut r = Report::default();
     let _ = fs::create_dir_all(dir);
     let mut before = 0;
@@ -106,7 +110,7 @@ fn run(files: &[PathBuf], dir: &Path, stop: &AtomicBool, done: &AtomicU64) -> Re
             break;
         }
         let size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-        match one(p, dir, stop, done) {
+        match one(p, dir, per_kind, stop, done) {
             Ok(One::Added(d)) => r.added.push(d),
             Ok(One::Known(d)) => r.known.push(d),
             Ok(One::Refused) => r.refused += 1,
@@ -153,22 +157,29 @@ fn kind(p: &Path) -> Result<Option<Kind>, String> {
     })
 }
 
-fn one(p: &Path, dir: &Path, stop: &AtomicBool, done: &AtomicU64) -> Result<One, String> {
+fn one(p: &Path, root: &Path, per_kind: bool, stop: &AtomicBool, done: &AtomicU64) -> Result<One, String> {
     // déjà dans le dossier des captures (glissé depuis l'Explorateur) : rien à copier
-    let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
-    if p.is_file() && p.ancestors().skip(1).take(2).any(|a| same(a, dir)) {
+    if p.is_file() && kinds::inside(root, p) {
         return Ok(if kind(p)?.is_some() { One::Known(p.to_path_buf()) } else { One::Refused });
     }
     let Some(k) = kind(p)? else { return Ok(One::Refused) };
     let meta = fs::metadata(p).map_err(|e| e.to_string())?;
     let date = meta.modified().map_err(|e| e.to_string())?;
     let stem = p.file_stem().map(|s| s.to_string_lossy().trim_start_matches('.').to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "import".into());
-    let tmp = crate::common::work_file(&dir.join("x"), "import");
     let ext = match &k {
         Kind::Copy(e) => e,
         Kind::Convert(f) if *f == image::ImageFormat::WebP && animated(p) => "gif",
         Kind::Convert(_) => "png",
     };
+    let dir = if per_kind {
+        let k = if is_video(p) { kinds::kind_of(p) } else if *ext == *"gif" { kinds::GIF } else { kinds::CAPTURE };
+        let d = root.join(kinds::dir_name(k));
+        fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        d
+    } else {
+        root.to_path_buf()
+    };
+    let tmp = crate::common::work_file(&dir.join("x"), "import");
     // importé une deuxième fois : la copie d'avant a la même date (et la même taille, si rien n'a été converti)
     let is_copy = |d: &Path| {
         let size_ok = |m: &fs::Metadata| matches!(k, Kind::Convert(_)) || m.len() == meta.len();

@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 862] = [
+pub static TABLE: [[&str; 5]; 872] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -445,7 +445,7 @@ pub static TABLE: [[&str; 5]; 862] = [
     ["Fenêtre", "Window", "Ventana", "Fenster", "窗口"],
     ["Mois", "Month", "Mes", "Monat", "月"],
     ["En administrateur", "As administrator", "Como administrador", "Als Administrator", "以管理员身份"],
-    ["Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage. Le glisser-déposer depuis l'Explorateur vers la galerie ne marche plus.", "Shortcuts also work over apps running as administrator (Task Manager, some games). Windows asks for confirmation when you turn it on, but not at every startup. Dragging files from Explorer into the gallery no longer works.", "Los atajos también funcionan sobre las aplicaciones ejecutadas como administrador (Administrador de tareas, algunos juegos). Windows pide una confirmación al activarlo, pero no en cada inicio. Arrastrar archivos desde el Explorador a la galería deja de funcionar.", "Tastenkürzel funktionieren auch über als Administrator gestarteten Apps (Task-Manager, manche Spiele). Windows fragt beim Aktivieren einmal nach, aber nicht bei jedem Start. Ziehen aus dem Explorer in die Galerie funktioniert dann nicht mehr.", "快捷键在以管理员身份运行的应用（任务管理器、部分游戏）上方也能使用。开启时 Windows 会请求确认，但不会在每次启动时询问。从资源管理器拖动文件到图库将无法使用。"],
+    ["Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage.", "Shortcuts also work over apps running as administrator (Task Manager, some games). Windows asks for confirmation when you turn it on, but not at every startup.", "Los atajos también funcionan sobre las aplicaciones ejecutadas como administrador (Administrador de tareas, algunos juegos). Windows pide una confirmación al activarlo, pero no en cada inicio.", "Tastenkürzel funktionieren auch über als Administrator gestarteten Apps (Task-Manager, manche Spiele). Windows fragt beim Aktivieren einmal nach, aber nicht bei jedem Start.", "快捷键在以管理员身份运行的应用（任务管理器、部分游戏）上方也能使用。开启时 Windows 会请求确认，但不会在每次启动时询问。"],
     ["Confirme le changement dans la fenêtre de Windows…", "Confirm the change in the Windows prompt…", "Confirma el cambio en la ventana de Windows…", "Bestätige die Änderung im Windows-Fenster…", "请在 Windows 弹出的窗口中确认更改…"],
     ["Démarrage en administrateur activé", "Administrator startup turned on", "Inicio como administrador activado", "Start als Administrator aktiviert", "已开启以管理员身份启动"],
     ["Démarrage en administrateur désactivé", "Administrator startup turned off", "Inicio como administrador desactivado", "Start als Administrator deaktiviert", "已关闭以管理员身份启动"],
@@ -635,9 +635,7 @@ pub static TABLE: [[&str; 5]; 862] = [
     ["Paramètres vidéo", "Video settings", "Ajustes de vídeo", "Video-Einstellungen", "视频设置"],
     ["Pas encore de GIF", "No GIFs yet", "Aún no hay GIF", "Noch keine GIFs", "还没有 GIF"],
     ["Pas encore de clip", "No clips yet", "Aún no hay clips", "Noch keine Clips", "还没有片段"],
-    ["Pas encore de photo", "No photos yet", "Aún no hay fotos", "Noch keine Fotos", "还没有照片"],
     ["Pas encore de vidéo", "No videos yet", "Aún no hay vídeos", "Noch keine Videos", "还没有视频"],
-    ["Photos", "Photos", "Fotos", "Fotos", "照片"],
     ["« Zone → GIF » ({0}) enregistre une partie de l'écran en GIF animé.", "“Region → GIF” ({0}) records part of the screen as an animated GIF.", "«Zona → GIF» ({0}) graba una parte de la pantalla como GIF animado.", "„Bereich → GIF“ ({0}) nimmt einen Teil des Bildschirms als animiertes GIF auf.", "“区域 → GIF”（{0}）可将屏幕的一部分录制为 GIF 动图。"],
     ["Logo animé", "Animated logo", "Logo animado", "Animiertes Logo", "动态标志"],
     ["Logo fixe", "Still logo", "Logo fijo", "Festes Logo", "静态标志"],
@@ -853,9 +851,7 @@ pub static TABLE: [[&str; 5]; 862] = [
     ["import annulé", "import canceled", "importación cancelada", "Import abgebrochen", "导入已取消"],
     ["Import… {0} %", "Importing… {0}%", "Importando… {0} %", "Wird importiert… {0} %", "正在导入… {0}%"],
     ["Importer des fichiers…", "Import files…", "Importar archivos…", "Dateien importieren…", "导入文件…"],
-    ["Photos, GIF et vidéos", "Photos, GIFs and videos", "Fotos, GIF y vídeos", "Fotos, GIFs und Videos", "照片、GIF 和视频"],
     ["Dépose les fichiers pour les importer", "Drop the files to import them", "Suelta los archivos para importarlos", "Dateien ablegen, um sie zu importieren", "松开以导入文件"],
-    ["Ajouter des photos, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont.", "Add photos, GIFs, videos or clips to the gallery (or drag them onto the window). The originals stay where they are.", "Añadir fotos, GIF, vídeos o clips a la galería (o arrastrarlos a la ventana). Los originales se quedan donde están.", "Fotos, GIFs, Videos oder Clips zur Galerie hinzufügen (oder auf das Fenster ziehen). Die Originale bleiben, wo sie sind.", "将照片、GIF、视频或片段添加到图库（也可拖到窗口上）。原文件保留在原处。"],
     ["Exporter en GIF", "Export as GIF", "Exportar como GIF", "Als GIF exportieren", "导出为 GIF"],
     ["Exporter en GIF…", "Export as GIF…", "Exportar como GIF…", "Als GIF exportieren…", "导出为 GIF…"],
     ["Le morceau choisi sur la frise, ou tout le montage", "The piece selected on the timeline, or the whole edit", "El trozo elegido en la línea de tiempo, o todo el montaje", "Das auf der Zeitleiste gewählte Stück oder der ganze Schnitt", "时间轴上选中的片段，或整个剪辑"],
@@ -865,4 +861,18 @@ pub static TABLE: [[&str; 5]; 862] = [
     ["Plus large, plus fluide ou plus long : un fichier plus lourd. Un GIF n'a pas de son.", "Wider, smoother or longer means a heavier file. A GIF has no sound.", "Más ancho, más fluido o más largo: un archivo más pesado. Un GIF no tiene sonido.", "Breiter, flüssiger oder länger: eine größere Datei. Ein GIF hat keinen Ton.", "越宽、越流畅或越长，文件越大。GIF 没有声音。"],
     ["Garder l'image affichée", "Keep the picture shown", "Guardar la imagen mostrada", "Angezeigtes Bild speichern", "保留当前画面"],
     ["Enregistre l'image qu'on voit comme une capture, avec le recadrage et les annotations", "Saves the picture you see as a screenshot, with the crop and the annotations", "Guarda la imagen que se ve como una captura, con el recorte y las anotaciones", "Speichert das sichtbare Bild als Aufnahme, mit Zuschnitt und Anmerkungen", "将看到的画面保存为截图，包含裁剪和标注"],
+    ["Pas encore de capture", "No captures yet", "Aún no hay capturas", "Noch keine Aufnahmen", "还没有截图"],
+    ["Images, GIF et vidéos", "Images, GIFs and videos", "Imágenes, GIF y vídeos", "Bilder, GIFs und Videos", "图片、GIF 和视频"],
+    ["Ajouter des images, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont.", "Add images, GIFs, videos or clips to the gallery (or drag them onto the window). The originals stay where they are.", "Añadir imágenes, GIF, vídeos o clips a la galería (o arrastrarlos a la ventana). Los originales se quedan donde están.", "Bilder, GIFs, Videos oder Clips zur Galerie hinzufügen (oder auf das Fenster ziehen). Die Originale bleiben, wo sie sind.", "将图片、GIF、视频或片段添加到图库（也可拖到窗口上）。原文件保留在原处。"],
+    ["Un dossier par type", "One folder per type", "Una carpeta por tipo", "Ein Ordner pro Typ", "按类型分文件夹"],
+    ["Les captures, les GIF, les vidéos et les clips vont chacun dans leur dossier : Captures, GIF, Videos et Clips.", "Captures, GIFs, videos and clips each go into their own folder: Captures, GIF, Videos and Clips.", "Las capturas, los GIF, los vídeos y los clips van cada uno a su carpeta: Captures, GIF, Videos y Clips.", "Aufnahmen, GIFs, Videos und Clips kommen jeweils in ihren eigenen Ordner: Captures, GIF, Videos und Clips.", "截图、GIF、视频和片段各自存入对应的文件夹：Captures、GIF、Videos 和 Clips。"],
+    ["Fichiers pas encore rangés", "Files not sorted yet", "Archivos aún sin ordenar", "Noch nicht einsortierte Dateien", "尚未整理的文件"],
+    ["{0} fichier(s) dans le dossier principal. Les sous-dossiers existants ne sont pas touchés.", "{0} file(s) in the main folder. Existing subfolders are left alone.", "{0} archivo(s) en la carpeta principal. Las subcarpetas existentes no se tocan.", "{0} Datei(en) im Hauptordner. Vorhandene Unterordner bleiben unberührt.", "主文件夹中有 {0} 个文件。已有的子文件夹不受影响。"],
+    ["Ranger", "Sort", "Ordenar", "Einsortieren", "整理"],
+    ["{0} fichier(s) rangé(s) dans le dossier de leur type", "{0} file(s) sorted into the folder of their type", "{0} archivo(s) ordenado(s) en la carpeta de su tipo", "{0} Datei(en) in den Ordner ihres Typs einsortiert", "已将 {0} 个文件整理到对应类型的文件夹"],
+    ["Aucun fichier n'a pu être rangé (voir le journal)", "No file could be sorted (see the log)", "No se pudo ordenar ningún archivo (ver el registro)", "Es konnte keine Datei einsortiert werden (siehe Protokoll)", "没有文件可以整理（请查看日志）"],
+    ["Passer en clip", "Turn into a clip", "Convertir en clip", "In Clip umwandeln", "转为片段"],
+    ["Passer en vidéo", "Turn into a video", "Convertir en vídeo", "In Video umwandeln", "转为视频"],
+    ["{0} vidéo(s) passée(s) en clip", "{0} video(s) turned into clips", "{0} vídeo(s) convertido(s) en clip", "{0} Video(s) in Clips umgewandelt", "已将 {0} 个视频转为片段"],
+    ["{0} clip(s) passé(s) en vidéo", "{0} clip(s) turned into videos", "{0} clip(s) convertido(s) en vídeo", "{0} Clip(s) in Videos umgewandelt", "已将 {0} 个片段转为视频"],
 ];

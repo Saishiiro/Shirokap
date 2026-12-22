@@ -1,6 +1,7 @@
 use crate::common::*;
 use crate::i18n::*;
 use crate::editor;
+use crate::kinds::kind_of;
 use crate::picker::on_accent;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use eframe::egui::{
@@ -18,6 +19,7 @@ mod welcome;
 pub(crate) mod keywin;
 mod grid;
 mod importer;
+mod dropfiles;
 mod pace;
 mod palette;
 pub(crate) mod hotkeys;
@@ -60,6 +62,8 @@ enum Undo {
     Trash(Vec<(PathBuf, bool)>),
     /// capture renommée : son nom actuel et l'ancien
     Rename { now: PathBuf, before: PathBuf },
+    /// vidéos passées en clips (vrai), ou clips en vidéos
+    Kind(Vec<PathBuf>, bool),
     /// réglages d'avant une réinitialisation
     Cfg(Box<Config>),
 }
@@ -87,6 +91,7 @@ enum Act {
     CopyFiles,
     Export,
     Rename(PathBuf),
+    Kind(Vec<PathBuf>, bool), // vidéos → clips (vrai), ou clips → vidéos
 }
 
 /// Comparateur à curseur (deux images superposées).
@@ -114,6 +119,7 @@ struct App {
     place_at: usize,
     eco: Option<bool>,   // mode efficacité de Windows appliqué (galerie en arrière-plan)
     vis_cache: Option<(u64, std::rc::Rc<VisGroups>)>, // captures affichées et leurs groupes par jour, recalculés seulement si besoin
+    moved: HashMap<PathBuf, PathBuf>, // fichiers rangés par type depuis l'ouverture : avant, après
     thumb_rects: HashMap<usize, Rect>, // position des miniatures affichées (pour l'image qui vole)
     fly_from: Option<Rect>, // miniature d'où part la capture qu'on ouvre
     bring_back: Option<usize>, // capture quittée dans la visionneuse : la grille la ramène à l'écran
@@ -137,7 +143,7 @@ struct App {
     home: bool,     // page « Galerie » (constellation ou logo) plutôt qu'un onglet (retenu)
     gal_open: bool, // onglets de la galerie dépliés dans le menu latéral (retenu)
     thumb_w: f32,
-    thumbs: HashMap<PathBuf, Option<TextureHandle>>,
+    thumbs: HashMap<PathBuf, Option<Thumb>>,
     thumb_born: HashMap<PathBuf, Instant>, // moment du chargement de chaque miniature (pour son fondu)
     view: Option<usize>,
     full: Option<(PathBuf, TextureHandle)>,
@@ -244,6 +250,7 @@ pub fn run(settings: bool, edit: Option<String>, page: &str) {
                 })
                 .unwrap_or(0);
             let mut app = App::new(&cc.egui_ctx, settings, hwnd);
+            dropfiles::accept(hwnd, &cc.egui_ctx);
             match page.as_str() {
                 "system" => app.set_cat = SetCat::System,
                 "video" => app.set_cat = SetCat::Video,
@@ -268,6 +275,11 @@ impl App {
         std::thread::spawn(move || clean_work_files(&dir));
         install_fonts(ctx);
         apply_style(ctx, &cfg);
+        // rangement par type : ce qui est encore dans le dossier principal rejoint le dossier de son type,
+        // avant que la galerie ne lise la liste
+        let mut favs = load_favs();
+        let moved = if cfg.folder_per_kind && crate::kinds::ours(Path::new(&cfg.save_dir)) { crate::kinds::sort(Path::new(&cfg.save_dir)) } else { Vec::new() };
+        follow_favs(&mut favs, &moved);
         Self {
             items: list_items(&cfg.save_dir),
             saved: toml::to_string(&cfg).unwrap_or_default(),
@@ -298,7 +310,7 @@ impl App {
             lang_hot: false,
             cfg,
             tab: if settings { Tab::Settings } else { Tab::Gallery },
-            favs: load_favs(),
+            favs,
             sel: HashSet::new(),
             folder: String::new(),
             search: String::new(),
@@ -339,7 +351,8 @@ impl App {
             cfg_mtime: config_mtime(),
             fronted: 0,
             focused: true,
-            status: String::new(),
+            status: if moved.is_empty() { String::new() } else { ic(icons::FOLDER_TREE, &trf("{0} fichier(s) rangé(s) dans le dossier de leur type", &[&moved.len()])) },
+            moved: moved.into_iter().collect(),
             stat: (0, 0),
             rename: None,
             rename_focus: false,
@@ -484,13 +497,15 @@ impl App {
     /// Ouvre une capture demandée de l'extérieur (aperçu flottant) : l'éditeur pour une image ou un
     /// GIF, la visionneuse pour une vidéo (dans son onglet, sans autre filtre).
     fn open_path(&mut self, ctx: &egui::Context, p: &Path) {
+        // demandé juste avant d'être rangé dans le dossier de son type
+        let p = &self.moved.get(p).filter(|_| !p.exists()).cloned().unwrap_or_else(|| p.to_path_buf());
         self.tab = Tab::Gallery;
         if !is_video(p) {
             self.editor = editor::Bench::open(ctx, p);
             return;
         }
         self.items = list_items(&self.cfg.save_dir); // le clip vient peut-être d'arriver
-        if let Some(i) = self.items.iter().position(|it| it.path == p) {
+        if let Some(i) = self.items.iter().position(|it| it.path == *p) {
             self.kind = kind_of(p);
             self.home = false;
             self.favs_only = false;
@@ -594,6 +609,13 @@ impl App {
                     self.status = ic(icons::UNDO, tr("Action annulée"));
                 }
             }
+            Undo::Kind(list, clip) => {
+                let done = self.convert(list, !clip);
+                self.undo_next = None;
+                if done {
+                    self.status = ic(icons::UNDO, tr("Action annulée"));
+                }
+            }
             Undo::Cfg(prev) => {
                 self.cfg = *prev;
                 self.status = ic(icons::UNDO, tr("Action annulée"));
@@ -663,6 +685,10 @@ impl App {
                                 }
                                 self.items = list_items(&self.cfg.save_dir);
                                 self.status = ic(icons::SUCCESS, tr("Enregistré ✔").trim_end_matches('✔').trim_end());
+                                // rangement par type activé, ou dossier de Shirokap changé : ce qui y est déjà suit
+                                if self.cfg.folder_per_kind && crate::kinds::ours(Path::new(&self.cfg.save_dir)) && self.unsorted() > 0 {
+                                    self.sort_files();
+                                }
                             }
                         });
                     });
@@ -677,6 +703,64 @@ impl App {
     fn edit(&self, p: &Path) {
         let ed = if self.cfg.editor.trim().is_empty() { "mspaint" } else { self.cfg.editor.trim() };
         let _ = Command::new(ed).arg(p).spawn();
+    }
+
+    /// Combien de fichiers sont encore dans le dossier principal, hors de celui de leur type.
+    fn unsorted(&self) -> usize {
+        self.items.iter().filter(|i| i.folder.is_empty() && i.path.parent() == Some(Path::new(&self.cfg.save_dir))).count()
+    }
+
+    /// Range maintenant, dans le dossier de leur type, les fichiers du dossier principal.
+    fn sort_files(&mut self) {
+        let moved = crate::kinds::sort(Path::new(&self.cfg.save_dir));
+        self.follow(&moved);
+        self.status = if moved.is_empty() {
+            ic(icons::ALERT, tr("Aucun fichier n'a pu être rangé (voir le journal)"))
+        } else {
+            ic(icons::FOLDER_TREE, &trf("{0} fichier(s) rangé(s) dans le dossier de leur type", &[&moved.len()]))
+        };
+        self.moved.extend(moved);
+    }
+
+    /// Des fichiers ont changé de place : la liste, les favoris et les miniatures suivent.
+    fn follow(&mut self, moved: &[(PathBuf, PathBuf)]) {
+        follow_favs(&mut self.favs, moved);
+        for (from, _) in moved {
+            self.thumbs.remove(from);
+            self.durs.remove(from);
+            self.stamps.remove(from);
+            self.sel.remove(from);
+        }
+        self.items = list_items(&self.cfg.save_dir);
+        self.vis_cache = None; // (même taille, même date : la liste pourrait passer pour inchangée)
+        self.thumb_rects.clear();
+        self.full = None;
+    }
+
+    /// Passe des vidéos en clips (`clip`), ou des clips en vidéos. Les autres fichiers de `list` sont ignorés.
+    /// Faux si l'un d'eux n'a pas pu l'être.
+    fn convert(&mut self, list: Vec<PathBuf>, clip: bool) -> bool {
+        let root = PathBuf::from(&self.cfg.save_dir);
+        let (mut moved, mut failed) = (Vec::new(), 0);
+        for p in list.into_iter().filter(|p| is_video(p) && is_clip(p) != clip) {
+            match crate::kinds::convert(&root, self.cfg.folder_per_kind, &p, clip) {
+                Ok(to) => moved.push((p, to)),
+                Err(e) => {
+                    log(&format!("change of type: {} : {e}", p.display()));
+                    failed += 1;
+                }
+            }
+        }
+        self.follow(&moved);
+        if failed > 0 {
+            self.status = ic(icons::ALERT, &trf("{0} en échec (voir le journal)", &[&failed]));
+        } else if !moved.is_empty() {
+            self.status = if clip { ic(icons::CLIP, &trf("{0} vidéo(s) passée(s) en clip", &[&moved.len()])) } else { ic(icons::VIDEO, &trf("{0} clip(s) passé(s) en vidéo", &[&moved.len()])) };
+        }
+        if !moved.is_empty() {
+            self.undo_next = Some(Undo::Kind(moved.into_iter().map(|(_, to)| to).collect(), clip));
+        }
+        failed == 0
     }
 
     fn rename_file(&mut self, old: &Path, new_stem: &str) {
@@ -1651,21 +1735,21 @@ impl App {
 struct VisGroups {
     vis: Vec<usize>,
     groups: Vec<(String, Vec<usize>)>,
-    /// captures de chaque type (1 photos, 2 GIF, 3 vidéos, 4 clips), tous filtres confondus (menu latéral)
+    /// captures de chaque type (1 captures, 2 GIF, 3 vidéos, 4 clips), tous filtres confondus (menu latéral)
     totals: [usize; 5],
 }
 
-/// Type d'une capture (onglet de la galerie) : 1 photo (PNG, JPEG), 2 GIF, 3 vidéo (enregistrement),
-/// 4 clip (gardé par le replay).
-fn kind_of(p: &Path) -> u8 {
-    if is_gif(p) {
-        2
-    } else if is_clip(p) {
-        4
-    } else if is_video(p) {
-        3
-    } else {
-        1
+/// Les favoris suivent leurs fichiers déplacés.
+fn follow_favs(favs: &mut HashSet<PathBuf>, moved: &[(PathBuf, PathBuf)]) {
+    let mut changed = false;
+    for (from, to) in moved {
+        if from != to && favs.remove(from) {
+            favs.insert(to.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        save_favs(favs);
     }
 }
 
@@ -1673,7 +1757,7 @@ fn kind_of(p: &Path) -> u8 {
 fn kinds() -> [(u8, &'static str, &'static str); 5] {
     [
         (0, icons::LAYERS, tr("Tout")),
-        (1, icons::IMAGE, tr("Photos")),
+        (1, icons::IMAGE, tr("Captures")),
         (2, icons::GIF, "GIF"),
         (3, icons::VIDEO, tr("Vidéos")),
         (4, icons::CLIP, tr("Clips")),

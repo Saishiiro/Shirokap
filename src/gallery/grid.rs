@@ -142,7 +142,7 @@ impl App {
                             .clicked();
                     }
                     import = pill(ui, icons::IMAGE_PLUS, tr("Importer…"))
-                        .on_hover_text(tr("Ajouter des photos, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont."))
+                        .on_hover_text(tr("Ajouter des images, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont."))
                         .clicked();
                     open_dir = pill(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier")).on_hover_text(tr("Ouvrir le dossier des captures dans l'Explorateur")).clicked();
                     refresh = pill(ui, icons::REFRESH, tr("Actualiser")).clicked();
@@ -190,9 +190,13 @@ impl App {
         }
         if open_dir {
             // dossier des captures (ou le sous-dossier filtré) dans l'Explorateur
+            // (le dossier du type affiché, s'il y en a un)
             let root = Path::new(&self.cfg.save_dir);
-            let dir = if self.folder.is_empty() { root.to_path_buf() } else { root.join(&self.folder) };
-            let dir = if dir.is_dir() { dir } else { root.to_path_buf() };
+            let of_kind = root.join(crate::kinds::dir_name(self.kind));
+            let base = if self.kind != 0 && of_kind.is_dir() { of_kind } else { root.to_path_buf() };
+            let of_folder = |i: &&Item| i.folder == self.folder && (self.kind == 0 || kind_of(&i.path) == self.kind);
+            let dir = if self.folder.is_empty() { None } else { self.items.iter().find(of_folder).and_then(|i| i.path.parent()).map(Path::to_path_buf) };
+            let dir = dir.filter(|d| d.is_dir()).unwrap_or(base);
             let _ = std::fs::create_dir_all(&dir);
             let _ = Command::new("explorer").arg(&dir).spawn();
         }
@@ -229,8 +233,14 @@ impl App {
             let acc = self.shown_acc;
             let fg = on_accent(acc);
             let sheet = self.sheet_rect;
-            let two = self.sel.len() == 2;
-            egui::Area::new(egui::Id::new("selbar_area"))
+            let compare = self.sel.len() == 2 && !self.sel.iter().any(|p| is_video(p));
+            // vidéo ↔ clip, si la sélection s'y prête
+            let videos = self.sel.iter().all(|p| is_video(p));
+            let turn = [true, false].map(|clip| videos && self.sel.iter().any(|p| is_clip(p) != clip));
+            // fenêtre trop étroite pour la barre entière (mesurée la première fois) : des icônes, le nom au survol
+            let wide_id = egui::Id::new(("selbar_wide", compare, turn, crate::i18n::lang()));
+            let short = ctx.data(|d| d.get_temp::<f32>(wide_id)).is_some_and(|w| w > sheet.width());
+            let shown = egui::Area::new(egui::Id::new("selbar_area"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(pos2(sheet.center().x, sheet.max.y - 18.0 + 30.0 * (1.0 - sel_k)))
                 .pivot(Align2::CENTER_BOTTOM)
@@ -247,19 +257,26 @@ impl App {
                                 ui.label(egui::RichText::new(trf("{0} sélectionnée(s)", &[&n_sel])).color(fg).family(egui::FontFamily::Name("bold".into())));
                                 ui.add_space(6.0);
                                 let btn = |ui: &mut egui::Ui, icon: &str, label: &str| {
-                                    ui.add(
-                                        egui::Button::new(egui::RichText::new(ic(icon, label)).color(fg))
+                                    let text = if short { icon.to_string() } else { ic(icon, label) };
+                                    let r = ui.add(
+                                        egui::Button::new(egui::RichText::new(text).color(fg))
                                             .fill(fg.gamma_multiply(0.16))
                                             .stroke(Stroke::NONE)
                                             .rounding(18.0)
                                             .min_size(vec2(0.0, 36.0)),
-                                    )
+                                    );
+                                    if short { r.on_hover_text(label) } else { r }
                                 };
-                                if two && !self.sel.iter().any(|p| is_video(p)) && btn(ui, icons::COMPARE, tr("Comparer")).clicked() {
+                                if compare && btn(ui, icons::COMPARE, tr("Comparer")).clicked() {
                                     acts.push(Act::Compare);
                                 }
                                 if btn(ui, icons::COPY, tr("Copier les fichiers")).clicked() {
                                     acts.push(Act::CopyFiles);
+                                }
+                                for (on, clip, icon, label) in [(turn[0], true, icons::CLIP, tr("Passer en clip")), (turn[1], false, icons::VIDEO, tr("Passer en vidéo"))] {
+                                    if on && btn(ui, icon, label).clicked() {
+                                        acts.push(Act::Kind(self.sel.iter().cloned().collect(), clip));
+                                    }
                                 }
                                 if btn(ui, icons::EXPORT, tr("Exporter…")).clicked() {
                                     acts.push(Act::Export);
@@ -271,12 +288,13 @@ impl App {
                                 }
                                 // en rouge plein, texte blanc : la seule action qui supprime, lisible
                                 // quelle que soit la couleur d'accent de la barre
-                                let trash = egui::Button::new(egui::RichText::new(ic(icons::TRASH, tr("Corbeille"))).color(Color32::WHITE))
+                                let trash = egui::Button::new(egui::RichText::new(if short { icons::TRASH.to_string() } else { ic(icons::TRASH, tr("Corbeille")) }).color(Color32::WHITE))
                                     .fill(col(220, 38, 38))
                                     .stroke(Stroke::NONE)
                                     .rounding(18.0)
                                     .min_size(vec2(0.0, 36.0));
-                                if ui.add(trash).clicked() {
+                                let trash = ui.add(trash);
+                                if (if short { trash.on_hover_text(tr("Corbeille")) } else { trash }).clicked() {
                                     acts.push(Act::AskTrash(self.sel.iter().cloned().collect()));
                                 }
                                 if btn(ui, icons::CLOSE, tr("Désélectionner")).clicked() {
@@ -285,6 +303,9 @@ impl App {
                             });
                         });
                 });
+            if !short && !self.sel.is_empty() {
+                ctx.data_mut(|d| d.insert_temp(wide_id, shown.response.rect.width()));
+            }
         }
 
         if vis.is_empty() {
@@ -357,7 +378,9 @@ impl App {
                         }
                         let fav = self.favs.contains(&path);
                         let picked = self.sel.contains(&path);
-                        self.thumb_rects.insert(i, rect);
+                        // (là où est l'image même, pour celle qui vole)
+                        let pic = self.thumbs.get(&path).and_then(|t| t.as_ref()).map_or(rect, |t| t.place(rect).0);
+                        self.thumb_rects.insert(i, pic);
                         let hov = ui.rect_contains_pointer(rect);
                         let dt = chrono::DateTime::<chrono::Local>::from(modified);
                         let when = if by_date { dt.format("%H:%M").to_string() } else { dt.format(&format!("{} %H:%M", dfmt(false))).to_string() };
@@ -404,13 +427,7 @@ impl App {
                         p.rect_filled(rect, rnd, ui.visuals().faint_bg_color);
                         match self.thumbs.get(&path) {
                             // la capture qui revient de la visionneuse se pose ici : on n'affiche pas la miniature en double
-                            Some(Some(_)) if closing_idx == Some(i) => {}
-                            Some(Some(t)) => {
-                                egui::Image::new(egui::load::SizedTexture::new(t.id(), rect.size()))
-                                    .rounding(rnd)
-                                    .tint(Color32::from_white_alpha((fade * 255.0) as u8))
-                                    .paint_at(ui, rect);
-                            }
+                            Some(Some(t)) => t.paint(p, rect, rnd, fade, closing_idx == Some(i)),
                             // miniature illisible : simple icône
                             Some(None) => {
                                 p.text(rect.center(), Align2::CENTER_CENTER, icons::IMAGE, FontId::proportional(28.0), ui.visuals().weak_text_color());
@@ -566,6 +583,7 @@ impl App {
                                 ]
                                 .into_iter()
                                 .filter(|(_, _, a)| !(matches!(a, Act::Edit(_)) && is_video(&path)))
+                                .chain(is_video(&path).then(|| if is_clip(&path) { (icons::VIDEO, tr("Passer en vidéo"), Act::Kind(vec![path.clone()], false)) } else { (icons::CLIP, tr("Passer en clip"), Act::Kind(vec![path.clone()], true)) }))
                                 .collect(),
                             ];
                             for (n, group) in groups.into_iter().enumerate() {
@@ -633,6 +651,9 @@ impl App {
                     self.status = ic(icons::LINK, tr("Chemin copié"));
                 }
                 Act::Edit(p) => self.edit(&p),
+                Act::Kind(v, clip) => {
+                    self.convert(v, clip);
+                }
                 Act::Rename(p) => {
                     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                     self.rename_dlg = Some((p, stem));
@@ -748,7 +769,7 @@ impl App {
         }
     }
 
-    /// Onglet vide (Photos, GIF, Vidéos, Clips) : ce qu'il montrera, et comment en faire.
+    /// Onglet vide (Captures, GIF, Vidéos, Clips) : ce qu'il montrera, et comment en faire.
     fn empty_kind(&mut self, ui: &mut egui::Ui) {
         let video = self.cfg.video && crate::obsrt::installed();
         let key = |k: &str| if k.is_empty() { tr("le menu du tray").to_string() } else { k.to_string() };
@@ -757,7 +778,7 @@ impl App {
         let (icon, title, text, button) = match self.kind {
             1 => (
                 icons::IMAGE,
-                tr("Pas encore de photo"),
+                tr("Pas encore de capture"),
                 trf("Appuie sur {0} pour capturer l'écran, ou {1} pour une zone : tes captures apparaîtront ici.", &[&self.cfg.hotkey, &self.cfg.hotkey_region]),
                 ic(icons::FOLDER_OPEN, tr("Ouvrir le dossier")),
             ),

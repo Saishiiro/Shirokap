@@ -85,6 +85,7 @@ src/
   overlay.rs     annotations drawn once, then laid on each image of a video: in color for the preview, in NV12 for the export (fade, blur)
   stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
   import.rs      files imported into the gallery: copied in the background with their date, WebP and BMP converted
+  kinds.rs       the four types of files (capture, GIF, video, clip): how they are recognized, their folders, video to clip and back
   watched.rs     windows never to film: is one of them in front right now?
   motion.rs      "Turn off animations": durations and progress of every animation, instant when turned off
   trayui.rs      modern tray menu (window drawn by the app)
@@ -105,6 +106,8 @@ src/
     ui_kit.rs    themes, palettes and interface components
     palette.rs   command palette (Ctrl+K): recent commands, every setting searchable
     pace.rs      notes in the log when the window stutters, and why
+    importer.rs  "Import…" button, files dropped on the window, progress
+    dropfiles.rs files dropped on the window when Shirokap runs as administrator
     hotkeys.rs   hotkey recorder
     form.rs      settings rows, switches, fields, buttons
     welcome.rs   welcome screen
@@ -224,6 +227,7 @@ src/
   overlay.rs     annotations dessinées une fois puis posées sur chaque image d'une vidéo : en couleurs pour l'aperçu, en NV12 pour l'export (fondu, flou)
   stretch.rs     change la vitesse d'un son sans changer sa hauteur (WSOLA) : vitesse de lecture de l'éditeur vidéo
   import.rs      fichiers importés dans la galerie : recopiés en arrière-plan avec leur date, WebP et BMP convertis
+  kinds.rs       les quatre types de fichiers (capture, GIF, vidéo, clip) : comment on les reconnaît, leurs dossiers, vidéo en clip et inversement
   watched.rs     fenêtres à ne jamais filmer : l'une d'elles est-elle devant en ce moment ?
   motion.rs      « Désactiver les animations » : durées et avancement de chaque animation, immédiats une fois désactivées
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
@@ -244,6 +248,8 @@ src/
     ui_kit.rs    thèmes, palettes et composants d'interface
     palette.rs   palette de commandes (Ctrl+K) : dernières commandes, chaque réglage cherchable
     pace.rs      note dans le journal quand la fenêtre saccade, et pourquoi
+    importer.rs  bouton « Importer… », fichiers déposés sur la fenêtre, avancement
+    dropfiles.rs fichiers déposés sur la fenêtre quand Shirokap tourne en administrateur
     hotkeys.rs   enregistreur de raccourcis
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil

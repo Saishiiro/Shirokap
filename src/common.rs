@@ -58,6 +58,7 @@ pub struct Config {
     pub format: String,         // "png" | "jpg"
     pub jpg_quality: u8,
     pub png_level: u8,          // 0 rapide, 1 normal, 2 maximal
+    pub folder_per_kind: bool,  // un dossier par type (Captures, GIF, Videos, Clips : voir kinds.rs) ; les deux suivants se font dedans
     pub folder_per_window: bool,
     pub folder_per_month: bool, // un sous-dossier par mois (« 2026-12 ») ; ignoré si « par fenêtre » est activé
     pub clipboard: bool,
@@ -222,6 +223,7 @@ impl Default for Config {
             format: "png".into(),
             jpg_quality: 90,
             png_level: 0,
+            folder_per_kind: true,
             folder_per_window: false,
             folder_per_month: false,
             clipboard: false, // à activer dans les paramètres si on le souhaite
@@ -921,9 +923,7 @@ fn work_owner(name: &str) -> Option<u32> {
 /// plantage, PC éteint) : incomplets, ils ne servent plus à rien et peuvent peser lourd. Effacés, sauf ceux
 /// d'un Shirokap encore ouvert.
 pub fn clean_work_files(root: &str) {
-    let mut dirs = vec![PathBuf::from(root)];
-    dirs.extend(fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
-    for e in dirs.iter().filter_map(|d| fs::read_dir(d).ok()).flatten().flatten() {
+    for e in crate::kinds::folders(Path::new(root)).iter().filter_map(|(d, _)| fs::read_dir(d).ok()).flatten().flatten() {
         let Some(pid) = work_owner(&e.file_name().to_string_lossy()) else { continue };
         let alive = pid == std::process::id() || crate::daemon::exe_of(pid).is_some_and(|x| x.contains("shirokap"));
         if !alive && e.path().is_file() {
@@ -1017,15 +1017,23 @@ pub fn video_sound(s: VideoSound) {
     unsafe { PlaySoundW(data.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY) };
 }
 
-/// Chemin d'une nouvelle capture : dossier (par fenêtre, par mois), nom selon le modèle, et un numéro
-/// si le nom est déjà pris. Crée le dossier. `ext` : « png », « jpg » ou « gif » ; `res` : sa taille.
-pub fn capture_path(cfg: &Config, title: &str, app: &str, ext: &str, res: (u32, u32)) -> Option<PathBuf> {
+/// Chemin d'une nouvelle capture : dossier (par type, par fenêtre, par mois), nom selon le modèle, et un
+/// numéro si le nom est déjà pris. Crée le dossier. `kind` : son type (voir kinds.rs) ; `ext` : « png »,
+/// « jpg », « gif » ou « mp4 » ; `res` : sa taille.
+pub fn capture_path(cfg: &Config, title: &str, app: &str, kind: u8, ext: &str, res: (u32, u32)) -> Option<PathBuf> {
     let mut title = clean(title, 40);
     if title.is_empty() {
         title = "Bureau".into();
     }
     let now = chrono::Local::now();
     let mut dir = PathBuf::from(&cfg.save_dir);
+    if cfg.folder_per_kind {
+        let d = dir.join(crate::kinds::dir_name(kind));
+        // (impossible à créer, par exemple un fichier de ce nom : la capture n'est pas perdue pour autant)
+        if fs::create_dir_all(&d).is_ok() {
+            dir = d;
+        }
+    }
     if cfg.folder_per_window {
         dir.push(&title);
     } else if cfg.folder_per_month {
@@ -1067,7 +1075,7 @@ pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Optio
         img = image::imageops::resize(&img, cfg.target_width, h, FilterType::Lanczos3);
     }
     let jpg = cfg.format == "jpg";
-    let path = capture_path(cfg, title, app, if jpg { "jpg" } else { "png" }, (img.width(), img.height()))?;
+    let path = capture_path(cfg, title, app, crate::kinds::CAPTURE, if jpg { "jpg" } else { "png" }, (img.width(), img.height()))?;
     // la miniature d'abord : quand l'image apparaît dans la galerie, sa miniature est déjà prête
     make_thumb(&img, &thumb_path(&path));
     let ok = if jpg { save_jpeg(&img, &path, cfg.jpg_quality) } else { save_png(&img, &path, cfg.png_level) };
@@ -1105,37 +1113,23 @@ pub fn save_favs(f: &HashSet<PathBuf>) {
 // ---------- liste des captures ----------
 pub struct Item {
     pub path: PathBuf,
-    pub folder: String,
+    pub folder: String, // sous-dossier (par fenêtre, par mois…) ; vide : directement dans le dossier, ou dans celui de son type
     pub modified: SystemTime,
     pub size: u64,
 }
 
-fn scan(dir: &Path, folder: &str, out: &mut Vec<Item>) {
-    if let Ok(rd) = fs::read_dir(dir) {
-        for e in rd.flatten() {
-            let p = e.path();
-            let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
-            // les fichiers cachés (« .shirokap-… ») sont des vidéos en cours d'écriture
-            let hidden = e.file_name().to_string_lossy().starts_with('.');
-            if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "mp4" | "m4v" | "mov") && !hidden {
-                if let Ok(m) = e.metadata() {
-                    if let Ok(t) = m.modified() {
-                        out.push(Item { path: p, folder: folder.to_string(), modified: t, size: m.len() });
-                    }
-                }
-            }
-        }
-    }
-}
-
 pub fn list_items(root: &str) -> Vec<Item> {
-    let root = Path::new(root);
     let mut out = Vec::new();
-    scan(root, "", &mut out);
-    if let Ok(rd) = fs::read_dir(root) {
-        for e in rd.flatten() {
-            if e.path().is_dir() {
-                scan(&e.path(), &e.file_name().to_string_lossy(), &mut out);
+    for (dir, folder) in crate::kinds::folders(Path::new(root)) {
+        for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            if !crate::kinds::shown(&path) {
+                continue;
+            }
+            if let Ok(m) = e.metadata() {
+                if let Ok(t) = m.modified() {
+                    out.push(Item { path, folder: folder.clone(), modified: t, size: m.len() });
+                }
             }
         }
     }
@@ -1481,52 +1475,7 @@ pub fn is_video(p: &Path) -> bool {
     p.extension().and_then(|x| x.to_str()).is_some_and(|x| ["mp4", "m4v", "mov"].iter().any(|v| x.eq_ignore_ascii_case(v)))
 }
 
-/// Marque d'un clip, à la fin du fichier : une boîte MP4 « free » (de l'espace libre, que les lecteurs
-/// et les logiciels ignorent) qui contient « shirokap-clip ». Elle suit le fichier partout (renommé,
-/// déplacé, copié, synchronisé) sans rien imposer à son nom.
-const CLIP_MARK: &[u8; 21] = b"\0\0\0\x15freeshirokap-clip";
-
-fn read_clip_mark(p: &Path) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = fs::File::open(p) else { return false };
-    let mut tail = [0u8; 21];
-    f.seek(SeekFrom::End(-(tail.len() as i64))).is_ok() && f.read_exact(&mut tail).is_ok() && &tail == CLIP_MARK
-}
-
-/// La marque est-elle là ? Retenue une minute par fichier : la galerie demande à chaque image.
-fn has_clip_mark(p: &Path) -> bool {
-    use std::sync::Mutex;
-    static SEEN: Mutex<Option<std::collections::HashMap<PathBuf, (std::time::Instant, bool)>>> = Mutex::new(None);
-    let now = std::time::Instant::now();
-    let Ok(mut g) = SEEN.lock() else { return read_clip_mark(p) };
-    let seen = g.get_or_insert_with(Default::default);
-    if let Some((at, v)) = seen.get(p) {
-        if now.duration_since(*at) < std::time::Duration::from_secs(60) {
-            return *v;
-        }
-    }
-    let v = read_clip_mark(p);
-    if seen.len() > 8192 {
-        seen.clear();
-    }
-    seen.insert(p.to_path_buf(), (now, v));
-    v
-}
-
-/// Marque une vidéo comme clip (rien si elle l'est déjà).
-pub fn mark_clip(p: &Path) -> std::io::Result<()> {
-    use std::io::Write;
-    if !read_clip_mark(p) {
-        fs::OpenOptions::new().append(true).open(p)?.write_all(CLIP_MARK)?;
-    }
-    Ok(())
-}
-
-/// Une vidéo gardée par le replay : marquée à l'intérieur du fichier (voir `CLIP_MARK`), ou nommée
-/// « ….clip.mp4 » comme les clips d'avant la 1.5.2.
-pub fn is_clip(p: &Path) -> bool {
-    is_video(p) && (p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.to_ascii_lowercase().ends_with(".clip")) || has_clip_mark(p))
-}
+pub use crate::kinds::{is_clip, mark_clip};
 
 pub fn copy_last(cfg: &Config) {
     if let Some(it) = list_items(&cfg.save_dir).first() {

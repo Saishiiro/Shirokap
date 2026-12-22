@@ -32,6 +32,7 @@ mod icons;
 mod i18n_table;
 mod import;
 mod keydlg;
+mod kinds;
 mod obsrt;
 mod ocr;
 mod overlay;
