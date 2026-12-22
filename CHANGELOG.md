@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.5.5 — in progress
+### 1.5.5 — December 2026
 
 Small fixes only.
 
@@ -371,7 +371,7 @@ First stable release.
 
 ## Français
 
-### 1.5.5 — en cours
+### 1.5.5 — décembre 2026
 
 Seulement de petites corrections.
 
