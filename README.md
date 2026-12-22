@@ -27,7 +27,7 @@ A lightweight screenshot tool for Windows, written in Rust. It runs quietly in t
 
 - **Light.** The resident process only handles the tray icon and the hotkeys. The gallery opens in its own process and frees its memory when closed; pinned screenshots and the gallery in the background run in Windows' efficiency mode. Elements drawn by Shirokap itself use more resources than native Windows ones: for the lightest setup, choose the native tray menu (tray > Settings > Menu > System, or Settings > Appearance > Menu style). Windows then draws the menu and the *Shortcut* window opened from it; in modern style, each of them briefly starts a small window of its own (a few dozen MB while it is open, freed when it closes).
 - **Everything from the tray.** Capture, the latest screenshot, folders, everyday settings and hotkeys: it is all in the tray menu. The gallery is only needed to browse, annotate or fine-tune.
-- **Stays on your PC.** No account, no internet connection, no telemetry. Captures are plain PNG, JPEG, GIF or MP4 files in a folder you choose, and no screenshot is taken while a window from your blocklist (password manager, banking…) is active; in videos and clips, a second list hides the picture (and the sound, if you like) for as long as such a window is active.
+- **Stays on your PC.** No account, no internet connection, no telemetry. Captures are plain PNG, JPEG, GIF or MP4 files in a folder you choose, and no screenshot is taken while a window from your blocklist (password manager, banking…) is active; in videos and clips, a second list hides the picture (and the sound, if you like) for as long as such a window is active (limits: see [Troubleshooting](#troubleshooting)).
 - **Careful with your files.** Shirokap asks for confirmation before anything goes to the Recycle Bin, and "Undo" in the notification brings the files back.
 - **Open and verifiable.** GPL-3.0 source code; releases are built by GitHub from this code and list the SHA-256 of their files; version tags are signed.
 
@@ -74,7 +74,7 @@ Editable from the tray (Shortcuts submenu) or in Settings > Shortcuts. Both comb
 | Video: save a clip of the last seconds | `Alt+F10` |
 | Video: start / stop recording | `Ctrl+F10` |
 
-The two video hotkeys are only taken once video is turned on (Settings > Video).
+The two video hotkeys only work once video is turned on (Settings > Video).
 
 Tray icon: left click = gallery, middle click = capture, right click = menu (modern style matching the app, or the native Windows menu: choose it in the tray's Settings submenu or in Settings > Appearance).
 
@@ -99,6 +99,12 @@ Open **Settings > System > Troubleshooting > Open the log**. It contains errors 
 **A hotkey does nothing anywhere.** Another program probably uses it: Shirokap marks it "already in use" in the tray (Shortcuts) and in Settings > Shortcuts, where you can choose another one.
 
 **A fullscreen game looks frozen in screenshots** (always the image from when you switched to it). Some games, often older engines or OpenGL ones, draw straight to the screen in fullscreen without going through Windows' screen composition, which every screen capture reads, so Windows has no fresh image to give. Only tools that inject themselves into the game (game recorders) can see it. The fix is in the game: turn on its compatibility option if it has one (often called "Fix" or "compatibility" in its video options), or use borderless or windowed mode.
+
+**A sensitive window still shows in a screenshot or a video.** The two lists in **Settings > Privacy** help against accidents; they are not a guarantee:
+- only the **active** window counts, recognized by the words in its title. A window that is only visible (next to the active one, on the filmed screen while you use another one, in the Alt+Tab thumbnails) is captured or filmed like the rest;
+- in a video or a clip, an image or two may get through when the window opens, or when a browser tab changes its title.
+
+For anything truly confidential, stop the recording and turn the replay buffer off first (from the tray).
 
 **Portable version:** settings are stored in your user folder (see the table above), not next to the exe.
 
@@ -129,7 +135,7 @@ Outil de capture d'écran léger pour Windows, écrit en Rust. Il tourne discrè
 
 - **Léger.** Le processus résident ne gère que l'icône du tray et les raccourcis. La galerie s'ouvre dans son propre processus et libère sa mémoire à la fermeture ; les captures épinglées et la galerie en arrière-plan passent en mode efficacité de Windows. Les éléments dessinés par Shirokap lui-même consomment plus que les éléments natifs de Windows : pour le plus léger possible, choisis le menu du tray natif (tray > Réglages > Menu > Système, ou Paramètres > Apparence > Style du menu). C'est alors Windows qui dessine le menu et la fenêtre *Raccourci* ouverte depuis celui-ci ; en style moderne, chacun lance brièvement sa propre petite fenêtre (quelques dizaines de Mo tant qu'elle est ouverte, libérés à sa fermeture).
 - **Tout depuis le tray.** La capture, la dernière capture, les dossiers, les réglages du quotidien et les raccourcis : tout est dans le menu du tray. La galerie ne sert qu'à parcourir, annoter ou peaufiner.
-- **Reste sur ton PC.** Pas de compte, pas de connexion à Internet, pas de télémétrie. Les captures sont de simples fichiers PNG, JPEG, GIF ou MP4 dans le dossier de ton choix, et aucune capture n'est prise tant qu'une fenêtre de ta liste noire (gestionnaire de mots de passe, banque…) est active ; dans les vidéos et les clips, une deuxième liste cache l'image (et le son, au choix) aussi longtemps qu'une telle fenêtre est active.
+- **Reste sur ton PC.** Pas de compte, pas de connexion à Internet, pas de télémétrie. Les captures sont de simples fichiers PNG, JPEG, GIF ou MP4 dans le dossier de ton choix, et aucune capture n'est prise tant qu'une fenêtre de ta liste noire (gestionnaire de mots de passe, banque…) est active ; dans les vidéos et les clips, une deuxième liste cache l'image (et le son, au choix) aussi longtemps qu'une telle fenêtre est active (limites : voir [En cas de problème](#en-cas-de-problème)).
 - **Prudent avec tes fichiers.** Une confirmation est demandée avant toute mise à la corbeille, et « Annuler » dans la notification fait revenir les fichiers.
 - **Ouvert et vérifiable.** Code source sous GPL-3.0 ; les releases sont compilées par GitHub à partir de ce code et donnent le SHA-256 de leurs fichiers ; les tags de version sont signés.
 
@@ -201,6 +207,12 @@ Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient l
 **Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement : Shirokap le marque « déjà pris » dans le tray (Raccourcis) et dans Paramètres > Raccourcis, où tu peux en choisir un autre.
 
 **Un jeu en plein écran apparaît figé sur les captures** (toujours l'image du moment où tu es arrivé dessus). Certains jeux, souvent sur d'anciens moteurs ou en OpenGL, envoient en plein écran leur image directement à l'écran, sans passer par la composition de Windows, que lit toute capture d'écran : Windows n'a donc aucune image à jour à fournir. Seuls les outils qui s'injectent dans le jeu (logiciels d'enregistrement de jeux) la voient. La solution est dans le jeu : active son option de compatibilité s'il en a une (souvent appelée « Fix » ou « compatibilité » dans ses options d'affichage), ou passe en mode sans bordure ou fenêtré.
+
+**Une fenêtre sensible apparaît quand même dans une capture ou une vidéo.** Les deux listes de **Paramètres > Confidentialité** évitent les accidents ; elles ne sont pas une garantie :
+- seule la fenêtre **active** compte, reconnue aux mots de son titre. Une fenêtre seulement visible (à côté de celle qui est active, sur l'écran filmé pendant que tu te sers d'un autre, dans les miniatures d'Alt+Tab) est capturée ou filmée comme le reste ;
+- dans une vidéo ou un clip, une image ou deux peuvent passer au moment où la fenêtre s'ouvre, ou quand un onglet de navigateur change de titre.
+
+Pour quelque chose de vraiment confidentiel, arrête d'abord l'enregistrement et coupe le replay buffer (depuis le tray).
 
 **Version portable :** les réglages sont rangés dans ton dossier utilisateur (voir le tableau ci-dessus), pas à côté de l'exe.
 
