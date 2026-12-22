@@ -754,7 +754,7 @@ impl App {
     fn empty_kind(&mut self, ui: &mut egui::Ui) {
         let video = self.cfg.video && crate::obsrt::installed();
         let key = |k: &str| if k.is_empty() { tr("le menu du tray").to_string() } else { k.to_string() };
-        let off = tr("Active la vidéo dans Paramètres > Vidéo : Shirokap pourra garder des clips des dernières secondes et enregistrer ton écran.").to_string();
+        let off = tr("Active la vidéo dans Paramètres › Vidéo : Shirokap pourra garder des clips des dernières secondes et enregistrer ton écran.").to_string();
         let to_video = ic(icons::VIDEO, tr("Paramètres vidéo"));
         let (icon, title, text, button) = match self.kind {
             1 => (

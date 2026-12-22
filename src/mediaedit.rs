@@ -1732,13 +1732,13 @@ impl MediaEdit {
         p.rect_stroke(bar, 26.0, v.widgets.noninteractive.bg_stroke);
         let play_icon = if self.playing { icons::PAUSE } else { icons::PLAY };
         let buttons = [
-            (Go::Start, icons::SKIP_BACK, tr("Début (Début)"), b),
-            (Go::Back5, icons::CHEVRONS_LEFT, tr("5s en arrière (J)"), b),
+            (Go::Start, icons::SKIP_BACK, tr("Aller au début (touche Début)"), b),
+            (Go::Back5, icons::CHEVRONS_LEFT, tr("5 s en arrière (J)"), b),
             (Go::Prev, icons::PREV, tr("Image précédente (←)"), b),
             (Go::Play, play_icon, if self.playing { tr("Pause (Espace)") } else { tr("Lecture (Espace)") }, play),
             (Go::Next, icons::NEXT, tr("Image suivante (→)"), b),
-            (Go::Fwd5, icons::CHEVRONS_RIGHT, tr("5s en avant (L)"), b),
-            (Go::End, icons::SKIP_FWD, tr("Fin (Fin)"), b),
+            (Go::Fwd5, icons::CHEVRONS_RIGHT, tr("5 s en avant (L)"), b),
+            (Go::End, icons::SKIP_FWD, tr("Aller à la fin (touche Fin)"), b),
         ];
         let mut x = bar.left() + pad;
         let mut out = None;

@@ -1414,7 +1414,8 @@ pub fn load_last_region() -> Option<(u32, u32, u32, u32, i32, i32)> {
 
 pub fn is_blocked(list: &str, title: &str) -> bool {
     let t = title.to_lowercase();
-    list.split([',', ';'])
+    // virgules et points-virgules, chinois compris
+    list.split([',', ';', '，', '；', '、'])
         .map(|s| s.trim().to_lowercase())
         .any(|s| !s.is_empty() && t.contains(&s))
 }

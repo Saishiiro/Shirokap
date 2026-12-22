@@ -132,7 +132,7 @@ fn other_instance_notice(other: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
     let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let text = trf(
-        "Un autre Shirokap tourne déjà en administrateur, lancé depuis cet emplacement :\n{0}\n\nPour utiliser celui-ci, quitte l'autre depuis son icône du tray, relance celui-ci, puis mets à jour le démarrage en administrateur dans Paramètres > Système.",
+        "Un autre Shirokap tourne déjà en administrateur, lancé depuis cet emplacement :\n{0}\n\nPour utiliser celui-ci, quitte l'autre depuis son icône du tray, relance celui-ci, puis mets à jour le démarrage en administrateur dans Paramètres › Système.",
         &[&other],
     );
     unsafe { MessageBoxW(std::ptr::null_mut(), w(&text).as_ptr(), w("Shirokap").as_ptr(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST) };
@@ -941,7 +941,7 @@ fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     }
     let (title, app) = video_name(cfg);
     if !video.clip(&title, &app) {
-        toast("info", tr("Le replay n'est pas actif"), tr("Active le « Replay buffer » dans Paramètres > Vidéo."));
+        toast("info", tr("Le replay n'est pas actif"), tr("Active le « Replay buffer » dans Paramètres › Vidéo."));
     }
 }
 
@@ -1003,7 +1003,7 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
                 "start" => tr("La vidéo n'a pas pu démarrer"),
                 _ => tr("La vidéo s'est arrêtée"),
             };
-            toast("err", title, tr("Le détail est dans le journal (Paramètres > Système)."));
+            toast("err", title, tr("Le détail est dans le journal (Paramètres › Système)."));
             false
         }
     }

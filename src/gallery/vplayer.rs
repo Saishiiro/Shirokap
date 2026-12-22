@@ -221,10 +221,10 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     }
     // 5 secondes en arrière / en avant
     let cy = bar.center().y;
-    if round_btn(ui, &p, pos2(btn.max.x + 21.0, cy), "video_back5", icons::BACK_5, tr("5s en arrière (J)")).clicked() {
+    if round_btn(ui, &p, pos2(btn.max.x + 21.0, cy), "video_back5", icons::BACK_5, tr("5 s en arrière (J)")).clicked() {
         pl.seek(pl.pos() - 5.0);
     }
-    if round_btn(ui, &p, pos2(btn.max.x + 53.0, cy), "video_fwd5", icons::FWD_5, tr("5s en avant (L)")).clicked() {
+    if round_btn(ui, &p, pos2(btn.max.x + 53.0, cy), "video_fwd5", icons::FWD_5, tr("5 s en avant (L)")).clicked() {
         pl.seek(pl.pos() + 5.0);
     }
     // à droite : plein écran, puis le son (bouton muet et curseur)

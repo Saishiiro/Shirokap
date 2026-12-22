@@ -551,7 +551,7 @@ impl App {
                     ui,
                     rows,
                     tr("Seulement le son du jeu"),
-                    tr("Quand un jeu est en plein écran sur l'écran filmé, seul son son est gardé (pas les appels, la musique ni les notifications). Sans jeu, c'est le son de tout le PC."),
+                    tr("Quand un jeu est en plein écran sur l'écran filmé, on n'entend que lui (pas les appels, la musique ni les notifications). Sans jeu, c'est le son de tout le PC."),
                     &mut c.video_audio_game,
                 );
                 row(ui, rows, tr("Volume du PC"), tr("100 % : tel quel."), |ui| slider(ui, &mut c.video_audio_vol));
@@ -602,7 +602,7 @@ impl App {
                 ui,
                 rows,
                 tr("Aperçu flottant"),
-                tr("Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. Distinct de celui des captures et des GIF (Paramètres > Capture)."),
+                tr("Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. Distinct de celui des captures et des GIF (Paramètres › Capture)."),
                 &mut c.video_preview,
             );
             toggle_row(
@@ -690,7 +690,7 @@ impl App {
     fn video_dialogs(&mut self, ctx: &egui::Context) {
         if self.video.ask_game {
             let lines = [
-                tr("Shirokap s'accroche alors au jeu pour le filmer, comme OBS. Certains anti-triche peuvent la bloquer ou la signaler."),
+                tr("Shirokap s'accroche alors au jeu pour le filmer, comme OBS. Certains anti-triches peuvent la bloquer ou la signaler."),
                 tr("Tu l'actives sous ta responsabilité : Shirokap ne peut pas être tenu responsable des conséquences."),
             ];
             match confirm_dialog(ctx, "video_game", icons::GAMEPAD, tr("Activer la capture de jeu par injection ?"), &lines, tr("Activer quand même"), false) {

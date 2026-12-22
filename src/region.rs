@@ -340,7 +340,7 @@ impl Region {
             TextState::Empty => (tr("Aucun texte trouvé dans cette zone").to_string(), String::new(), false, Some(2.2)),
             TextState::NoLanguage => (
                 tr("Aucune langue de reconnaissance de texte n'est installée dans Windows").to_string(),
-                tr("Paramètres Windows > Heure et langue > Langue et région : ajoute une langue, ou la « reconnaissance optique de caractères » dans les options d'une langue.").to_string(),
+                tr("Paramètres Windows › Heure et langue › Langue et région : ajoute une langue, ou la « reconnaissance optique de caractères » dans les options d'une langue.").to_string(),
                 false,
                 Some(5.0),
             ),

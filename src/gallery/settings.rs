@@ -205,7 +205,7 @@ impl App {
             hotkey_row(ui, rows, tr("Garder un clip"), &mut c.hotkey_clip, rec, 9);
             hotkey_row(ui, rows, tr("Démarrer / arrêter l'enregistrement"), &mut c.hotkey_record, rec, 10);
             if !c.video {
-                row_info(ui, rows, icons::INFO, tr("Ces deux raccourcis ne sont pris qu'une fois la vidéo activée (Paramètres > Vidéo)."));
+                row_info(ui, rows, icons::INFO, tr("Ces deux raccourcis ne marchent qu'une fois la vidéo activée (Paramètres › Vidéo)."));
             }
         });
         group(ui, tr("Application"), |ui, rows| {
@@ -222,7 +222,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(icons::SHIELD).color(ui.visuals().weak_text_color()));
-                ui.label(egui::RichText::new(tr("Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou active « En administrateur » dans Système > Démarrage.")).size(13.0).color(ui.visuals().weak_text_color()));
+                ui.label(egui::RichText::new(tr("Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou active « En administrateur » dans Système › Démarrage.")).size(13.0).color(ui.visuals().weak_text_color()));
             });
         }
         ui.add_space(18.0);
@@ -258,7 +258,7 @@ impl App {
                 ui,
                 rows,
                 tr("Résolution de sortie"),
-                tr("« Native » garde la résolution réelle de l'écran (vrai 4K sur un écran 4K). Choisir 4K sur un écran plus petit agrandit l'image, sans détail en plus."),
+                tr("« Native » garde la résolution réelle de l'écran (vraie 4K sur un écran 4K). Choisir 4K sur un écran plus petit agrandit l'image, sans détail en plus."),
                 |ui| {
                     let label = |w: u32| match w {
                         0 => tr("Native (celle de l'écran)"),
@@ -298,7 +298,7 @@ impl App {
         group(ui, tr("Après la capture"), |ui, rows| {
             toggle_row(ui, rows, tr("Copier dans le presse-papiers"), tr("L'image est prête à être collée (Ctrl+V) dans un message, un document…"), &mut c.clipboard);
             toggle_row(ui, rows, tr("Clignotement de l'icône"), tr("L'icône du tray devient verte un instant pour confirmer la capture."), &mut c.flash);
-            toggle_row(ui, rows, tr("Bip sonore"), tr("Joue un petit son à chaque capture (assets/beep.wav)."), &mut c.sound);
+            toggle_row(ui, rows, tr("Bip sonore"), tr("Joue un petit son à chaque capture."), &mut c.sound);
             toggle_row(ui, rows, tr("Aperçu flottant"), tr("Une vignette de la capture s'affiche quelques secondes dans un coin de l'écran : Copier, Annoter, Épingler ou Supprimer."), &mut c.preview);
         });
         self.reset_row(ui, SetCat::Capture);
@@ -700,7 +700,7 @@ impl App {
             if self.autostart {
                 let mut admin = self.admin_start;
                 let busy = self.admin_job.is_some();
-                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation à l'activation, puis plus au démarrage. Le glisser-déposer depuis l'Explorateur vers la galerie ne marche plus.");
+                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage. Le glisser-déposer depuis l'Explorateur vers la galerie ne marche plus.");
                 let changed = ui.add_enabled_ui(!busy, |ui| toggle_row(ui, rows, tr("En administrateur"), desc, &mut admin)).inner;
                 if changed && !busy {
                     let (tx, rx) = std::sync::mpsc::channel();

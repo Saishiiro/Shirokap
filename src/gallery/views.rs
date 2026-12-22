@@ -622,7 +622,7 @@ impl App {
                         pl.toggle();
                     }
                 } else if self.vplay_failed {
-                    let msg = tr("Windows ne sait pas lire cette vidéo (format sans son extension). « Plus… > Ouvrir avec l'application par défaut » reste possible.");
+                    let msg = tr("Windows ne sait pas lire cette vidéo (l'extension de son format n'est pas installée). « Plus… › Ouvrir avec l'application par défaut » reste possible.");
                     let g = ui.painter().layout(msg.to_string(), FontId::proportional(13.5), Color32::WHITE, (r.width() - 40.0).clamp(120.0, 420.0));
                     let bx = Rect::from_center_size(r.center(), g.size() + vec2(28.0, 20.0));
                     ui.painter().rect_filled(bx, 12.0, Color32::from_black_alpha(190));
@@ -712,8 +712,8 @@ impl App {
                 let mut rate_changed = false;
                 self.zoom.controls_with(ui, area, tr("Molette : zoom · glisser : déplacer · double-clic : ajuster / taille réelle"), !fs, if anim { 182.0 } else { 46.0 }, |ui| {
                     if anim {
-                        back5 = ui.add(egui::Button::new(icons::BACK_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5s en arrière (J)")).clicked();
-                        fwd5 = ui.add(egui::Button::new(icons::FWD_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5s en avant (L)")).clicked();
+                        back5 = ui.add(egui::Button::new(icons::BACK_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5 s en arrière (J)")).clicked();
+                        fwd5 = ui.add(egui::Button::new(icons::FWD_5).min_size(vec2(34.0, 30.0))).on_hover_text(tr("5 s en avant (L)")).clicked();
                         let (rr, _) = ui.allocate_exact_size(vec2(50.0, 26.0), Sense::hover());
                         let p = ui.painter().clone();
                         rate_changed = vplayer::rate_pill(ui, &p, rr.shrink2(vec2(2.0, 0.0)), rate_id, &mut rate, true, tr("Vitesse de lecture (le fichier garde sa vitesse)"));

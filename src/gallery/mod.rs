@@ -822,7 +822,7 @@ impl App {
                         }
                     });
                     ui.add_space(2.0);
-                    ui.label(egui::RichText::new(tr("Sinon, c'est aussi dans Paramètres > Système > Démarrage.")).size(12.5).color(weak));
+                    ui.label(egui::RichText::new(tr("Sinon, c'est aussi dans Paramètres › Système › Démarrage.")).size(12.5).color(weak));
                 });
             });
         if close {
