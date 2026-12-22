@@ -182,7 +182,7 @@ Modifiables depuis le tray (sous-menu Raccourcis) ou dans Paramètres > Raccourc
 | Vidéo : garder un clip des dernières secondes | `Alt+F10` |
 | Vidéo : démarrer / arrêter l'enregistrement | `Ctrl+F10` |
 
-Les deux raccourcis de la vidéo ne sont pris qu'une fois la vidéo activée (Paramètres > Vidéo).
+Les deux raccourcis de la vidéo ne marchent qu'une fois la vidéo activée (Paramètres > Vidéo).
 
 Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = menu (style moderne aux couleurs de l'appli, ou menu natif de Windows : à choisir dans le sous-menu Réglages du tray ou dans Paramètres > Apparence).
 
