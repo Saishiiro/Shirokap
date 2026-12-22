@@ -481,7 +481,7 @@ impl App {
         self.items.retain(|it| it.path.exists());
         let gone = before - self.items.len();
         if gone > 0 {
-            self.status = ic(icons::TRASH, &trf("{0} capture(s) mise(s) à la corbeille", &[&gone]));
+            self.status = ic(icons::TRASH, &trf("{0} élément(s) mis à la corbeille", &[&gone]));
             self.undo_next = Some(Undo::Trash(done));
         }
         self.full = None;
@@ -596,7 +596,7 @@ impl App {
                     }
                     save_favs(&self.favs);
                     self.items = list_items(&self.cfg.save_dir);
-                    self.status = ic(icons::UNDO, &trf("{0} capture(s) restaurée(s)", &[&n]));
+                    self.status = ic(icons::UNDO, &trf("{0} élément(s) restauré(s)", &[&n]));
                 } else {
                     self.status = ic(icons::ALERT, tr("Impossible de restaurer depuis la corbeille"));
                 }
@@ -1154,7 +1154,7 @@ impl App {
         if let Some(list) = &self.confirm_trash {
             let what = match list.as_slice() {
                 [one] => trf("« {0} » va partir dans la corbeille.", &[&file_name(one)]),
-                _ => trf("{0} capture(s) sélectionnée(s) vont partir dans la corbeille.", &[&list.len()]),
+                _ => trf("{0} éléments sélectionnés vont partir dans la corbeille.", &[&list.len()]),
             };
             let lines = [what.as_str(), tr("Tu pourras les récupérer depuis la corbeille de Windows, ou avec « Annuler » dans la notification.")];
             match confirm_dialog(ctx, "trash", icons::TRASH, tr("Mettre à la corbeille ?"), &lines, tr("Mettre à la corbeille"), true) {

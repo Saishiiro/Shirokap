@@ -254,7 +254,7 @@ impl App {
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
-                                ui.label(egui::RichText::new(trf("{0} sélectionnée(s)", &[&n_sel])).color(fg).family(egui::FontFamily::Name("bold".into())));
+                                ui.label(egui::RichText::new(trf("{0} sélectionné(s)", &[&n_sel])).color(fg).family(egui::FontFamily::Name("bold".into())));
                                 ui.add_space(6.0);
                                 let btn = |ui: &mut egui::Ui, icon: &str, label: &str| {
                                     let text = if short { icon.to_string() } else { ic(icon, label) };

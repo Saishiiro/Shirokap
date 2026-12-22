@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.5.4 — in progress
+### 1.5.4 — December 2026
 
 - **One folder per type**: captures, GIFs, videos and clips now each go into their own folder (`Captures`, `GIF`, `Videos`, `Clips`) inside the captures folder; subfolders by window or by month are made inside. The files already in the main folder are sorted the first time the gallery opens, with their date, favorites and thumbnails; nothing is replaced and existing subfolders are left alone. If you chose another folder than Shirokap's own, it may hold files of yours: nothing moves by itself, a "Sort" button is offered. Settings > Files > "One folder per type" turns it off.
 - **Turn a video into a clip, or a clip into a video**: right-click in the gallery, or the selection bar for several files at once. The file goes to the other tab (and folder); nothing is encoded again, its date does not change, and "Undo" puts it back.
@@ -19,6 +19,7 @@
 - **No more leftover `.shirokap-export-….part` files** in the captures folder: work files of a video export that was cut short (gallery closed in the middle, crash, PC turned off). Closing the gallery now stops an export properly, and the leftovers are removed when Shirokap or the gallery starts.
 - **Videos filmed with a phone held upright show upright** (viewer, thumbnails, editor, export): they carry a rotation that was not taken into account.
 - **Task Manager shows "Shirokap"**, without the description after it.
+- **Messages about the Recycle Bin say "items"** instead of "captures": a selection can hold several types of files.
 
 ### 1.5.3 — December 2026
 
@@ -361,7 +362,7 @@ First stable release.
 
 ## Français
 
-### 1.5.4 — en cours
+### 1.5.4 — décembre 2026
 
 - **Un dossier par type** : les captures, les GIF, les vidéos et les clips vont maintenant chacun dans leur dossier (`Captures`, `GIF`, `Videos`, `Clips`), dans le dossier des captures ; les sous-dossiers par fenêtre ou par mois se font à l'intérieur. Les fichiers déjà dans le dossier principal sont rangés à la première ouverture de la galerie, avec leur date, leurs favoris et leurs miniatures ; rien n'est remplacé, et les sous-dossiers existants ne sont pas touchés. Si tu as choisi un autre dossier que celui de Shirokap, il peut contenir tes propres fichiers : rien ne bouge tout seul, un bouton « Ranger » est proposé. Paramètres > Fichiers > « Un dossier par type » le désactive.
 - **Passer une vidéo en clip, ou un clip en vidéo** : clic droit dans la galerie, ou barre de sélection pour plusieurs fichiers à la fois. Le fichier passe dans l'autre onglet (et l'autre dossier) ; rien n'est réencodé, sa date ne change pas, et « Annuler » le remet comme avant.
@@ -376,6 +377,7 @@ First stable release.
 - **Plus de fichiers `.shirokap-export-….part` oubliés** dans le dossier des captures : ce sont les fichiers de travail d'un export vidéo interrompu (galerie fermée au milieu, plantage, PC éteint). Fermer la galerie arrête maintenant un export proprement, et les restes sont effacés au démarrage de Shirokap ou de la galerie.
 - **Les vidéos filmées avec un téléphone tenu debout s'affichent droites** (visionneuse, miniatures, éditeur, export) : elles portent une rotation qui n'était pas prise en compte.
 - **Le gestionnaire des tâches affiche « Shirokap »**, sans la description à la suite.
+- **Les messages de la corbeille disent « éléments »** au lieu de « captures » : une sélection peut contenir plusieurs types de fichiers.
 
 ### 1.5.3 — décembre 2026
 
