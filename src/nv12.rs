@@ -131,9 +131,36 @@ pub fn crop_scale(src: &[u8], pitch: usize, rows: usize, crop: [usize; 4], out: 
     plane(&src[pitch * rows..], pitch, (x / 2, y / 2, w / 2, h / 2), 2, (ow / 2, oh / 2), chroma, threads);
 }
 
+/// Une image NV12 sans marge de `w` × `h` (pairs), tournée de `turn` degrés dans le sens des aiguilles
+/// d'une montre : la luminance, puis les couleurs par paires (U et V).
+pub fn turned(src: &[u8], w: usize, h: usize, turn: u32) -> Vec<u8> {
+    let (luma, chroma) = src.split_at(w * h);
+    let mut out = crate::vdec::turned(luma, w, h, turn);
+    let pairs: Vec<[u8; 2]> = chroma.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+    out.extend(crate::vdec::turned(&pairs, w / 2, h / 2, turn).into_iter().flatten());
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turned_upright() {
+        // 4 × 2, luminance 0 à 7 ; couleurs : deux paires
+        let src = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 20, 21];
+        // un quart de tour à droite : la première ligne devient la dernière colonne
+        assert_eq!(turned(&src, 4, 2, 90), [4, 0, 5, 1, 6, 2, 7, 3, 10, 11, 20, 21]);
+        assert_eq!(turned(&src, 4, 2, 270), [3, 7, 2, 6, 1, 5, 0, 4, 20, 21, 10, 11]);
+        assert_eq!(turned(&src, 4, 2, 180), [7, 6, 5, 4, 3, 2, 1, 0, 20, 21, 10, 11]);
+        // quatre quarts de tour : l'image d'origine (plus grande qu'un carré de travail)
+        let (w, h) = (70, 46);
+        let big: Vec<u8> = (0..w * h * 3 / 2).map(|k| (k * 7 % 251) as u8).collect();
+        let half = turned(&turned(&big, w, h, 90), h, w, 90);
+        assert_eq!(half, turned(&big, w, h, 180));
+        assert_eq!(turned(&turned(&half, w, h, 90), h, w, 90), big);
+        assert_eq!(turned(&turned(&big, w, h, 90), h, w, 270), big);
+    }
 
     /// Une image NV12 de `w` × `h` avec des lignes de `pitch` octets (et `extra` lignes de plus, comme un
     /// décodeur qui arrondit la hauteur) : luminance `f(x, y)`, couleurs `g(x, y)` (U) et 255 − g (V).

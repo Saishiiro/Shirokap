@@ -5,14 +5,6 @@ impl App {
     // ----- galerie -----
     pub(super) fn gallery_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        // glisser-déposer : on importe les images déposées sur la fenêtre
-        let dropped: Vec<PathBuf> =
-            ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
-        if !dropped.is_empty() {
-            let n = dropped.iter().filter(|p| import_file(&self.cfg, p)).count();
-            self.items = list_items(&self.cfg.save_dir);
-            self.status = ic(icons::IMAGE_PLUS, &trf("{0} image(s) importée(s)", &[&n]));
-        }
         if let Some(ed) = &mut self.editor {
             if let editor::Bench::Media(g) = ed {
                 g.set_auto_estimate(self.cfg.gif_estimate); // le réglage peut changer pendant que l'éditeur est ouvert
@@ -103,7 +95,7 @@ impl App {
         // --- barre d'outils : recherche, tri et taille, puis filtres et actions (elle passe à la ligne si besoin) ---
         let all_picked = !vis.is_empty() && vis.iter().all(|&i| self.sel.contains(&self.items[i].path));
         let any = !vis.is_empty();
-        let (mut select_all, mut deselect, mut open_dir, mut refresh) = (false, false, false, false);
+        let (mut select_all, mut deselect, mut import, mut open_dir, mut refresh) = (false, false, false, false, false);
         contained(ui, |ui| {
             ui.spacing_mut().slider_width = 110.0;
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -149,6 +141,9 @@ impl App {
                             .on_hover_text(tr("Sélectionner toutes les captures affichées (Ctrl+A)"))
                             .clicked();
                     }
+                    import = pill(ui, icons::IMAGE_PLUS, tr("Importer…"))
+                        .on_hover_text(tr("Ajouter des photos, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont."))
+                        .clicked();
                     open_dir = pill(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier")).on_hover_text(tr("Ouvrir le dossier des captures dans l'Explorateur")).clicked();
                     refresh = pill(ui, icons::REFRESH, tr("Actualiser")).clicked();
                 },
@@ -200,6 +195,9 @@ impl App {
             let dir = if dir.is_dir() { dir } else { root.to_path_buf() };
             let _ = std::fs::create_dir_all(&dir);
             let _ = Command::new("explorer").arg(&dir).spawn();
+        }
+        if import {
+            self.pick_import(&ctx);
         }
         if refresh {
             self.items = list_items(&self.cfg.save_dir);

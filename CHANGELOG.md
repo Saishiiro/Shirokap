@@ -4,6 +4,15 @@
 
 ## English
 
+### 1.5.4 — in progress
+
+- **Import everything into the gallery**: photos, GIFs, videos and clips, with the new "Import…" button (also in the command palette) or by dropping the files on the window, whatever page is open. Until now only PNG, JPEG and GIF files could be dropped, and only on the gallery. WebP and BMP images are converted to PNG, an animated WebP to a GIF. A clip stays a clip.
+  - The files are copied in the background, with the progress and "Cancel" for large ones; the originals stay where they are. Each copy keeps the date of its original: the gallery selects the imported files and scrolls to them. A file already imported is not copied twice.
+  - "Remove old captures" now counts from the day a file arrived in the folder: an old photo just imported is not moved to the Recycle Bin the next day.
+- **Video editor: "Keep the picture shown"** ("…" menu) saves the picture on screen as a screenshot, in the video's resolution, with the crop and the annotations.
+- **Video editor: "Export as GIF…"** ("…" menu): the piece selected on the timeline, or the whole edit, up to 60 seconds, with the crop, the annotations and the final speed. You choose the width and the images per second. The colors are chosen with care (a red arrow stays red on a green landscape). The editor stays open in both cases, with your edit.
+- **Videos filmed with a phone held upright show upright** (viewer, thumbnails, editor, export): they carry a rotation that was not taken into account.
+
 ### 1.5.3 — December 2026
 
 - **Video editor**, for videos and clips: "Edit" in the viewer, or "Edit video" in the gallery's right-click menu. It works like the GIF editor: the whole video on a timeline with thumbnails, cut at the playhead (S), remove the chosen piece (Del), drag its edges, removed passages stay visible to get them back, zoom (Ctrl + wheel, + / −), frame by frame (← →), 5 seconds back or forward in the edit, from one kept piece to the next (« » buttons, J / L), undo / redo. Playback with sound skips the removed passages, and keeps going when you jump to the start or click / drag the playhead on the timeline (it pauses while dragging and plays on from where you let go). No estimated size for a video: the size of a re-encoded video depends too much on the encoder to be guessed well, so the editor only shows the size of the video being edited.
@@ -344,6 +353,15 @@ First stable release.
 ---
 
 ## Français
+
+### 1.5.4 — en cours
+
+- **Tout s'importe dans la galerie** : photos, GIF, vidéos et clips, avec le nouveau bouton « Importer… » (aussi dans la palette de commandes) ou en déposant les fichiers sur la fenêtre, quelle que soit la page ouverte. Jusqu'ici, seuls les PNG, JPEG et GIF pouvaient être déposés, et seulement sur la galerie. Les images WebP et BMP sont converties en PNG, une WebP animée en GIF. Un clip reste un clip.
+  - Les fichiers sont recopiés en arrière-plan, avec l'avancement et « Annuler » pour les gros ; les originaux restent où ils sont. Chaque copie garde la date de l'original : la galerie sélectionne les fichiers importés et défile jusqu'à eux. Un fichier déjà importé n'est pas copié deux fois.
+  - « Vider les vieilles captures » compte maintenant à partir du jour où un fichier est arrivé dans le dossier : une vieille photo qu'on vient d'importer ne part pas à la corbeille le lendemain.
+- **Éditeur vidéo : « Garder l'image affichée »** (menu « … ») enregistre l'image à l'écran comme une capture, dans la définition de la vidéo, avec le recadrage et les annotations.
+- **Éditeur vidéo : « Exporter en GIF… »** (menu « … ») : le morceau choisi sur la frise, ou tout le montage, 60 secondes au plus, avec le recadrage, les annotations et la vitesse finale. On choisit la largeur et le nombre d'images par seconde. Les couleurs sont choisies avec soin (une flèche rouge reste rouge sur un paysage vert). Dans les deux cas, l'éditeur reste ouvert, avec le montage.
+- **Les vidéos filmées avec un téléphone tenu debout s'affichent droites** (visionneuse, miniatures, éditeur, export) : elles portent une rotation qui n'était pas prise en compte.
 
 ### 1.5.3 — décembre 2026
 

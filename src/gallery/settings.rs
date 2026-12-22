@@ -228,7 +228,7 @@ impl App {
         ui.add_space(18.0);
         group(ui, tr("Dans la galerie"), |ui, rows| {
             for (icon, l) in [
-                (icons::GALLERY, tr("Clic : ouvrir  ·  Ctrl+clic : sélectionner  ·  clic droit : menu  ·  glisser des images dessus : les importer")),
+                (icons::GALLERY, tr("Clic : ouvrir  ·  Ctrl+clic : sélectionner  ·  clic droit : menu  ·  glisser des fichiers dessus : les importer")),
                 (icons::KEYBOARD, tr("Ctrl+A : tout sélectionner  ·  Suppr : corbeille  ·  Échap : désélectionner  ·  Ctrl+B : menu latéral  ·  Ctrl+K : palette de commandes")),
                 (icons::IMAGE, tr("Visionneuse : ← → naviguer  ·  F favori  ·  Espace diaporama  ·  F11 plein écran  ·  molette zoom")),
                 (icons::ZOOM_IN, tr("Zoom : molette  ·  + et − par paliers  ·  0 ajuster  ·  1 taille réelle  ·  double-clic (visionneuse) : ajuster / taille réelle")),

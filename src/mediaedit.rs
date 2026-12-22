@@ -7,7 +7,7 @@
 //! l'écriture d'un GIF sont dans `gifanim.rs`, le décodage d'une vidéo dans `video.rs`.
 use crate::common::*;
 use crate::editor::Exit;
-use crate::gallery::form::{accent_pill, ghost, icon_pill, pill, split_row};
+use crate::gallery::form::{accent_pill, chip, ghost, icon_pill, pill, split_row};
 use crate::gallery::vplayer::trim_num;
 use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
 use crate::i18n::*;
@@ -31,6 +31,7 @@ mod gifanim;
 mod notes;
 mod paint;
 mod sound;
+mod togif;
 mod video;
 use gifanim::{Anim, Count, State};
 use notes::{ATool, NDrag, Typing, LANES_SHOWN, LANE_H};
@@ -284,14 +285,24 @@ pub struct MediaEdit {
     saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     /// le montage tel qu'il a été enregistré la dernière fois (l'éditeur reste ouvert après)
     saved: Option<Edit>,
-    /// « Enregistré : … », tant que le montage n'a pas changé depuis
-    notice: Option<String>,
+    /// « Enregistré : … », tant que le montage est celui d'alors
+    notice: Option<(Edit, String)>,
     // export d'une vidéo : la fenêtre du format (remplacer l'original ?, format choisi), l'export en
     // cours (et s'il remplace l'original), l'annulation demandée
     export_ask: Option<(bool, Codec)>,
     export: Option<(vexport::Job, bool, Option<PathBuf>)>,
     /// « Annuler » de l'export : quand
     export_cancel: Option<Instant>,
+    /// l'export en cours est celui d'un GIF tiré de la vidéo
+    export_gif: bool,
+    /// la fenêtre « Exporter en GIF » : le morceau (None : tout le montage) ; largeur et images par seconde
+    /// (les dernières choisies)
+    gif_ask: Option<Option<usize>>,
+    gif_width: u32,
+    gif_fps: u32,
+    /// « Garder l'image affichée » : demandé (l'image est celle où la lecture s'arrête), en cours
+    pic_ask: bool,
+    pic_rx: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     // son de la lecture d'une vidéo : volume (0 à 100) et muet, ceux de la visionneuse
     vol: u32,
     muted: bool,
@@ -379,6 +390,12 @@ impl MediaEdit {
             export_ask: None,
             export: None,
             export_cancel: None,
+            export_gif: false,
+            gif_ask: None,
+            gif_width: 480,
+            gif_fps: 15,
+            pic_ask: false,
+            pic_rx: None,
             vol: 100,
             muted: false,
             vol_out: None,
@@ -416,12 +433,19 @@ impl MediaEdit {
     /// continuer ou enregistrer encore (dans un autre format…).
     fn saved_to(&mut self, p: &Path) {
         self.saved = Some(self.edit.clone());
+        self.wrote(p);
+    }
+
+    /// Dit ce qui vient d'être écrit (sans que le montage soit forcément enregistré : une image gardée, un
+    /// GIF tiré de la vidéo).
+    fn wrote(&mut self, p: &Path) {
         self.error = None;
-        self.notice = Some(if p == self.path {
+        let what = if p == self.path {
             tr("Original remplacé").to_string()
         } else {
             trf("Enregistré : {0}", &[&p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()])
-        });
+        };
+        self.notice = Some((self.edit.clone(), what));
     }
 
     /// Change le montage (annulable). `kind` regroupe les petits changements qui se suivent.
@@ -610,6 +634,125 @@ impl MediaEdit {
         p
     }
 
+    /// Un nouveau fichier du même nom que la vidéo, à côté d'elle (« nom.gif », puis « nom_2.gif »…).
+    fn beside(&self, ext: &str) -> PathBuf {
+        let stem = self.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let mut p = self.path.with_file_name(format!("{stem}.{ext}"));
+        let mut n = 2;
+        while p.exists() {
+            p = self.path.with_file_name(format!("{stem}_{n}.{ext}"));
+            n += 1;
+        }
+        p
+    }
+
+    fn source(&self) -> Option<togif::Source> {
+        let an = self.anim.as_ref()?;
+        Some(togif::Source { path: self.src.clone(), start: Arc::new(an.start.clone()), delay: an.delay.clone(), t0: an.vinfo()?.t0, size: (an.w as u32, an.h as u32) })
+    }
+
+    /// Garde l'image affichée comme une capture (dans le format des captures), comme on la voit.
+    fn keep_picture(&mut self) {
+        let Some(src) = self.source() else { return };
+        let cfg = Config::load();
+        let jpg = cfg.format == "jpg";
+        let (edit, k, dst) = (self.edit.clone(), self.cur, self.beside(if jpg { "jpg" } else { "png" }));
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            crate::common::thread_role("video picture");
+            let r = togif::picture(&src, &edit, k).and_then(|img| {
+                let ok = if jpg { save_jpeg(&img, &dst, cfg.jpg_quality) } else { save_png(&img, &dst, cfg.png_level) };
+                ok.ok_or("write failed")?;
+                make_thumb(&img, &thumb_path(&dst));
+                Ok(dst)
+            });
+            let _ = tx.send(r);
+        });
+        self.error = None;
+        self.pic_rx = Some(rx);
+    }
+
+    /// Lance l'export en GIF d'un morceau, ou de tout le montage.
+    fn start_gif(&mut self, piece: Option<usize>) {
+        let Some(src) = self.source() else { return };
+        let mut edit = self.edit.clone();
+        if let Some(p) = piece.and_then(|i| edit.pieces.get(i).copied()) {
+            edit.pieces = vec![p];
+        }
+        let (width, fps, dst) = (self.gif_width, self.gif_fps, self.beside("gif"));
+        self.export = Some((vexport::job("video to GIF", move |p, c| togif::write(&src, &edit, width, fps, &dst, p, c)), false, None));
+        self.export_gif = true;
+        self.export_cancel = None;
+        self.error = None;
+    }
+
+    /// La fenêtre « Exporter en GIF » : ce qui y sera, sa largeur, ses images par seconde.
+    fn gif_ui(&mut self, ctx: &egui::Context) {
+        let Some(piece) = self.gif_ask else { return };
+        let Some((w, h)) = self.anim.as_ref().map(|a| (a.w as u32, a.h as u32)) else { return };
+        let acc = accent_of(&ctx.style().visuals);
+        let [_, _, cw, ch] = self.edit.crop.unwrap_or([0, 0, w, h]);
+        let ms = match piece.and_then(|i| self.edit.pieces.get(i)) {
+            Some(&(a, b)) => b - a,
+            None => self.edit.len(),
+        };
+        let ms = self.edit.out_ms(ms);
+        self.gif_width = self.gif_width.clamp(16.min(cw), cw.max(1));
+        let (mut width, mut fps) = (self.gif_width, self.gif_fps);
+        let (answer, dismissed) = crate::gallery::ui_kit::dialog(ctx, "video_to_gif", icons::GIF, acc, tr("Exporter en GIF"), true, |ui| {
+            let weak = ui.visuals().weak_text_color();
+            let what = if piece.is_some() { trf("Le morceau choisi sur la frise ({0}).", &[&fmt(ms)]) } else { trf("Tout le montage ({0}).", &[&fmt(ms)]) };
+            ui.label(egui::RichText::new(what).color(weak));
+            if ms > togif::MAX_MS {
+                ui.label(egui::RichText::new(tr("Un GIF dure au plus 60 secondes : seul le début y sera.")).color(weak));
+            }
+            ui.add_space(12.0);
+            ui.label(crate::gallery::ui_kit::bold_text(tr("Largeur"), 14.0));
+            ui.horizontal_wrapped(|ui| {
+                for v in [320u32, 480, 640, 800].into_iter().filter(|&v| v < cw) {
+                    if chip(ui, width == v, "", &v.to_string()).clicked() {
+                        width = v;
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut width).range(16.min(cw)..=cw.max(1)).suffix(" px"));
+                ui.label(egui::RichText::new(format!("× {} px", ((ch as f32 * width as f32 / cw.max(1) as f32).round() as u32).max(1))).color(weak));
+            });
+            ui.add_space(8.0);
+            ui.label(crate::gallery::ui_kit::bold_text(tr("Images par seconde"), 14.0));
+            ui.horizontal_wrapped(|ui| {
+                for v in [10u32, 15, 20, 25] {
+                    if chip(ui, fps == v, "", &v.to_string()).clicked() {
+                        fps = v;
+                    }
+                }
+            });
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(tr("Plus large, plus fluide ou plus long : un fichier plus lourd. Un GIF n'a pas de son.")).size(13.0).color(weak));
+            ui.add_space(14.0);
+            let mut answer = None;
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if accent_pill(ui, icons::GIF, tr("Exporter")).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                    answer = Some(true);
+                }
+                if pill(ui, icons::CLOSE, tr("Annuler")).clicked() {
+                    answer = Some(false);
+                }
+            });
+            answer
+        });
+        (self.gif_width, self.gif_fps) = (width, fps);
+        match (answer, dismissed) {
+            (Some(true), _) => {
+                self.gif_ask = None;
+                self.start_gif(piece);
+            }
+            (Some(false), _) | (None, true) => self.gif_ask = None,
+            (None, false) => {}
+        }
+    }
+
     /// Vidéo : « Enregistrer » ou « Remplacer l'original ». Le format se choisit seulement s'il y a un
     /// choix (original en HEVC ou AV1, et un encodeur pour lui ici) ; sinon l'export part tout de suite.
     fn save_video(&mut self, replace: bool) {
@@ -746,8 +889,16 @@ impl MediaEdit {
                 (None, false) => self.export_ask = Some((replace, codec)),
             }
         }
+        let gif = self.export_gif;
+        let failed = || if gif { tr("Échec de l'enregistrement du GIF (voir le journal)") } else { tr("Échec de l'export de la vidéo (voir le journal)") }.to_string();
         let (job, _, _) = self.export.as_ref()?;
         match job.rx.try_recv() {
+            Ok(Ok(p)) if gif => {
+                // le montage, lui, n'est pas enregistré
+                (self.export, self.export_gif) = (None, false);
+                self.wrote(&p);
+                return Some(p);
+            }
             Ok(Ok(p)) => {
                 let keep = self.export.take().and_then(|e| e.2);
                 // l'original a été mis de côté : c'est lui qu'on lit maintenant
@@ -760,15 +911,15 @@ impl MediaEdit {
             }
             Ok(Err(e)) => {
                 if e != vexport::CANCELLED {
-                    self.error = Some(tr("Échec de l'export de la vidéo (voir le journal)").to_string());
+                    self.error = Some(failed());
                 }
-                self.export = None;
+                (self.export, self.export_gif) = (None, false);
                 self.reopen_live();
                 return None;
             }
             Err(mpsc::TryRecvError::Disconnected) => {
-                self.export = None;
-                self.error = Some(tr("Échec de l'export de la vidéo (voir le journal)").to_string());
+                (self.export, self.export_gif) = (None, false);
+                self.error = Some(failed());
                 self.reopen_live();
                 return None;
             }
@@ -783,15 +934,15 @@ impl MediaEdit {
         // touche à rien (l'original reste en place)
         if self.export_cancel.is_some_and(|t| t.elapsed() > Duration::from_secs(4)) {
             log("video export: no answer 4 s after cancelling, no longer waited for");
-            self.export = None;
+            (self.export, self.export_gif) = (None, false);
             self.export_cancel = None;
             self.reopen_live();
             return None;
         }
         let cancelling = self.export_cancel.is_some();
         let mut cancel = false;
-        let title = if cancelling { tr("Annulation…") } else { tr("Export de la vidéo…") };
-        crate::gallery::ui_kit::dialog(ctx, "video_export_progress", icons::VIDEO, acc, title, false, |ui| {
+        let title = if cancelling { tr("Annulation…") } else if gif { tr("Enregistrement du GIF…") } else { tr("Export de la vidéo…") };
+        crate::gallery::ui_kit::dialog(ctx, "video_export_progress", if gif { icons::GIF } else { icons::VIDEO }, acc, title, false, |ui| {
             ui.add_space(6.0);
             let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
             ui.painter().rect_filled(bar, 4.0, ui.visuals().widgets.inactive.weak_bg_fill);
@@ -1148,6 +1299,23 @@ impl MediaEdit {
         if let Some(p) = self.export_ui(&ctx) {
             exit = Exit::Saved(p); // (le reste se dessine quand même : sinon la fenêtre restait vide)
         }
+        // image gardée : écrite ?
+        if let Some(rx) = &self.pic_rx {
+            match rx.try_recv() {
+                Ok(Ok(p)) => {
+                    self.pic_rx = None;
+                    self.wrote(&p);
+                    exit = Exit::Saved(p);
+                }
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(50)),
+                r => {
+                    log(&format!("video picture: failed: {}", r.ok().and_then(|r| r.err()).unwrap_or_default()));
+                    self.error = Some(tr("Échec de l'enregistrement").to_string());
+                    self.pic_rx = None;
+                }
+            }
+        }
+        self.gif_ui(&ctx);
         let busy = self.saving.is_some() || self.export.is_some();
         let ready = self.anim.is_some() && !busy;
         if let Some(an) = self.anim.clone() {
@@ -1157,6 +1325,7 @@ impl MediaEdit {
 
         // ---------- barre du haut : outils … Enregistrer ----------
         let (mut save, mut confirm) = (None, false);
+        let (is_video, mut do_picture, mut do_gif) = (self.video, false, false);
         let (mut do_delete, mut do_undo, mut do_redo, mut do_crop) = (false, false, false, false);
         let (w, h) = self.anim.as_ref().map(|a| (a.w as u32, a.h as u32)).unwrap_or((1, 1));
         let tools = ready && self.cropping.is_none();
@@ -1260,6 +1429,17 @@ impl MediaEdit {
                         }
                         // « Plus » en icône seule : la barre tient sur une ligne avec « Annoter »
                         dropdown(ui, icons::MORE, false, |ui| {
+                            if is_video {
+                                if menu_item(ui, icons::CAMERA, tr("Garder l'image affichée"), false, "").on_hover_text(tr("Enregistre l'image qu'on voit comme une capture, avec le recadrage et les annotations")).clicked() {
+                                    do_picture = true;
+                                    close_dropdown(ui);
+                                }
+                                if menu_item(ui, icons::GIF, tr("Exporter en GIF…"), false, "").on_hover_text(tr("Le morceau choisi sur la frise, ou tout le montage")).clicked() {
+                                    do_gif = true;
+                                    close_dropdown(ui);
+                                }
+                                ui.separator();
+                            }
                             if menu_item(ui, icons::REPLACE, tr("Remplacer l'original"), false, "").clicked() {
                                 confirm = true;
                                 close_dropdown(ui);
@@ -1271,6 +1451,14 @@ impl MediaEdit {
         });
         if confirm {
             self.confirm = true;
+        }
+        if do_picture {
+            self.playing = false;
+            self.pic_ask = true;
+        }
+        if do_gif {
+            self.playing = false;
+            self.gif_ask = Some(self.sel.filter(|_| self.edit.pieces.len() > 1));
         }
         if self.close_ask {
             let lines = [tr("Les modifications pas encore enregistrées seront perdues."), tr("Pour les garder, utilise d'abord « Enregistrer ».")];
@@ -1335,6 +1523,10 @@ impl MediaEdit {
         // lecture en boucle du montage (une vidéo : par son lecteur)
         if an.is_video() {
             self.video_tick(&an);
+            // (la lecture vient de s'arrêter : la tête de lecture est sur l'image qu'on voyait)
+            if std::mem::take(&mut self.pic_ask) && self.pic_rx.is_none() {
+                self.keep_picture();
+            }
         } else {
             if self.playing && Instant::now() >= self.next_at {
                 self.play_step();
@@ -1345,7 +1537,7 @@ impl MediaEdit {
         }
 
         // clavier, façon logiciel de montage
-        if ready && !ctx.wants_keyboard_input() && !self.confirm && !self.close_ask && self.export_ask.is_none() {
+        if ready && !ctx.wants_keyboard_input() && !self.confirm && !self.close_ask && self.export_ask.is_none() && self.gif_ask.is_none() {
             let k = |key: Key| ui.input(|i| i.key_pressed(key));
             let (cmd, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
             if self.cropping.is_some() {
@@ -1833,7 +2025,7 @@ impl MediaEdit {
             let status = if let Some(e) = &self.error {
                 Some((format!("{}  {e}", icons::ALERT), v.error_fg_color))
             } else {
-                self.notice.as_ref().filter(|_| self.saved.as_ref() == Some(&self.edit)).map(|n| (format!("{}  {n}", icons::SUCCESS), v.text_color()))
+                self.notice.as_ref().filter(|n| n.0 == self.edit).map(|(_, n)| (format!("{}  {n}", icons::SUCCESS), v.text_color()))
             };
             let p = ui.painter_at(left);
             let y = if status.is_some() { left.center().y - 10.0 } else { left.center().y };

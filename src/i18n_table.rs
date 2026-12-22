@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 844] = [
+pub static TABLE: [[&str; 5]; 862] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -58,7 +58,6 @@ pub static TABLE: [[&str; 5]; 844] = [
     ["C'est définitif. Pour garder l'original, utilise plutôt « Enregistrer ».", "This cannot be undone. To keep the original, use “Save” instead.", "No se puede deshacer. Para conservar el original, usa «Guardar».", "Das ist endgültig. Um das Original zu behalten, nutze lieber „Speichern“.", "此操作无法撤销。如需保留原图，请改用“保存”。"],
     ["Remplacer", "Replace", "Reemplazar", "Ersetzen", "替换"],
     ["Échec de l'enregistrement", "Saving failed", "Error al guardar", "Speichern fehlgeschlagen", "保存失败"],
-    ["{0} image(s) importée(s)", "{0} image(s) imported", "{0} imagen(es) importada(s)", "{0} Bild(er) importiert", "已导入 {0} 张图片"],
     ["Image enregistrée", "Image saved", "Imagen guardada", "Bild gespeichert", "图片已保存"],
     ["Rechercher…", "Search…", "Buscar…", "Suchen…", "搜索…"],
     ["Tous les dossiers", "All folders", "Todas las carpetas", "Alle Ordner", "所有文件夹"],
@@ -131,7 +130,7 @@ pub static TABLE: [[&str; 5]; 844] = [
     ["Pipette (couleur)", "Color picker", "Cuentagotas (color)", "Pipette (Farbe)", "取色器（颜色）"],
     ["Application", "App", "Aplicación", "Anwendung", "应用"],
     ["Dans la galerie", "In the gallery", "En la galería", "In der Galerie", "在图库中"],
-    ["Clic : ouvrir  ·  Ctrl+clic : sélectionner  ·  clic droit : menu  ·  glisser des images dessus : les importer", "Click: open  ·  Ctrl+click: select  ·  right-click: menu  ·  drag images onto it: import them", "Clic: abrir  ·  Ctrl+clic: seleccionar  ·  clic derecho: menú  ·  arrastrar imágenes encima: importarlas", "Klick: öffnen  ·  Strg+Klick: auswählen  ·  Rechtsklick: Menü  ·  Bilder hineinziehen: importieren", "单击：打开  ·  Ctrl+单击：选择  ·  右键：菜单  ·  拖入图片：导入"],
+    ["Clic : ouvrir  ·  Ctrl+clic : sélectionner  ·  clic droit : menu  ·  glisser des fichiers dessus : les importer", "Click: open  ·  Ctrl+click: select  ·  right-click: menu  ·  drag files onto it: import them", "Clic: abrir  ·  Ctrl+clic: seleccionar  ·  clic derecho: menú  ·  arrastrar archivos encima: importarlos", "Klick: öffnen  ·  Strg+Klick: auswählen  ·  Rechtsklick: Menü  ·  Dateien hineinziehen: importieren", "单击：打开  ·  Ctrl+单击：选择  ·  右键：菜单  ·  拖入文件：导入"],
     ["Ctrl+A : tout sélectionner  ·  Suppr : corbeille  ·  Échap : désélectionner  ·  Ctrl+B : menu latéral  ·  Ctrl+K : palette de commandes", "Ctrl+A: select all  ·  Del: Recycle Bin  ·  Esc: deselect  ·  Ctrl+B: side menu  ·  Ctrl+K: command palette", "Ctrl+A: seleccionar todo  ·  Supr: papelera  ·  Esc: deseleccionar  ·  Ctrl+B: menú lateral  ·  Ctrl+K: paleta de comandos", "Strg+A: alles auswählen  ·  Entf: Papierkorb  ·  Esc: Auswahl aufheben  ·  Strg+B: Seitenmenü  ·  Strg+K: Befehlspalette", "Ctrl+A：全选  ·  Del：回收站  ·  Esc：取消选择  ·  Ctrl+B：侧边菜单  ·  Ctrl+K：命令面板"],
     ["Visionneuse : ← → naviguer  ·  F favori  ·  Espace diaporama  ·  F11 plein écran  ·  molette zoom", "Viewer: ← → browse  ·  F favorite  ·  Space slideshow  ·  F11 full screen  ·  wheel zoom", "Visor: ← → navegar  ·  F favorito  ·  Espacio presentación  ·  F11 pantalla completa  ·  rueda zoom", "Betrachter: ← → blättern  ·  F Favorit  ·  Leertaste Diashow  ·  F11 Vollbild  ·  Mausrad Zoom", "查看器：← → 浏览  ·  F 收藏  ·  空格 幻灯片  ·  F11 全屏  ·  滚轮 缩放"],
     ["Capture épinglée : glisser pour déplacer  ·  bords, coins ou molette pour la taille  ·  Ctrl + molette : opacité  ·  double-clic : taille réelle  ·  + et − par paliers  ·  Ctrl+C : copier  ·  clic droit ou Échap pour fermer", "Pinned screenshot: drag to move  ·  edges, corners or wheel to resize  ·  Ctrl + wheel: opacity  ·  double-click: actual size  ·  + and − in steps  ·  Ctrl+C: copy  ·  right-click or Esc to close", "Captura fijada: arrastra para mover  ·  bordes, esquinas o rueda para el tamaño  ·  Ctrl + rueda: opacidad  ·  doble clic: tamaño real  ·  + y − por pasos  ·  Ctrl+C: copiar  ·  clic derecho o Esc para cerrar", "Angeheftete Aufnahme: ziehen zum Verschieben  ·  Ränder, Ecken oder Mausrad für die Größe  ·  Strg + Mausrad: Deckkraft  ·  Doppelklick: Originalgröße  ·  + und − in Stufen  ·  Strg+C: kopieren  ·  Rechtsklick oder Esc zum Schließen", "固定的截图：拖动以移动  ·  拖动边缘、角落或滚轮调整大小  ·  Ctrl + 滚轮：不透明度  ·  双击：实际大小  ·  + 和 − 逐级缩放  ·  Ctrl+C：复制  ·  右键或 Esc 关闭"],
@@ -847,4 +846,23 @@ pub static TABLE: [[&str; 5]; 844] = [
     ["Couper aussi le son", "Mute the sound too", "Silenciar también el sonido", "Auch den Ton stummschalten", "同时静音"],
     ["Le son du PC et le micro sont muets pendant que l'image est cachée.", "The PC sound and the microphone are silent while the picture is hidden.", "El sonido del PC y el micrófono se silencian mientras la imagen está oculta.", "PC-Ton und Mikrofon sind stumm, solange das Bild verborgen ist.", "画面隐藏期间，电脑声音和麦克风均静音。"],
     ["Les fenêtres à ne jamais capturer ni filmer", "Windows never to capture or film", "Las ventanas que nunca se capturan ni se graban", "Fenster, die nie aufgenommen oder gefilmt werden", "永不截取或录制的窗口"],
+    ["{0} fichier(s) importé(s)", "{0} file(s) imported", "{0} archivo(s) importado(s)", "{0} Datei(en) importiert", "已导入 {0} 个文件"],
+    ["{0} déjà dans la galerie", "{0} already in the gallery", "{0} ya en la galería", "{0} bereits in der Galerie", "{0} 个已在图库中"],
+    ["{0} ignoré(s) : format non pris en charge", "{0} skipped: unsupported format", "{0} omitido(s): formato no compatible", "{0} übersprungen: Format nicht unterstützt", "已跳过 {0} 个：格式不受支持"],
+    ["{0} en échec (voir le journal)", "{0} failed (see the log)", "{0} con error (ver el registro)", "{0} fehlgeschlagen (siehe Protokoll)", "{0} 个失败（请查看日志）"],
+    ["import annulé", "import canceled", "importación cancelada", "Import abgebrochen", "导入已取消"],
+    ["Import… {0} %", "Importing… {0}%", "Importando… {0} %", "Wird importiert… {0} %", "正在导入… {0}%"],
+    ["Importer des fichiers…", "Import files…", "Importar archivos…", "Dateien importieren…", "导入文件…"],
+    ["Photos, GIF et vidéos", "Photos, GIFs and videos", "Fotos, GIF y vídeos", "Fotos, GIFs und Videos", "照片、GIF 和视频"],
+    ["Dépose les fichiers pour les importer", "Drop the files to import them", "Suelta los archivos para importarlos", "Dateien ablegen, um sie zu importieren", "松开以导入文件"],
+    ["Ajouter des photos, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont.", "Add photos, GIFs, videos or clips to the gallery (or drag them onto the window). The originals stay where they are.", "Añadir fotos, GIF, vídeos o clips a la galería (o arrastrarlos a la ventana). Los originales se quedan donde están.", "Fotos, GIFs, Videos oder Clips zur Galerie hinzufügen (oder auf das Fenster ziehen). Die Originale bleiben, wo sie sind.", "将照片、GIF、视频或片段添加到图库（也可拖到窗口上）。原文件保留在原处。"],
+    ["Exporter en GIF", "Export as GIF", "Exportar como GIF", "Als GIF exportieren", "导出为 GIF"],
+    ["Exporter en GIF…", "Export as GIF…", "Exportar como GIF…", "Als GIF exportieren…", "导出为 GIF…"],
+    ["Le morceau choisi sur la frise, ou tout le montage", "The piece selected on the timeline, or the whole edit", "El trozo elegido en la línea de tiempo, o todo el montaje", "Das auf der Zeitleiste gewählte Stück oder der ganze Schnitt", "时间轴上选中的片段，或整个剪辑"],
+    ["Le morceau choisi sur la frise ({0}).", "The piece selected on the timeline ({0}).", "El trozo elegido en la línea de tiempo ({0}).", "Das auf der Zeitleiste gewählte Stück ({0}).", "时间轴上选中的片段（{0}）。"],
+    ["Tout le montage ({0}).", "The whole edit ({0}).", "Todo el montaje ({0}).", "Der ganze Schnitt ({0}).", "整个剪辑（{0}）。"],
+    ["Un GIF dure au plus 60 secondes : seul le début y sera.", "A GIF lasts 60 seconds at most: only the beginning will be in it.", "Un GIF dura como máximo 60 segundos: solo incluirá el principio.", "Ein GIF dauert höchstens 60 Sekunden: Nur der Anfang wird enthalten sein.", "GIF 最长 60 秒：只会包含开头部分。"],
+    ["Plus large, plus fluide ou plus long : un fichier plus lourd. Un GIF n'a pas de son.", "Wider, smoother or longer means a heavier file. A GIF has no sound.", "Más ancho, más fluido o más largo: un archivo más pesado. Un GIF no tiene sonido.", "Breiter, flüssiger oder länger: eine größere Datei. Ein GIF hat keinen Ton.", "越宽、越流畅或越长，文件越大。GIF 没有声音。"],
+    ["Garder l'image affichée", "Keep the picture shown", "Guardar la imagen mostrada", "Angezeigtes Bild speichern", "保留当前画面"],
+    ["Enregistre l'image qu'on voit comme une capture, avec le recadrage et les annotations", "Saves the picture you see as a screenshot, with the crop and the annotations", "Guarda la imagen que se ve como una captura, con el recorte y las anotaciones", "Speichert das sichtbare Bild als Aufnahme, mit Zuschnitt und Anmerkungen", "将看到的画面保存为截图，包含裁剪和标注"],
 ];

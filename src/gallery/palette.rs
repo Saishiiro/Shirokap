@@ -20,6 +20,7 @@ pub(super) enum Cmd {
     Refresh,
     SelectAll,
     OpenFolder,
+    Import,
     Fullscreen,
     Sidebar,
     Open(usize),
@@ -284,6 +285,7 @@ fn cmd_key(c: &Cmd, items: &[Item]) -> Option<String> {
         Cmd::Refresh => "refresh".into(),
         Cmd::SelectAll => "select_all".into(),
         Cmd::OpenFolder => "open_folder".into(),
+        Cmd::Import => "import".into(),
         Cmd::Fullscreen => "fullscreen".into(),
         Cmd::Sidebar => "sidebar".into(),
         Cmd::Open(i) => format!("open:{}", items.get(*i)?.path.display()),
@@ -373,6 +375,7 @@ impl App {
         for f in folders {
             v.push(entry(icons::FOLDER, format!("{} : {f}", tr("Dossier")), "", Cmd::Folder(f.clone()), GALLERY));
         }
+        v.push(entry(icons::IMAGE_PLUS, tr("Importer des fichiers…"), "", Cmd::Import, GALLERY));
         v.push(entry(icons::FOLDER_OPEN, tr("Ouvrir le dossier des captures dans l'Explorateur"), "", Cmd::OpenFolder, GALLERY));
         // ----- affichage -----
         for (key, name) in THEMES.iter() {
@@ -602,6 +605,10 @@ impl App {
                 self.tab = Tab::Gallery;
                 self.view = None;
                 self.sel = self.visible().iter().map(|&i| self.items[i].path.clone()).collect();
+            }
+            Cmd::Import => {
+                self.tab = Tab::Gallery;
+                self.pick_import(ctx);
             }
             Cmd::OpenFolder => {
                 let _ = std::fs::create_dir_all(&self.cfg.save_dir);

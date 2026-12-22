@@ -62,6 +62,7 @@ src/
     notes.rs     "Annotate" mode of the editor: drawing tools, editable annotations, their bars under the timeline (rows you move them between), final speed
     paint.rs     annotations of a video on screen: one texture each, the blur made again from every image
     sound.rs     "Sound" menu: volume of each track in the saved file
+    togif.rs     taken from a video without saving it again: the picture on screen, or a part as a GIF
   montage.rs     edit of an animation or a video, independent of its format: kept pieces, speed, crop, size, annotations, undo
   pin.rs         screenshot pinned on top (move, resize, opacity)
   preview.rs     floating preview after a capture (or a clip, a video)
@@ -83,6 +84,8 @@ src/
   nv12.rs        crops and shrinks NV12 pictures for a video export (averaging filter, spread over several cores)
   overlay.rs     annotations drawn once, then laid on each image of a video: in color for the preview, in NV12 for the export (fade, blur)
   stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
+  import.rs      files imported into the gallery: copied in the background with their date, WebP and BMP converted
+  watched.rs     windows never to film: is one of them in front right now?
   motion.rs      "Turn off animations": durations and progress of every animation, instant when turned off
   trayui.rs      modern tray menu (window drawn by the app)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
@@ -198,6 +201,7 @@ src/
     notes.rs     mode « Annoter » de l'éditeur : outils de dessin, annotations modifiables, leurs barres sous la frise (des lignes entre lesquelles on les déplace), vitesse finale
     paint.rs     annotations d'une vidéo à l'écran : une texture chacune, le flou refait à chaque image
     sound.rs     menu « Son » : volume de chaque piste dans le fichier enregistré
+    togif.rs     ce qu'on tire d'une vidéo sans la réenregistrer : l'image affichée, ou un passage en GIF
   montage.rs     montage d'une animation ou d'une vidéo, indépendant de son format : morceaux gardés, vitesse, recadrage, taille, annotations, annulation
   pin.rs         capture épinglée au premier plan (déplacer, redimensionner, opacité)
   preview.rs     aperçu flottant après une capture (ou un clip, une vidéo)
@@ -219,6 +223,8 @@ src/
   nv12.rs        recadre et réduit les images NV12 pour l'export d'une vidéo (filtre qui fait la moyenne, réparti sur plusieurs cœurs)
   overlay.rs     annotations dessinées une fois puis posées sur chaque image d'une vidéo : en couleurs pour l'aperçu, en NV12 pour l'export (fondu, flou)
   stretch.rs     change la vitesse d'un son sans changer sa hauteur (WSOLA) : vitesse de lecture de l'éditeur vidéo
+  import.rs      fichiers importés dans la galerie : recopiés en arrière-plan avec leur date, WebP et BMP convertis
+  watched.rs     fenêtres à ne jamais filmer : l'une d'elles est-elle devant en ce moment ?
   motion.rs      « Désactiver les animations » : durées et avancement de chaque animation, immédiats une fois désactivées
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)

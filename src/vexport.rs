@@ -149,18 +149,24 @@ impl Job {
 }
 
 pub fn start(plan: Plan) -> Job {
+    job("video export", move |p, c| run(&plan, p, c))
+}
+
+/// Un travail long de l'éditeur dans un fil à part, `what` dans le journal : la progression (pour mille)
+/// et l'annulation passent par `Job`.
+pub fn job(what: &'static str, work: impl FnOnce(&AtomicU32, &AtomicBool) -> Result<PathBuf, String> + Send + 'static) -> Job {
     let progress = Arc::new(AtomicU32::new(0));
     let cancel = Arc::new(AtomicBool::new(false));
     let (tx, rx) = mpsc::channel();
     let (p, c) = (progress.clone(), cancel.clone());
     std::thread::spawn(move || {
-        thread_role("video export");
+        thread_role(what);
         let t = Instant::now();
-        let r = run(&plan, &p, &c);
+        let r = work(&p, &c);
         match &r {
-            Ok(_) => log(&format!("video export: done in {:.1} s", t.elapsed().as_secs_f32())),
-            Err(e) if e == CANCELLED => log("video export: cancelled"),
-            Err(e) => log(&format!("video export: failed: {e}")),
+            Ok(_) => log(&format!("{what}: done in {:.1} s", t.elapsed().as_secs_f32())),
+            Err(e) if e == CANCELLED => log(&format!("{what}: cancelled")),
+            Err(e) => log(&format!("{what}: failed: {e}")),
         }
         let _ = tx.send(r);
     });
@@ -613,8 +619,9 @@ fn shape(crop: Option<[u32; 4]>, scale: f32, frame: (u32, u32), (fw, fh): (u32, 
 /// `first` : note dans le journal comment les images arrivent. `reshape` : la zone gardée et la taille de
 /// sortie, si l'image est recadrée ou réduite (`nv12.rs`). `paint` : ce qui dessine sur l'image entière
 /// avant ça (les annotations visibles à cet instant), avec l'image de travail, gardée d'une fois à l'autre.
+/// `turn` : l'image est d'abord tournée d'autant de degrés ; la suite se passe sur l'image droite.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, first: bool, reshape: Option<([usize; 4], (usize, usize))>, mut paint: Option<(&dyn Fn(&mut [u8]), &mut Vec<u8>)>) -> Result<IMFSample, String> {
+unsafe fn nv12_sample(s: &IMFSample, (w, h): (usize, usize), turn: u32, stride_hint: usize, first: bool, reshape: Option<([usize; 4], (usize, usize))>, mut paint: Option<(&dyn Fn(&mut [u8]), &mut Vec<u8>)>) -> Result<IMFSample, String> {
     let buf = if s.GetBufferCount().unwrap_or(0) == 1 { s.GetBufferByIndex(0) } else { s.ConvertToContiguousBuffer() }.map_err(hr("video buffer"))?;
     let out_len = reshape.map_or(w * h, |(_, (ow, oh))| ow * oh) * 3 / 2;
     // l'échantillon neuf, rempli directement
@@ -641,6 +648,20 @@ unsafe fn nv12_sample(s: &IMFSample, w: usize, h: usize, stride_hint: usize, fir
                 out[w * h + y * w..w * h + (y + 1) * w].copy_from_slice(&data[uv + y * pitch..uv + y * pitch + w]);
             }
         };
+        if turn != 0 {
+            let mut flat = vec![0u8; w * h * 3 / 2];
+            whole(&mut flat);
+            let mut up = crate::nv12::turned(&flat, w, h, turn);
+            let (uw, uh) = if turn % 180 == 90 { (h, w) } else { (w, h) };
+            if let Some((draw, _)) = &mut paint {
+                draw(&mut up);
+            }
+            match reshape {
+                Some((crop, size)) => crate::nv12::crop_scale(&up, uw, uh, crop, size, out),
+                None => out.copy_from_slice(&up),
+            }
+            return Ok(());
+        }
         match (reshape, &mut paint) {
             (Some((crop, size)), Some((draw, work))) => {
                 // dessiné sur une copie de l'image entière, puis recadré et réduit avec elle
@@ -689,6 +710,8 @@ struct Source {
     r: IMFSourceReader,
     vs: u32,
     vin: IMFMediaType,
+    /// de combien tourner ses images pour les voir droites (vidéo filmée avec un téléphone tenu debout)
+    turn: u32,
     pcms: Vec<Option<IMFMediaType>>,
 }
 
@@ -714,6 +737,10 @@ unsafe fn open_source(src: &Path, audio: &[u32]) -> Result<Source, String> {
         }
     }
     r.SetCurrentMediaType(vs, None, &vt).map_err(hr("decode to NV12"))?;
+    let turn = crate::vdec::turn_of(&r, vs);
+    if turn != 0 {
+        crate::vdec::keep_flat(&r, vs);
+    }
     let vin = r.GetCurrentMediaType(vs).map_err(hr("video type"))?;
     let pcms = audio
         .iter()
@@ -722,7 +749,7 @@ unsafe fn open_source(src: &Path, audio: &[u32]) -> Result<Source, String> {
             pcm_type(&r, s)
         })
         .collect();
-    Ok(Source { r, vs, vin, pcms })
+    Ok(Source { r, vs, vin, turn, pcms })
 }
 
 /// Va à `secs` (instant Media Foundation) : chaque flux repart de là, la vidéo de l'image clé d'avant.
@@ -977,7 +1004,7 @@ fn keep_packet(c: &mut Copied, pieces: &[(u32, u32)], out_at: &[f64], ps: f64, p
 unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, boost: bool, tmp: &dyn Fn(usize) -> PathBuf, temps: &mut Vec<PathBuf>, started: &mut bool, progress: &AtomicU32, cancel: &AtomicBool) -> Result<(usize, (u32, u32)), String> {
     crate::vdec::init();
     let order = if audio { crate::vdec::audio_order(&p.src) } else { Vec::new() };
-    let Source { mut r, vs, vin, pcms } = open_source(&p.src, &order)?;
+    let Source { mut r, vs, vin, turn, pcms } = open_source(&p.src, &order)?;
     let rate = vin.GetUINT64(&MF_MT_FRAME_RATE).ok().map(|v| ((v >> 32) as u32, v as u32)).filter(|&(n, d)| n > 0 && d > 0).unwrap_or((60, 1));
     let frame_dur = (1e7 * rate.1 as f64 / rate.0 as f64) as i64;
     let decoded = vin.GetUINT64(&MF_MT_FRAME_SIZE).map_err(hr("video size"))?;
@@ -987,6 +1014,13 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
     let (fw, fh) = shown_size(&vin, &p.src, (dw, dh));
     if (fw, fh) != (dw, dh) {
         log(&format!("video export: decoded {dw} x {dh}, kept {fw} x {fh}"));
+    }
+    // les images décodées, et telles qu'on les voit : l'éditeur travaille sur celles-ci, et le fichier écrit
+    // est droit
+    let flat = (fw as usize, fh as usize);
+    let (fw, fh) = if turn % 180 == 90 { (fh, fw) } else { (fw, fh) };
+    if turn != 0 {
+        log(&format!("video export: turned by {turn} degrees, {fw} x {fh}"));
     }
     // recadrage et taille de sortie
     let (crop, (ow, oh)) = shape(p.crop, p.scale, p.frame, (fw, fh));
@@ -1034,7 +1068,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
     let bt601 = match vin.GetUINT32(&MF_MT_YUV_MATRIX) {
         Ok(m) if m == MFVideoTransferMatrix_BT601.0 as u32 => true,
         Ok(m) if m != 0 => false,
-        _ => fh < 720,
+        _ => flat.1 < 720,
     };
     let full = vin.GetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE).is_ok_and(|r| r == MFNominalRange_0_255.0 as u32);
     let layers = crate::overlay::layers(&p.notes, p.frame, (fw, fh), crate::overlay::Colors { bt601, full });
@@ -1264,7 +1298,7 @@ unsafe fn encode(p: &Plan, codec: Codec, bitrate: u32, hw: bool, audio: bool, bo
                     notes_on = on;
                     let paint = |im: &mut [u8]| crate::overlay::draw(&layers, f, speed as f32, im, (fw, fh));
                     let paint = (!notes_on.is_empty()).then_some((&paint as &dyn Fn(&mut [u8]), &mut work));
-                    let n = nv12_sample(&s, fw, fh, stride_hint, last_v < 0, reshape, paint)?;
+                    let n = nv12_sample(&s, flat, turn, stride_hint, last_v < 0, reshape, paint)?;
                     n.SetSampleTime(t).map_err(hr("video sample"))?;
                     n.SetSampleDuration(d).map_err(hr("video sample"))?;
                     if cut {

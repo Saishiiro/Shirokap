@@ -317,6 +317,74 @@ fn blocks(plane: &mut [u8], stride: usize, [x0, y0, x1, y1]: [usize; 4], bs: usi
     }
 }
 
+// ---------- une image gardée, ou un GIF tiré de la vidéo : en couleurs ----------
+
+enum Paint {
+    Blur([usize; 4], usize),
+    Sprite(Sprite),
+}
+
+/// Une annotation prête à être posée sur une image en couleurs.
+pub(crate) struct Stamp {
+    note: Note,
+    paint: Paint,
+}
+
+/// Comme `layers`, pour des images en couleurs de `size` pixels (plus petites que la vidéo pour un GIF).
+pub(crate) fn stamps(notes: &[Note], frame: (u32, u32), size: (usize, usize)) -> Vec<Stamp> {
+    let mut sorted: Vec<&Note> = notes.iter().collect();
+    sorted.sort_by_key(|n| std::cmp::Reverse(n.lane));
+    let k = vec2(size.0 as f32 / frame.0.max(1) as f32, size.1 as f32 / frame.1.max(1) as f32);
+    sorted
+        .into_iter()
+        .filter_map(|n| {
+            let paint = match blur_box(&n.op, (frame.0 as usize, frame.1 as usize)) {
+                // les mêmes carrés que dans la vidéo, réduits avec elle
+                Some((b, bs)) => {
+                    let lo = |v: usize, k: f32| (v as f32 * k).floor() as usize;
+                    let hi = |v: usize, k: f32, m: usize| ((v as f32 * k).ceil() as usize).min(m);
+                    Paint::Blur([lo(b[0], k.x), lo(b[1], k.y), hi(b[2], k.x, size.0), hi(b[3], k.y, size.1)], ((bs as f32 * k.x).ceil() as usize).max(2))
+                }
+                None => {
+                    let mut op = n.op.clone();
+                    if (k - vec2(1.0, 1.0)).length() > 1e-4 {
+                        scale_op(&mut op, k.x, k.y);
+                    }
+                    Paint::Sprite(Sprite::new(&op, size)?)
+                }
+            };
+            Some(Stamp { note: n.clone(), paint })
+        })
+        .collect()
+}
+
+/// Pose les annotations visibles à l'instant `t` (ms de l'éditeur) sur l'image, de la taille donnée à
+/// `stamps`.
+pub(crate) fn stamp(stamps: &[Stamp], t: u32, speed: f32, img: &mut RgbaImage) {
+    const ONE: u32 = 255 * 256;
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let px: &mut [u8] = img;
+    for s in stamps.iter().filter(|s| s.note.from <= t && t < s.note.to) {
+        match &s.paint {
+            // quatre octets par pixel : les carrés font quatre fois plus d'octets de large que de lignes
+            Paint::Blur([x0, y0, x1, y1], bs) => blocks(px, w * 4, [x0 * 4, *y0, x1 * 4, *y1], bs * 4, 4),
+            Paint::Sprite(sp) => {
+                let f = (s.note.opacity(t, speed) * 256.0).round() as u32;
+                for y in 0..sp.h.min(h.saturating_sub(sp.y)) {
+                    let row = &mut px[((sp.y + y) * w + sp.x) * 4..((sp.y + y + 1) * w) * 4];
+                    for (d, c) in row.chunks_exact_mut(4).zip(&sp.px[y * sp.w..(y + 1) * sp.w]) {
+                        if c[3] > 0 {
+                            for q in 0..3 {
+                                d[q] = ((d[q] as u32 * (ONE - c[3] as u32 * f) + c[q] as u32 * f * 255 + ONE / 2) / ONE).min(255) as u8;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

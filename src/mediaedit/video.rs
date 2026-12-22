@@ -358,3 +358,53 @@ fn thumb_loop(path: &Path, start: &[u32], t0: f64, ask: &Shared<Vec<ThumbAsk>>, 
         }
     }
 }
+
+/// Des images de la vidéo l'une après l'autre, dans l'ordre (un GIF tiré de la vidéo), ou une seule (une
+/// image gardée), au plus `max` pixels.
+pub(super) struct Seq {
+    r: Reader,
+    start: Arc<Vec<u32>>,
+    t0: f64,
+    /// dernière image lue, et la fin de la vidéo atteinte
+    at: Option<usize>,
+    ended: bool,
+    last: Option<image::RgbaImage>,
+}
+
+impl Seq {
+    pub(super) fn open(path: &Path, start: Arc<Vec<u32>>, t0: f64, max: (u32, u32)) -> Option<Seq> {
+        Some(Seq { r: Reader::open(path, max)?, start, t0, at: None, ended: false, last: None })
+    }
+
+    /// L'image `k`, plus loin que celle d'avant (la même, la dernière de la vidéo si elle s'arrête plus tôt).
+    pub(super) fn get(&mut self, k: usize) -> Option<image::RgbaImage> {
+        let k = k.min(self.start.len() - 1);
+        let secs = self.t0 + self.start[k] as f64 / 1000.0;
+        // un peu plus loin : le décodage continue ; sinon, depuis l'image clé d'avant
+        let near = !self.ended && self.at.is_some_and(|a| a < k && self.start[k] - self.start[a] < 2500);
+        if !near {
+            self.r.seek(secs);
+            self.ended = false;
+        }
+        loop {
+            // (les images d'avant sont décodées sans être recopiées)
+            match self.r.read_from(secs - 0.0015) {
+                Some(Read::Frame(f)) => {
+                    let i = index_of(&self.start, self.t0, f.pts);
+                    self.at = Some(i);
+                    if i < k {
+                        continue;
+                    }
+                    let [w, h] = f.img.size;
+                    let raw: Vec<u8> = f.img.pixels.iter().flat_map(|c| [c.r(), c.g(), c.b(), 255]).collect();
+                    self.last = image::RgbaImage::from_raw(w as u32, h as u32, raw);
+                    return self.last.clone();
+                }
+                Some(Read::End) | None => {
+                    self.ended = true;
+                    return self.last.clone();
+                }
+            }
+        }
+    }
+}

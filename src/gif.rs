@@ -518,6 +518,78 @@ pub struct GifWriter<W: std::io::Write = BufWriter<fs::File>> {
     h: usize,
     prev: Option<Vec<u8>>,
     pending: Option<(f64, gif::Frame<'static>)>,
+    video: bool,
+}
+
+/// Images tirées d'une vidéo : un pixel à moins de ça (par couleur) de ce que le GIF montre déjà n'est pas
+/// réécrit. Une vidéo a toujours un peu de bruit : sans ça, tout serait réécrit à chaque image. (À 9, des
+/// traînées se voyaient dans un ciel uni.)
+const NEAR: u8 = 4;
+
+/// 256 couleurs pour ces pixels (RGB), et la couleur de chacun. Les couleurs principales sont choisies par
+/// l'algorithme habituel (NeuQuant), qui oublie les rares : une flèche rouge sur un paysage virait au
+/// gris. Une partie de la palette est donc gardée pour les pixels les plus mal rendus. 255 couleurs au
+/// plus : la dernière place est pour la transparence.
+fn colors_of(px: &[[u8; 3]]) -> (Vec<[u8; 3]>, Vec<u8>) {
+    const RARE: usize = 47;
+    let key = |c: &[u8; 3]| (c[0] as usize) << 16 | (c[1] as usize) << 8 | c[2] as usize;
+    // peu de couleurs : toutes, exactes
+    let mut exact: std::collections::HashMap<usize, u8> = Default::default();
+    let mut pal: Vec<[u8; 3]> = Vec::new();
+    for c in px {
+        if let std::collections::hash_map::Entry::Vacant(e) = exact.entry(key(c)) {
+            if pal.len() == 255 {
+                pal.clear();
+                break;
+            }
+            e.insert(pal.len() as u8);
+            pal.push(*c);
+        }
+    }
+    if !pal.is_empty() || px.is_empty() {
+        let idx = px.iter().map(|c| exact[&key(c)]).collect();
+        return (pal, idx);
+    }
+    let rgba: Vec<u8> = px.iter().flat_map(|c| [c[0], c[1], c[2], 255]).collect();
+    // (un petit morceau d'image : tous ses pixels sont regardés, pas un sur dix)
+    let nq = color_quant::NeuQuant::new(if px.len() < 20_000 { 1 } else { 10 }, 255 - RARE, &rgba);
+    let mut pal: Vec<[u8; 3]> = nq.color_map_rgb().chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let far = |a: &[u8; 3], b: &[u8; 3]| (0..3).map(|k| (a[k] as i32 - b[k] as i32).pow(2)).sum::<i32>();
+    // la couleur la plus proche de chaque teinte (à 4 près) est cherchée une seule fois
+    let mut near = vec![u16::MAX; 1 << 18];
+    let mut idx: Vec<u8> = Vec::with_capacity(px.len());
+    for c in px {
+        let k = (c[0] as usize >> 2) << 12 | (c[1] as usize >> 2) << 6 | c[2] as usize >> 2;
+        if near[k] == u16::MAX {
+            near[k] = nq.index_of(&[c[0], c[1], c[2], 255]) as u16;
+        }
+        idx.push(near[k] as u8);
+    }
+    // les pixels mal rendus, par teintes voisines : les plus gênantes ont leur couleur
+    let mut miss: Vec<([u64; 3], u64, u64)> = vec![([0; 3], 0, 0); 1 << 12];
+    let mut bad: Vec<usize> = Vec::new();
+    for (i, c) in px.iter().enumerate() {
+        let d = far(c, &pal[idx[i] as usize]);
+        if d > 300 {
+            let m = &mut miss[(c[0] as usize >> 4) << 8 | (c[1] as usize >> 4) << 4 | c[2] as usize >> 4];
+            (0..3).for_each(|k| m.0[k] += c[k] as u64);
+            (m.1, m.2) = (m.1 + 1, m.2 + d as u64);
+            bad.push(i);
+        }
+    }
+    miss.retain(|m| m.1 > 0);
+    miss.sort_by_key(|m| std::cmp::Reverse(m.2));
+    let first = pal.len();
+    pal.extend(miss.iter().take(RARE).map(|(s, n, _)| s.map(|v| ((v + n / 2) / n) as u8)));
+    for i in bad {
+        let now = far(&px[i], &pal[idx[i] as usize]);
+        if let Some((d, k)) = (first..pal.len()).map(|k| (far(&px[i], &pal[k]), k)).min() {
+            if d < now {
+                idx[i] = k as u8;
+            }
+        }
+    }
+    (pal, idx)
 }
 
 impl GifWriter {
@@ -532,7 +604,65 @@ impl<W: std::io::Write> GifWriter<W> {
     pub fn to(out: W, w: u32, h: u32) -> Result<Self, String> {
         let mut enc = gif::Encoder::new(out, w as u16, h as u16, &[]).map_err(|e| e.to_string())?;
         enc.set_repeat(gif::Repeat::Infinite).map_err(|e| e.to_string())?;
-        Ok(Self { enc, w: w as usize, h: h as usize, prev: None, pending: None })
+        Ok(Self { enc, w: w as usize, h: h as usize, prev: None, pending: None, video: false })
+    }
+
+    /// Pour des images tirées d'une vidéo : couleurs plus soignées, et le bruit n'est pas réécrit.
+    pub fn for_video(mut self) -> Self {
+        self.video = true;
+        self
+    }
+
+    /// `push` pour une vidéo. `prev` est alors ce que le GIF montre vraiment (couleurs de la palette) :
+    /// l'écart avec l'image voulue reste petit partout, au lieu de s'accumuler.
+    fn push_video(&mut self, t: f64, px: &[u8]) -> Result<(), String> {
+        let (w, h) = (self.w, self.h);
+        let first = self.prev.is_none();
+        let shown = self.prev.get_or_insert_with(|| vec![255; w * h * 4]);
+        let differs = |a: &[u8], b: &[u8]| first || (0..3).any(|k| a[k].abs_diff(b[k]) > NEAR);
+        // ce qui est à réécrire, et le rectangle qui le contient
+        let todo: Vec<bool> = shown.chunks_exact(4).zip(px.chunks_exact(4)).map(|(a, b)| differs(a, b)).collect();
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+        for (y, row) in todo.chunks_exact(w).enumerate() {
+            if let (Some(a), Some(b)) = (row.iter().position(|v| *v), row.iter().rposition(|v| *v)) {
+                (x0, x1, y0, y1) = (x0.min(a), x1.max(b + 1), y0.min(y), y + 1);
+            }
+        }
+        if x1 <= x0 {
+            return Ok(()); // rien n'a bougé
+        }
+        let colors: Vec<[u8; 3]> = todo.iter().zip(px.chunks_exact(4)).filter(|(d, _)| **d).map(|(_, c)| [c[0], c[1], c[2]]).collect();
+        let (mut pal, idx) = colors_of(&colors);
+        let none = pal.len() as u8;
+        let mut next = idx.iter();
+        let mut buffer = Vec::with_capacity((x1 - x0) * (y1 - y0));
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = y * w + x;
+                buffer.push(match todo[i].then(|| next.next()).flatten() {
+                    Some(&k) => {
+                        shown[i * 4..i * 4 + 3].copy_from_slice(&pal[k as usize]);
+                        k
+                    }
+                    None => none,
+                });
+            }
+        }
+        pal.push([0, 0, 0]); // transparent
+        let frame = gif::Frame {
+            left: x0 as u16,
+            top: y0 as u16,
+            width: (x1 - x0) as u16,
+            height: (y1 - y0) as u16,
+            palette: Some(pal.concat()),
+            transparent: Some(none),
+            dispose: gif::DisposalMethod::Keep,
+            buffer: buffer.into(),
+            ..Default::default()
+        };
+        self.flush_pending(t)?;
+        self.pending = Some((t, frame));
+        Ok(())
     }
 
     fn flush_pending(&mut self, until: f64) -> Result<(), String> {
@@ -546,6 +676,9 @@ impl<W: std::io::Write> GifWriter<W> {
     /// Ajoute une image RGBA opaque de la taille du GIF, affichée à partir de `t` secondes.
     pub fn push(&mut self, t: f64, px: Vec<u8>) -> Result<(), String> {
         use gif::{DisposalMethod, Frame};
+        if self.video {
+            return self.push_video(t, &px);
+        }
         let (w, h) = (self.w, self.h);
         let mut frame = match &self.prev {
             None => {
@@ -737,5 +870,55 @@ fn close_borders(b: &mut Vec<isize>) {
     use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
     for h in b.drain(..) {
         unsafe { DestroyWindow(h as _) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rare_colors_are_kept() {
+        // un dégradé de plus de 256 couleurs, et une petite flèche rouge dessus
+        let (w, h) = (200usize, 120usize);
+        let mut px: Vec<[u8; 3]> = (0..w * h).map(|i| [40 + (i % w / 4) as u8, 90 + (i / w) as u8, 120 + (i % w / 2) as u8]).collect();
+        for i in 0..60 {
+            px[50 * w + 40 + i] = [239, 68, 68];
+        }
+        let (pal, idx) = colors_of(&px);
+        assert!(pal.len() <= 255);
+        let worst = |a: &[u8; 3], b: &[u8; 3]| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap_or(0);
+        assert!(worst(&pal[idx[50 * w + 60] as usize], &[239, 68, 68]) <= 4);
+        assert!(px.iter().zip(&idx).all(|(c, &i)| worst(c, &pal[i as usize]) <= 24));
+        // peu de couleurs : exactes
+        let (pal, idx) = colors_of(&[[1, 2, 3], [4, 5, 6], [1, 2, 3]]);
+        assert_eq!((pal, idx), (vec![[1, 2, 3], [4, 5, 6]], vec![0, 1, 0]));
+    }
+
+    #[test]
+    fn video_images_show_what_they_should() {
+        let (w, h) = (64u32, 40u32);
+        let image = |x: usize| -> Vec<u8> { (0..(w * h) as usize).flat_map(|i| if i % 64 >= x && i % 64 < x + 8 && i / 64 > 10 && i / 64 < 20 { [250, 250, 250, 255] } else { [20 + (i % 64) as u8, 60 + (i / 64) as u8, 90, 255] }).collect() };
+        let mut g = GifWriter::to(Vec::new(), w, h).unwrap().for_video();
+        for k in 0..6 {
+            g.push(k as f64 / 10.0, image(k * 5)).unwrap();
+        }
+        // la même image, avec un bruit qui ne se voit pas
+        g.push(0.6, image(25).iter().enumerate().map(|(i, &v)| if i % 4 < 3 && i % 7 == 0 { v.saturating_sub(1) } else { v }).collect()).unwrap();
+        let out = g.finish(1.0).unwrap();
+        let mut o = gif::DecodeOptions::new();
+        o.set_color_output(gif::ColorOutput::RGBA);
+        let mut d = o.read_info(out.as_slice()).unwrap();
+        let (mut screen, mut n, mut ms) = (vec![0u8; (w * h * 4) as usize], 0, 0);
+        while let Some(f) = d.read_next_frame().unwrap() {
+            for (i, c) in f.buffer.chunks_exact(4).enumerate().filter(|(_, c)| c[3] > 0) {
+                let at = ((f.top as usize + i / f.width as usize) * w as usize + f.left as usize + i % f.width as usize) * 4;
+                screen[at..at + 4].copy_from_slice(c);
+            }
+            assert!(screen.iter().zip(&image(n.min(5) * 5)).all(|(a, b)| a.abs_diff(*b) <= 12), "image {n}");
+            (n, ms) = (n + 1, ms + f.delay as u32 * 10);
+        }
+        assert!(n == 6 || n == 7);
+        assert_eq!(ms, 1000);
     }
 }

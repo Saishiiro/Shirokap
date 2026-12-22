@@ -35,15 +35,63 @@ pub(crate) fn init() {
     });
 }
 
-/// Un fichier ouvert, décodé en images RGB32 (redimensionnées si besoin).
+/// De combien tourner les images pour les voir droites : 90, 180 ou 270 degrés dans le sens des aiguilles
+/// d'une montre, 0 en général. Un téléphone tenu debout filme couché, et le note dans le fichier.
+pub(crate) unsafe fn turn_of(r: &IMFSourceReader, stream: u32) -> u32 {
+    r.GetNativeMediaType(stream, 0).ok().and_then(|t| t.GetUINT32(&MF_MT_VIDEO_ROTATION).ok()).filter(|d| matches!(d, 90 | 180 | 270)).unwrap_or(0)
+}
+
+/// Ces images-là, c'est nous qui les tournons : Windows, lui, les ferait tenir dans un cadre couché, toutes
+/// petites entre deux bandes noires.
+pub(crate) unsafe fn keep_flat(r: &IMFSourceReader, stream: u32) {
+    use windows::core::Interface;
+    let Ok(ex) = r.cast::<IMFSourceReaderEx>() else { return };
+    for i in 0..8 {
+        let mut t = None;
+        if ex.GetTransformForStream(stream, i, None, &mut t).is_err() {
+            break;
+        }
+        if let Some(c) = t.and_then(|t| t.cast::<IMFVideoProcessorControl>().ok()) {
+            let _ = c.SetRotation(ROTATION_NONE);
+        }
+    }
+}
+
+/// Une image de `w` × `h` tournée de `turn` degrés dans le sens des aiguilles d'une montre. Par petits
+/// carrés : lire une grande image en colonnes, d'un bout à l'autre, est lent.
+pub(crate) fn turned<T: Copy>(px: &[T], w: usize, h: usize, turn: u32) -> Vec<T> {
+    let mut out = px.to_vec();
+    if turn == 180 {
+        out.reverse();
+        return out;
+    }
+    const B: usize = 32;
+    for by in (0..h).step_by(B) {
+        for bx in (0..w).step_by(B) {
+            for y in by..(by + B).min(h) {
+                for x in bx..(bx + B).min(w) {
+                    // la première ligne devient la dernière colonne (90), ou la première (270)
+                    let to = if turn == 90 { x * h + (h - 1 - y) } else { (w - 1 - x) * h + y };
+                    out[to] = px[y * w + x];
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Un fichier ouvert, décodé en images RGB32 (redimensionnées si besoin), droites.
 pub(crate) struct Reader {
     r: IMFSourceReader,
     /// taille des images en sortie
     pub(crate) w: u32,
     pub(crate) h: u32,
+    /// la même avant de les tourner, et de combien
+    flat: (u32, u32),
+    pub(crate) turn: u32,
     stride: i32,
     pub(crate) duration: f64,
-    /// taille de la vidéo dans le fichier, et ses images par seconde (0 si le fichier ne le dit pas)
+    /// taille de la vidéo (telle qu'on la voit), et ses images par seconde (0 si le fichier ne le dit pas)
     pub(crate) native: (u32, u32),
     pub(crate) fps: f64,
 }
@@ -184,7 +232,9 @@ impl Reader {
             let mt = MFCreateMediaType().ok()?;
             mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).ok()?;
             mt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32).ok()?;
-            let k = (max.0 as f64 / nw.max(1) as f64).min(max.1 as f64 / nh.max(1) as f64).min(1.0);
+            let turn = turn_of(&r, VIDEO);
+            let seen = if turn % 180 == 90 { (nh, nw) } else { (nw, nh) };
+            let k = (max.0 as f64 / seen.0.max(1) as f64).min(max.1 as f64 / seen.1.max(1) as f64).min(1.0);
             let (w, h) = (((nw as f64 * k) as u32).max(2) & !1, ((nh as f64 * k) as u32).max(2) & !1);
             if (w, h) != (nw, nh) {
                 let _ = mt.SetUINT64(&MF_MT_FRAME_SIZE, ((w as u64) << 32) | h as u64);
@@ -194,13 +244,16 @@ impl Reader {
                 let _ = mt.DeleteItem(&MF_MT_FRAME_SIZE);
                 r.SetCurrentMediaType(VIDEO, None, &mt).ok()?;
             }
+            if turn != 0 {
+                keep_flat(&r, VIDEO);
+            }
             let duration = r
                 .GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION)
                 .ok()
                 .and_then(|v| u64::try_from(&v).ok())
                 .map(|d| d as f64 / 1e7)
                 .unwrap_or(0.0);
-            let mut rd = Reader { r, w: 0, h: 0, stride: 0, duration, native: (nw, nh), fps };
+            let mut rd = Reader { r, w: 0, h: 0, flat: (0, 0), turn, stride: 0, duration, native: seen, fps };
             rd.read_format()?;
             Some(rd)
         }
@@ -211,9 +264,10 @@ impl Reader {
         unsafe {
             let cur = self.r.GetCurrentMediaType(VIDEO).ok()?;
             let fs = cur.GetUINT64(&MF_MT_FRAME_SIZE).ok()?;
-            self.w = (fs >> 32) as u32;
-            self.h = (fs & 0xffff_ffff) as u32;
-            self.stride = cur.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|s| s as i32).unwrap_or(self.w as i32 * 4);
+            let (w, h) = ((fs >> 32) as u32, (fs & 0xffff_ffff) as u32);
+            self.flat = (w, h);
+            (self.w, self.h) = if self.turn % 180 == 90 { (h, w) } else { (w, h) };
+            self.stride = cur.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|s| s as i32).unwrap_or(w as i32 * 4);
         }
         Some(())
     }
@@ -300,7 +354,7 @@ impl Reader {
     fn convert(&self, sample: &IMFSample, pts: f64) -> Option<Frame> {
         unsafe {
             let buf = sample.ConvertToContiguousBuffer().ok()?;
-            let (w, h) = (self.w as usize, self.h as usize);
+            let (w, h) = (self.flat.0 as usize, self.flat.1 as usize);
             let mut px = vec![Color32::BLACK; w * h];
             // tampon 2D : son vrai pas de ligne (une image peut être rangée de bas en haut)
             let mut copied = false;
@@ -324,7 +378,10 @@ impl Reader {
                 }
                 let _ = buf.Unlock();
             }
-            Some(Frame { pts, img: ColorImage { size: [w, h], pixels: px } })
+            if self.turn != 0 {
+                px = turned(&px, w, h, self.turn);
+            }
+            Some(Frame { pts, img: ColorImage { size: [self.w as usize, self.h as usize], pixels: px } })
         }
     }
 }
@@ -507,6 +564,9 @@ impl Player {
             // images décodées d'avance : trois à 60 par seconde, six à 120 (50 ms, de quoi absorber un à-coup)
             let (tx, rx) = mpsc::sync_channel::<Msg>(((r.fps / 20.0).round() as usize).clamp(3, 6));
             pace.what = format!("{} x {}, {:.0} fps", r.w, r.h, r.fps);
+            if r.turn != 0 {
+                crate::common::log(&format!("player: {} x {} in the file, turned by {} degrees", r.flat.0, r.flat.1, r.turn));
+            }
             // les pistes, et celles que Shirokap a coupées à l'export
             let order = unsafe { audio_order(&path) };
             let muted = Some(crate::mp4audio::muted(&path)).filter(|m| m.len() == order.len()).unwrap_or_else(|| vec![false; order.len()]);

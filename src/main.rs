@@ -30,6 +30,7 @@ mod gallery;
 mod i18n;
 mod icons;
 mod i18n_table;
+mod import;
 mod keydlg;
 mod obsrt;
 mod ocr;

@@ -1522,39 +1522,22 @@ pub fn cleanup_old(cfg: &Config) {
     let favs = load_favs();
     let now = SystemTime::now();
     for it in list_items(&cfg.save_dir) {
-        let old = now.duration_since(it.modified).map(|d| d > limit).unwrap_or(false);
+        // l'âge depuis son arrivée dans le dossier : un fichier importé garde sa date d'origine, il ne doit pas
+        // partir dès le lendemain
+        let here = fs::metadata(&it.path).and_then(|m| m.created()).map_or(it.modified, |c| c.max(it.modified));
+        let old = now.duration_since(here).map(|d| d > limit).unwrap_or(false);
         if old && !favs.contains(&it.path) && trash::delete(&it.path).is_ok() {
             let _ = fs::remove_file(thumb_path(&it.path));
         }
     }
 }
 
-// ---------- fichiers dans le presse-papiers, import, état de la galerie ----------
+// ---------- fichiers dans le presse-papiers, état de la galerie ----------
 /// Place des FICHIERS dans le presse-papiers (Ctrl+V dans l'Explorateur, un mail…).
 pub fn copy_files(paths: &[PathBuf]) {
     if let Ok(mut cb) = arboard::Clipboard::new() {
         let _ = cb.set().file_list(paths);
     }
-}
-
-/// Copie une image (glissée dans la galerie) dans le dossier de captures.
-pub fn import_file(cfg: &Config, p: &Path) -> bool {
-    let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
-    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif") {
-        return false;
-    }
-    let Some(name) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { return false };
-    let dir = PathBuf::from(&cfg.save_dir);
-    if fs::create_dir_all(&dir).is_err() {
-        return false;
-    }
-    let mut dest = dir.join(format!("{name}.{ext}"));
-    let mut n = 2;
-    while dest.exists() {
-        dest = dir.join(format!("{name}_{n}.{ext}"));
-        n += 1;
-    }
-    fs::copy(p, dest).is_ok()
 }
 
 #[derive(Serialize, Deserialize, Clone)]

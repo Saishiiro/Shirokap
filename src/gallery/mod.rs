@@ -17,6 +17,7 @@ pub(crate) mod form;
 mod welcome;
 pub(crate) mod keywin;
 mod grid;
+mod importer;
 mod pace;
 mod palette;
 pub(crate) mod hotkeys;
@@ -187,6 +188,8 @@ struct App {
     compare: Option<Cmp>,
     recording: Option<usize>, // raccourci en cours d'enregistrement
     toast: Option<(String, Instant, Option<Undo>)>,
+    import: Option<crate::import::Job>, // fichiers en train d'être importés
+    import_next: Vec<PathBuf>, // déposés pendant ce temps : importés ensuite
     undo_next: Option<Undo>, // action annulable liée au prochain message (bouton « Annuler » de la notification)
     rename_dlg: Option<(PathBuf, String)>,
     confirm_trash: Option<Vec<PathBuf>>, // captures sélectionnées à mettre à la corbeille, en attente de confirmation
@@ -280,6 +283,8 @@ impl App {
             thumb_rects: HashMap::new(),
             fly_from: None,
             bring_back: None,
+            import: None,
+            import_next: Vec::new(),
             fly: None,
             quiet_close: false,
             view_rect: None,
@@ -842,6 +847,7 @@ impl App {
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save_state();
+        self.import = None; // un import en cours s'arrête proprement
     }
 
     fn update(&mut self, ctx: &egui::Context, f: &mut eframe::Frame) {
@@ -936,6 +942,7 @@ impl App {
         }
         // tâche « en administrateur » à mettre à jour (exe déplacé) : avertissement, sur tous les onglets
         self.admin_notice_ui(ctx);
+        self.import_tick(ctx);
         // les messages d'état deviennent de petites notifications éphémères ; une action annulable
         // (corbeille, renommage, réinitialisation) y ajoute un bouton « Annuler »
         if !self.status.is_empty() {
@@ -963,7 +970,7 @@ impl App {
                     ctx.request_repaint_after(Duration::from_secs_f32(total - 0.45 - age));
                 }
                 let shown = egui::Area::new(egui::Id::new("toast"))
-                    .anchor(Align2::RIGHT_BOTTOM, vec2(-22.0 + 24.0 * (1.0 - leave), -56.0 + 40.0 * (1.0 - enter)))
+                    .anchor(Align2::RIGHT_BOTTOM, vec2(-22.0 + 24.0 * (1.0 - leave), if self.import.is_some() { -112.0 } else { -56.0 } + 40.0 * (1.0 - enter)))
                     .order(egui::Order::Foreground)
                     .interactable(has_undo)
                     .show(ctx, |ui| {
