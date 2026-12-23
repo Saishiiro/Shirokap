@@ -304,6 +304,9 @@ pub(crate) fn apply_style_with(ctx: &egui::Context, pal: &Pal, acc: Color32) {
     v.widgets.noninteractive.weak_bg_fill = bg.lerp_to_gamma(text, k);
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, line);
     v.widgets.noninteractive.rounding = round;
+    // egui garde un style pour un Windows clair et un autre pour un Windows sombre, et passe de l'un à l'autre
+    // tout seul : le nôtre serait perdu dès la première image si Windows est clair. On n'en utilise qu'un.
+    ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
         // transitions intégrées d'egui (sections repliables, défilement…), sauf animations désactivées
