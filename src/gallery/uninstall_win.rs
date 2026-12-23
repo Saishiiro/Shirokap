@@ -203,6 +203,7 @@ impl eframe::App for UninstallWin {
         if let Some(t) = self.closing {
             // le désinstallateur l'arrête de toute façon s'il tarde
             if !crate::daemon::is_running() || t.elapsed() > Duration::from_secs(15) {
+                crate::common::allow_foreground(); // la suite se passe dans le désinstallateur, qui doit rester devant
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             ctx.request_repaint_after(Duration::from_millis(100));

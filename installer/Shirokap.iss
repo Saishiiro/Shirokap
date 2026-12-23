@@ -117,6 +117,9 @@ begin
       '"' + ExpandConstant('{uninstallexe}') + '" /SILENT /MENU');
 end;
 
+const
+  IN_FRONT = $50000; // MB_SETFOREGROUND + MB_TOPMOST : devant les Paramètres de Windows, d'où l'on vient
+
 var
   CleanMask: Integer; // ce qui a été coché dans la fenêtre de Shirokap (0 : rien)
   CleanCode: Integer; // 0 : tout a été supprimé
@@ -155,7 +158,7 @@ begin
     end;
   end;
   if FromWindows() then
-    Result := MsgBox(CustomMessage('ConfirmRemove'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    Result := MsgBox(CustomMessage('ConfirmRemove'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2 or IN_FRONT) = IDYES;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -177,8 +180,8 @@ begin
   if (CurUninstallStep = usDone) and FromWindows() then
   begin
     if CleanCode = 0 then
-      MsgBox(CustomMessage('Removed'), mbInformation, MB_OK)
+      MsgBox(CustomMessage('Removed'), mbInformation, MB_OK or IN_FRONT)
     else
-      MsgBox(CustomMessage('Removed') + #13#10#13#10 + FmtMessage(CustomMessage('SomeLeft'), ['%APPDATA%\Shirokap' + #13#10 + '%LOCALAPPDATA%\Shirokap']), mbInformation, MB_OK);
+      MsgBox(CustomMessage('Removed') + #13#10#13#10 + FmtMessage(CustomMessage('SomeLeft'), ['%APPDATA%\Shirokap' + #13#10 + '%LOCALAPPDATA%\Shirokap']), mbInformation, MB_OK or IN_FRONT);
   end;
 end;
