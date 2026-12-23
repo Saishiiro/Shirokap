@@ -707,6 +707,11 @@ fn auto_cfg(cfg: &Config) -> Config {
     c.folder_per_window = false;
     c.folder_per_month = false;
     c.save_dir = PathBuf::from(&cfg.save_dir).join("Timelapse").display().to_string();
+    // triées par nom, les images doivent rester dans l'ordre (pour en faire une vidéo) : sans heure ni numéro
+    // dans le modèle, « programme_date » mélangerait tout
+    if !c.name_template.contains("{time}") && !c.name_template.contains("{n}") {
+        c.name_template = "{date}_{time}".into();
+    }
     c
 }
 

@@ -328,7 +328,7 @@ impl App {
                 });
             });
             row_below(ui, rows, tr("Nom des fichiers"), tr("Clique sur une variable pour l'ajouter au nom."), |ui| {
-                field(ui, &mut c.name_template, "{date}_{time}", ui.available_width());
+                field(ui, &mut c.name_template, "{app}_{date}", ui.available_width());
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     for (var, what) in [
