@@ -245,7 +245,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::Files, "Enregistrement", "Compression PNG", ""),
     (SetCat::Files, "Enregistrement", "Un dossier par type", "folders type gif videos clips"),
     (SetCat::Files, "Enregistrement", "Sous-dossiers", ""),
-    (SetCat::Files, "Rangement automatique", "Vider les vieilles captures", ""),
+    (SetCat::Files, "Rangement automatique", "Vider les vieux éléments", ""),
     (SetCat::Files, "Éditeur externe", "Programme d'édition", ""),
     (SetCat::Look, "Thème", "Thème", ""),
     (SetCat::Look, "Thème", "Couleur d'accent", ""),

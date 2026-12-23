@@ -409,8 +409,8 @@ impl App {
             row(
                 ui,
                 rows,
-                tr("Vider les vieilles captures"),
-                tr("Met à la corbeille les captures plus anciennes que ce délai. 0 = désactivé. Les favoris sont toujours conservés, et la corbeille Windows permet de tout récupérer."),
+                tr("Vider les vieux éléments"),
+                tr("Met à la corbeille les captures, GIF, vidéos et clips plus anciens que ce délai. 0 = désactivé. Les favoris sont toujours conservés, et la corbeille Windows permet de tout récupérer."),
                 |ui| {
                     stepper(ui, "cleanup", &mut c.cleanup_days, 0..=9999, 1, tr(" jours").trim());
                 },

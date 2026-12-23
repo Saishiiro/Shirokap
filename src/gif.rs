@@ -757,7 +757,7 @@ fn write_gif(rx: Receiver<Msg>, w: u32, h: u32, tmp: &std::path::Path, cancel: &
 
 /// Range le GIF terminé comme une capture : dossier et nom, miniature, presse-papiers, bip, aperçu.
 fn save(cfg: &Config, tmp: &PathBuf, first: image::RgbaImage, w: u32, h: u32, title: &str, app: &str) -> Option<PathBuf> {
-    let path = capture_path(cfg, title, app, crate::kinds::GIF, "gif", (w, h))?;
+    let path = capture_path(cfg, title, app, crate::kinds::GIF, "gif", (w, h), &[])?;
     make_thumb(&first, &thumb_path(&path));
     // déplacé ; s'il est sur un autre disque que le dossier temporaire, copié
     if fs::rename(tmp, &path).is_err() && fs::copy(tmp, &path).is_err() {

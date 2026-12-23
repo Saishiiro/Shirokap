@@ -647,7 +647,7 @@ impl Recorder {
         let secs = self.buffer_since.elapsed().as_secs().min(self.secs as u64);
         let saved = replay.save_buffer().map_err(err("save"))?;
         let cfg = Config::load(); // dossier et modèle de nom actuels
-        let dst = capture_path(&cfg, title, app, crate::kinds::CLIP, "mp4", self.size).ok_or("no destination")?;
+        let dst = capture_path(&cfg, title, app, crate::kinds::CLIP, "mp4", self.size, &[]).ok_or("no destination")?;
         // marqué comme clip (dans le fichier, pas dans son nom) une fois qu'OBS l'a fermé, sous un nom
         // caché, avant d'apparaître dans la galerie
         let ready = dst.with_file_name(format!(".shirokap-ready-{}.mp4", std::process::id()));
@@ -746,7 +746,7 @@ impl Recorder {
         drop(rec.out);
         drop(rec._own); // (OBS ne le détruit qu'une fois arrêté)
         let cfg = Config::load();
-        let res = capture_path(&cfg, &rec.title, &rec.app, crate::kinds::VIDEO, "mp4", self.size).ok_or_else(|| "no destination".to_string());
+        let res = capture_path(&cfg, &rec.title, &rec.app, crate::kinds::VIDEO, "mp4", self.size, &[]).ok_or_else(|| "no destination".to_string());
         Some(res.and_then(|dst| {
             move_file(&rec.tmp, &dst)?;
             // la vignette sert aussi de vérification : un enregistrement court qu'on ne peut pas lire
@@ -853,7 +853,7 @@ fn recover(cfg: &Config) {
             if clip {
                 let _ = mark_clip(&e.path());
             }
-            if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", if clip { crate::kinds::CLIP } else { crate::kinds::VIDEO }, "mp4", (0, 0)) {
+            if let Some(dst) = capture_path(cfg, "Shirokap", "shirokap", if clip { crate::kinds::CLIP } else { crate::kinds::VIDEO }, "mp4", (0, 0), &[]) {
                 if fs::rename(e.path(), &dst).is_ok() {
                     mix_first(&dst);
                     log(&format!("video: recovered {}", dst.display()));

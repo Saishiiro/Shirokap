@@ -13,6 +13,8 @@
   - GIFs at 20 images per second, with a countdown; their estimated weight is calculated on demand;
   - videos (still off until you turn them on) with the PC sound and the microphone, each also on its own track, and no notification after a clip. The page that turns videos on now says that the microphone is recorded.
   - If you already use Shirokap, your settings do not change, and a setting missing from an older file keeps its former value: an update never turns the microphone on by itself.
+- **Captures taken in a burst are all kept**: two captures of the same program almost at the same moment could get the same file name and overwrite each other when the name does not contain the time (which is now the default).
+- **"Remove old items"** (Settings > Files, off by default) now says clearly that it also concerns GIFs, videos and clips. It already did; only the text changes.
 - **Small details**: the Statistics page and the tray's daily counter now say "items" instead of "captures", since they count every type of file, and the tray's tooltip and counter now also take region captures, GIFs, videos and clips into account right away.
 
 ### 1.5.5 — December 2026
@@ -391,6 +393,8 @@ First stable release.
   - GIF à 20 images par seconde, avec un compte à rebours ; leur poids estimé se calcule à la demande ;
   - vidéos (toujours désactivées tant qu'on ne les active pas) avec le son du PC et le micro, chacun aussi sur sa piste, et sans notification après un clip. La page qui active les vidéos dit maintenant que le micro est enregistré.
   - Si tu utilises déjà Shirokap, tes réglages ne changent pas, et un réglage absent d'un ancien fichier garde sa valeur d'avant : une mise à jour n'active jamais le micro toute seule.
+- **Les captures en rafale sont toutes gardées** : deux captures du même programme presque au même moment pouvaient recevoir le même nom et s'écraser quand le nom ne contient pas l'heure (ce qui est maintenant le cas par défaut).
+- **« Vider les vieux éléments »** (Paramètres > Fichiers, désactivé par défaut) dit maintenant clairement qu'il concerne aussi les GIF, les vidéos et les clips. C'était déjà le cas, seul le texte change.
 - **Petits détails** : la page Statistiques et le compteur du jour dans le tray parlent maintenant d'« éléments » au lieu de « captures », puisqu'ils comptent tous les types de fichiers, et l'infobulle et le compteur du tray tiennent aussi compte tout de suite des zones, des GIF, des vidéos et des clips.
 
 ### 1.5.5 — décembre 2026

@@ -138,7 +138,7 @@ impl App {
                         select_all = ui
                             .add_enabled_ui(any, |ui| pill(ui, icons::SELECT_ALL, tr("Tout sélectionner")))
                             .inner
-                            .on_hover_text(tr("Sélectionner toutes les captures affichées (Ctrl+A)"))
+                            .on_hover_text(tr("Sélectionner tous les éléments affichés (Ctrl+A)"))
                             .clicked();
                     }
                     import = pill(ui, icons::IMAGE_PLUS, tr("Importer…"))
@@ -748,8 +748,8 @@ impl App {
             (
                 icons::STAR_OFF,
                 tr("Aucun favori").to_string(),
-                tr("Survole une capture et clique sur l'étoile, ou appuie sur F dans la visionneuse.").to_string(),
-                ic(icons::GALLERY, tr("Afficher toutes les captures")),
+                tr("Survole un élément et clique sur l'étoile, ou appuie sur F dans la visionneuse.").to_string(),
+                ic(icons::GALLERY, tr("Afficher tous les éléments")),
             )
         } else {
             (icons::FOLDER, tr("Ce dossier est vide").to_string(), String::new(), ic(icons::FOLDER, tr("Tous les dossiers")))

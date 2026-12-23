@@ -791,7 +791,7 @@ impl App {
                 self.view = self.items.iter().position(|it| it.path == newp);
             }
             self.full = None;
-            self.status = ic(icons::RENAME, tr("Capture renommée"));
+            self.status = ic(icons::RENAME, tr("Fichier renommé"));
             self.undo_next = Some(Undo::Rename { now: newp, before: old.to_path_buf() });
         }
     }
@@ -1116,7 +1116,7 @@ impl App {
         // fenêtre « Renommer » (depuis le menu clic droit de la galerie)
         let (mut do_rename, mut close) = (None::<(PathBuf, String)>, false);
         if let Some((path, buf)) = &mut self.rename_dlg {
-            egui::Window::new(tr("Renommer la capture"))
+            egui::Window::new(tr("Renommer le fichier"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))

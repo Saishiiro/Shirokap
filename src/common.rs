@@ -982,10 +982,17 @@ pub fn clean_work_files(root: &str) {
     }
 }
 
+/// Nom provisoire d'une image pendant qu'elle s'écrit (peut-être par un autre Shirokap : zone, éditeur).
+fn part_of(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_os_string();
+    s.push(".part");
+    s.into()
+}
+
 /// Écrit un fichier d'un coup : d'abord sous un nom provisoire (`….part`, ignoré par la galerie),
 /// puis renommé. La galerie ne voit jamais une image à moitié écrite (sinon sa miniature reste grise).
 fn write_whole(path: &Path, write: impl FnOnce(std::io::BufWriter<fs::File>) -> Option<()>) -> Option<()> {
-    let tmp = path.with_file_name(format!("{}.part", path.file_name()?.to_string_lossy()));
+    let tmp = part_of(path);
     let ok = write(std::io::BufWriter::new(fs::File::create(&tmp).ok()?)).and_then(|_| fs::rename(&tmp, path).ok());
     if ok.is_none() {
         let _ = fs::remove_file(&tmp);
@@ -1065,8 +1072,8 @@ pub fn video_sound(s: VideoSound) {
 
 /// Chemin d'une nouvelle capture : dossier (par type, par fenêtre, par mois), nom selon le modèle, et un
 /// numéro si le nom est déjà pris. Crée le dossier. `kind` : son type (voir kinds.rs) ; `ext` : « png »,
-/// « jpg », « gif » ou « mp4 » ; `res` : sa taille.
-pub fn capture_path(cfg: &Config, title: &str, app: &str, kind: u8, ext: &str, res: (u32, u32)) -> Option<PathBuf> {
+/// « jpg », « gif » ou « mp4 » ; `res` : sa taille ; `busy` : noms déjà donnés à des images pas encore écrites.
+pub fn capture_path(cfg: &Config, title: &str, app: &str, kind: u8, ext: &str, res: (u32, u32), busy: &[PathBuf]) -> Option<PathBuf> {
     let mut title = clean(title, 40);
     if title.is_empty() {
         title = "Bureau".into();
@@ -1106,7 +1113,7 @@ pub fn capture_path(cfg: &Config, title: &str, app: &str, kind: u8, ext: &str, r
     fs::create_dir_all(&dir).ok()?;
     let mut path = dir.join(format!("{name}.{ext}"));
     let mut n = 2;
-    while path.exists() {
+    while path.exists() || part_of(&path).exists() || busy.contains(&path) {
         path = dir.join(format!("{name}_{n}.{ext}"));
         n += 1;
     }
@@ -1121,10 +1128,19 @@ pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Optio
         img = image::imageops::resize(&img, cfg.target_width, h, FilterType::Lanczos3);
     }
     let jpg = cfg.format == "jpg";
-    let path = capture_path(cfg, title, app, crate::kinds::CAPTURE, if jpg { "jpg" } else { "png" }, (img.width(), img.height()))?;
+    // deux captures coup sur coup s'écrivent en même temps, et le modèle de nom n'a pas forcément l'heure :
+    // le nom est réservé tout de suite, la seconde prend le numéro suivant au lieu d'écraser la première
+    static WRITING: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let path = {
+        let mut w = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+        let p = capture_path(cfg, title, app, crate::kinds::CAPTURE, if jpg { "jpg" } else { "png" }, (img.width(), img.height()), &w)?;
+        w.push(p.clone());
+        p
+    };
     // la miniature d'abord : quand l'image apparaît dans la galerie, sa miniature est déjà prête
     make_thumb(&img, &thumb_path(&path));
     let ok = if jpg { save_jpeg(&img, &path, cfg.jpg_quality) } else { save_png(&img, &path, cfg.png_level) };
+    WRITING.lock().unwrap_or_else(|e| e.into_inner()).retain(|p| *p != path);
     if ok.is_none() {
         log(&format!("failed to write file: {}", path.display()));
         let _ = fs::remove_file(thumb_path(&path));
