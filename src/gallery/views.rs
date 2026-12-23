@@ -49,7 +49,7 @@ impl App {
             let v = ui.visuals().clone();
             let inset = v.extreme_bg_color;
             let gap = 10.0;
-            // --- vue d'ensemble : quatre tuiles (la dernière, double : plus ancienne et plus lourde) ---
+            // --- vue d'ensemble : quatre tuiles (la dernière, double : le plus ancien et le plus lourd) ---
             let w = ui.available_width();
             let small = ((w - 3.0 * gap) / (3.0 + 2.6)).floor();
             let big = w - 3.0 * small - 3.0 * gap;
@@ -78,12 +78,12 @@ impl App {
                     let d = day_of(o.modified);
                     // l'année n'est affichée que si ce n'est pas l'année en cours
                     let date = d.format(dfmt(chrono::Datelike::year(&d) != chrono::Datelike::year(&today))).to_string();
-                    tile_content(&p, left, icons::CALENDAR, col(52, 211, 153), false, tr("Plus ancienne"), &date, "", &file_name(&o.path), &v);
+                    tile_content(&p, left, icons::CALENDAR, col(52, 211, 153), false, tr("Plus ancien"), &date, "", &file_name(&o.path), &v);
                 }
                 if let Some(b) = heaviest {
                     let hs = human(b.size);
                     let (num, unit) = hs.rsplit_once(' ').unwrap_or((hs.as_str(), ""));
-                    tile_content(&p, right, icons::LAYERS, col(251, 113, 133), false, tr("Plus lourde"), num, unit, &file_name(&b.path), &v);
+                    tile_content(&p, right, icons::LAYERS, col(251, 113, 133), false, tr("Plus lourd"), num, unit, &file_name(&b.path), &v);
                 }
                 if k < 1.0 {
                     ui.ctx().request_repaint();
@@ -91,7 +91,7 @@ impl App {
             });
             ui.add_space(gap);
 
-            // --- données des panneaux : captures par jour et par heure, par dossier ---
+            // --- données des panneaux : éléments par jour et par heure, par dossier ---
             let mut per_day: HashMap<chrono::NaiveDate, usize> = HashMap::new();
             let mut per_hour = [0usize; 24];
             for i in &self.items {
@@ -911,7 +911,7 @@ fn stat_panel(ui: &mut egui::Ui, size: Vec2, since: f32, n: usize, icon: &str, t
 /// « 7 derniers jours » : une barre par jour, aujourd'hui en couleur d'accent.
 fn week_panel(ui: &mut egui::Ui, size: Vec2, since: f32, counts: &[(String, usize)], acc: Color32) {
     let sum: usize = counts.iter().map(|c| c.1).sum();
-    let (area, p) = stat_panel(ui, size, since, 0, icons::CALENDAR, tr("7 derniers jours"), &n_captures(sum));
+    let (area, p) = stat_panel(ui, size, since, 0, icons::CALENDAR, tr("7 derniers jours"), &n_items(sum));
     let v = ui.visuals().clone();
     let max = counts.iter().map(|c| c.1).max().unwrap_or(1).max(1);
     let colw = area.width() / counts.len().max(1) as f32;
@@ -978,7 +978,7 @@ fn folders_panel(ui: &mut egui::Ui, size: Vec2, since: f32, folders: &[(String, 
         let r = Rect::from_min_size(pos2(area.min.x, area.min.y + n as f32 * FOLDER_STEP), vec2(area.width(), FOLDER_STEP - 8.0));
         // nombre et poids calés à droite ; le nom prend le reste (coupé avec « … » s'il est long)
         let y = r.min.y + 10.0;
-        let info = p.text(pos2(r.max.x, y), Align2::RIGHT_CENTER, format!("{} · {}", n_captures(*c), human(*sz)), FontId::proportional(12.5), v.weak_text_color());
+        let info = p.text(pos2(r.max.x, y), Align2::RIGHT_CENTER, format!("{} · {}", n_items(*c), human(*sz)), FontId::proportional(12.5), v.weak_text_color());
         let g = fit_galley(&p, name, bold(14.0), v.text_color(), info.min.x - r.min.x - 12.0);
         p.galley(pos2(r.min.x, y - g.size().y / 2.0), g, v.text_color());
         let track = Rect::from_min_size(pos2(r.min.x, r.max.y - 8.0), vec2(r.width(), 8.0));
@@ -1024,7 +1024,7 @@ fn heat_panel(ui: &mut egui::Ui, size: Vec2, since: f32, per_day: &HashMap<chron
     let total: usize = per_day.iter().filter(|(d, _)| in_range(d)).map(|(_, c)| *c).sum();
     let max = per_day.iter().filter(|(d, _)| in_range(d)).map(|(_, c)| *c).max().unwrap_or(1).max(1);
     let title = trf("Activité des {0} dernières semaines", &[&weeks]);
-    let (area, p) = stat_panel(ui, size, since, 2, icons::HISTORY, &title, &n_captures(total));
+    let (area, p) = stat_panel(ui, size, since, 2, icons::HISTORY, &title, &n_items(total));
     let v = ui.visuals().clone();
     let inset = v.extreme_bg_color;
     let level = |c: usize| -> Color32 {
@@ -1071,7 +1071,7 @@ fn heat_panel(ui: &mut egui::Ui, size: Vec2, since: f32, per_day: &HashMap<chron
             }
             if hover_cell == Some((c as i64, r as i64)) {
                 p.rect_stroke(cr.expand(1.5), (cell * 0.24).round() + 1.5, Stroke::new(1.5_f32, v.text_color().gamma_multiply(0.7)));
-                tip = Some(format!("{}\n{}", d.format(dfmt(true)), n_captures(n)));
+                tip = Some(format!("{}\n{}", d.format(dfmt(true)), n_items(n)));
             }
         }
     }
@@ -1097,12 +1097,12 @@ fn heat_panel(ui: &mut egui::Ui, size: Vec2, since: f32, per_day: &HashMap<chron
     p.galley(pos2(o.x, ly - sg.size().y / 2.0), sg, v.weak_text_color());
 }
 
-/// « Heures de capture » : une barre par heure de la journée, l'heure la plus active en couleur d'accent.
+/// « Heures d'activité » : une barre par heure de la journée, l'heure la plus active en couleur d'accent.
 fn hours_panel(ui: &mut egui::Ui, size: Vec2, since: f32, per_hour: &[usize; 24], acc: Color32) {
     let max = per_hour.iter().copied().max().unwrap_or(0);
     let peak = per_hour.iter().position(|&c| c == max).unwrap_or(0);
     let right = if max > 0 { trf("Pic : {0}", &[&hour_label(peak)]) } else { String::new() };
-    let (area, p) = stat_panel(ui, size, since, 3, icons::CLOCK, tr("Heures de capture"), &right);
+    let (area, p) = stat_panel(ui, size, since, 3, icons::CLOCK, tr("Heures d'activité"), &right);
     let v = ui.visuals().clone();
     let colw = area.width() / 24.0;
     let bw = (colw * 0.62).clamp(3.0, 18.0);
@@ -1132,7 +1132,7 @@ fn hours_panel(ui: &mut egui::Ui, size: Vec2, since: f32, per_hour: &[usize; 24]
         let fill = if hovered && h != peak { fill.lerp_to_gamma(v.text_color(), 0.15) } else { fill };
         p.rect_filled(bar, Rounding { nw: top_r, ne: top_r, sw: 2.0, se: 2.0 }, fill);
         if hovered {
-            tip = Some(format!("{} – {}\n{}", hour_label(h), hour_label((h + 1) % 24), n_captures(c)));
+            tip = Some(format!("{} – {}\n{}", hour_label(h), hour_label((h + 1) % 24), n_items(c)));
         }
         if h % 6 == 0 {
             p.text(pos2(cx, area.max.y - 2.0), Align2::CENTER_BOTTOM, hour_label(h), FontId::proportional(12.0), v.weak_text_color());

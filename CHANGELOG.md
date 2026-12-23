@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.5.6 — in progress
+### 1.5.6 — December 2026
 
 - **Video presets are always sharp**: Light, Standard and Quality now only differ by picture size and images per second; the sharpness is always "High" at least (Light and Standard were lower). Files are heavier in return. Custom settings already chosen do not change.
 - **Full screen really fills the screen**: in the viewer, a picture, a GIF or a video smaller than the screen (720p on a 1080p screen, for example) is enlarged instead of staying small with black borders. Nothing is distorted, and the "1" key still shows the real size.
@@ -13,7 +13,7 @@
   - GIFs at 20 images per second, with a countdown; their estimated weight is calculated on demand;
   - videos (still off until you turn them on) with the PC sound and the microphone, each also on its own track, and no notification after a clip. The page that turns videos on now says that the microphone is recorded.
   - If you already use Shirokap, your settings do not change, and a setting missing from an older file keeps its former value: an update never turns the microphone on by itself.
-- **Small details**: the first tile of the Statistics page is now called "Items" (it counts every type of file), and the tray's tooltip and counter now also take region captures, GIFs, videos and clips into account right away.
+- **Small details**: the Statistics page and the tray's daily counter now say "items" instead of "captures", since they count every type of file, and the tray's tooltip and counter now also take region captures, GIFs, videos and clips into account right away.
 
 ### 1.5.5 — December 2026
 
@@ -382,7 +382,7 @@ First stable release.
 
 ## Français
 
-### 1.5.6 — en cours
+### 1.5.6 — décembre 2026
 
 - **Les préréglages vidéo sont toujours nets** : Léger, Standard et Qualité ne se distinguent plus que par la taille de l'image et les images par seconde ; la netteté est toujours au moins « Haute » (Léger et Standard étaient en dessous). Les fichiers sont plus lourds en échange. Les réglages personnalisés déjà choisis ne changent pas.
 - **Le plein écran remplit vraiment l'écran** : dans la visionneuse, une image, un GIF ou une vidéo plus petits que l'écran (du 720p sur un écran 1080p, par exemple) sont agrandis au lieu de rester petits avec des bords noirs. Rien n'est déformé, et la touche « 1 » montre toujours la taille réelle.
@@ -391,7 +391,7 @@ First stable release.
   - GIF à 20 images par seconde, avec un compte à rebours ; leur poids estimé se calcule à la demande ;
   - vidéos (toujours désactivées tant qu'on ne les active pas) avec le son du PC et le micro, chacun aussi sur sa piste, et sans notification après un clip. La page qui active les vidéos dit maintenant que le micro est enregistré.
   - Si tu utilises déjà Shirokap, tes réglages ne changent pas, et un réglage absent d'un ancien fichier garde sa valeur d'avant : une mise à jour n'active jamais le micro toute seule.
-- **Petits détails** : la première tuile des Statistiques s'appelle maintenant « Éléments » (elle compte tous les types de fichiers), et l'infobulle et le compteur du tray tiennent aussi compte tout de suite des zones, des GIF, des vidéos et des clips.
+- **Petits détails** : la page Statistiques et le compteur du jour dans le tray parlent maintenant d'« éléments » au lieu de « captures », puisqu'ils comptent tous les types de fichiers, et l'infobulle et le compteur du tray tiennent aussi compte tout de suite des zones, des GIF, des vidéos et des clips.
 
 ### 1.5.5 — décembre 2026
 

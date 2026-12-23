@@ -366,7 +366,7 @@ impl App {
         v.push(entry(icons::REFRESH, tr("Actualiser"), "", Cmd::Refresh, GALLERY));
         v.push(entry(icons::SELECT_ALL, tr("Tout sélectionner"), "Ctrl+A", Cmd::SelectAll, GALLERY));
         v.push(entry(icons::STAR, tr("Afficher seulement les favoris"), "", Cmd::FavsOnly, GALLERY));
-        for (s, n) in [(Sort::Newest, tr("Plus récentes")), (Sort::Oldest, tr("Plus anciennes")), (Sort::Name, tr("Nom")), (Sort::Size, tr("Taille"))] {
+        for (s, n) in [(Sort::Newest, tr("Plus récents")), (Sort::Oldest, tr("Plus anciens")), (Sort::Name, tr("Nom")), (Sort::Size, tr("Taille"))] {
             v.push(entry(icons::SORT, format!("{} : {n}", tr("Trier")), "", Cmd::SortBy(s), GALLERY));
         }
         v.push(entry(icons::FOLDER, format!("{} : {}", tr("Dossier"), tr("Tous les dossiers")), "", Cmd::Folder(String::new()), GALLERY));

@@ -106,15 +106,15 @@ impl App {
                 |ui| {
                     search_field(ui, &mut self.search, tr("Rechercher…"), 260.0);
                     let sort_name = match self.sort {
-                        Sort::Newest => tr("Plus récentes"),
-                        Sort::Oldest => tr("Plus anciennes"),
+                        Sort::Newest => tr("Plus récents"),
+                        Sort::Oldest => tr("Plus anciens"),
                         Sort::Name => tr("Nom"),
                         Sort::Size => tr("Taille"),
                     };
                     dropdown(ui, &ic(icons::SORT, sort_name), false, |ui| {
                         for (s, i, n) in [
-                            (Sort::Newest, icons::NEWEST, tr("Plus récentes")),
-                            (Sort::Oldest, icons::OLDEST, tr("Plus anciennes")),
+                            (Sort::Newest, icons::NEWEST, tr("Plus récents")),
+                            (Sort::Oldest, icons::OLDEST, tr("Plus anciens")),
                             (Sort::Name, icons::SORT_NAME, tr("Nom")),
                             (Sort::Size, icons::SORT_SIZE, tr("Taille")),
                         ] {

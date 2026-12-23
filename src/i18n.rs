@@ -104,28 +104,28 @@ pub fn trf(fr: &'static str, args: &[&dyn Display]) -> String {
     s
 }
 
-/// « 3 captures » / « 3 screenshots » / « 3 张截图 »…
-pub fn n_captures(n: usize) -> String {
+/// « 3 éléments » / « 3 items » / « 3 项 »… : captures, GIF, vidéos et clips comptés ensemble.
+pub fn n_items(n: usize) -> String {
     match lang() {
-        EN => format!("{n} {}", if n == 1 { "screenshot" } else { "screenshots" }),
-        ES => format!("{n} {}", if n == 1 { "captura" } else { "capturas" }),
-        DE => format!("{n} {}", if n == 1 { "Aufnahme" } else { "Aufnahmen" }),
-        ZH => format!("{n} 张截图"),
-        _ => format!("{n} {}", if n > 1 { "captures" } else { "capture" }),
+        EN => format!("{n} {}", if n == 1 { "item" } else { "items" }),
+        ES => format!("{n} {}", if n == 1 { "elemento" } else { "elementos" }),
+        DE => format!("{n} {}", if n == 1 { "Element" } else { "Elemente" }),
+        ZH => format!("{n} 项"),
+        _ => format!("{n} {}", if n > 1 { "éléments" } else { "élément" }),
     }
 }
 
-/// Ligne « N captures aujourd'hui » du menu du tray.
+/// Ligne « N éléments aujourd'hui » du menu du tray.
 pub fn today_label(n: usize) -> String {
     if n == 0 {
-        return tr("Aucune capture aujourd'hui").to_string();
+        return tr("Aucun élément aujourd'hui").to_string();
     }
     match lang() {
-        EN => format!("{} today", n_captures(n)),
-        ES => format!("{} hoy", n_captures(n)),
-        DE => format!("{} heute", n_captures(n)),
-        ZH => format!("今天 {}", n_captures(n)),
-        _ => format!("{} aujourd'hui", n_captures(n)),
+        EN => format!("{} today", n_items(n)),
+        ES => format!("{} hoy", n_items(n)),
+        DE => format!("{} heute", n_items(n)),
+        ZH => format!("今天 {}", n_items(n)),
+        _ => format!("{} aujourd'hui", n_items(n)),
     }
 }
 
