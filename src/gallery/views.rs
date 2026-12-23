@@ -60,7 +60,7 @@ impl App {
                 ui.spacing_mut().item_spacing.x = gap;
                 let total_s = human(total);
                 let (num, unit) = total_s.rsplit_once(' ').unwrap_or((total_s.as_str(), ""));
-                stat_tile(ui, small, tile_h, icons::GALLERY, acc, true, tr("Captures"), &self.items.len().to_string(), "", "", since, 0);
+                stat_tile(ui, small, tile_h, icons::GALLERY, acc, true, tr("Éléments"), &self.items.len().to_string(), "", "", since, 0);
                 stat_tile(ui, small, tile_h, icons::HARD_DRIVE, col(56, 189, 248), false, tr("Espace utilisé"), num, unit, "", since, 1);
                 stat_tile(ui, small, tile_h, icons::STAR, col(251, 191, 36), false, tr("Favoris"), &self.favs.len().to_string(), "", "", since, 2);
                 // tuile double
@@ -595,6 +595,7 @@ impl App {
             }
             let inner = if self.fullscreen { area } else { area.shrink(12.0) };
             let keys = !ctx.wants_keyboard_input() && self.rename.is_none() && self.confirm_trash.is_none();
+            self.zoom.fill = self.fullscreen; // une image ou une vidéo plus petite que l'écran le remplit
             let r = self.zoom.update(ui, &resp, inner, s, crate::zoom::Pan::Primary, keys, true);
             self.view_rect = Some(r);
             // ouverture depuis la grille : l'image vole depuis sa miniature (dessinée par-dessus, voir `Fly`)

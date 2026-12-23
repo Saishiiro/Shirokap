@@ -253,7 +253,7 @@ impl Default for Config {
             video_preset: "standard".into(),
             video_encoder: "auto".into(),
             video_codec: "h264".into(),
-            video_cq: 23,
+            video_cq: crate::vidcfg::SHARP,
             video_fps: 60,
             video_height: 1080,
             video_monitor: "primary".into(),

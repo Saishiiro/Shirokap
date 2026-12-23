@@ -388,7 +388,7 @@ impl App {
         let caps = vidcfg::caps();
         let c = &mut self.cfg;
         group(ui, tr("Qualité"), |ui, rows| {
-            row_below(ui, rows, tr("Préréglage"), tr("Léger ménage un PC modeste, Qualité donne des vidéos plus nettes (et des fichiers plus gros)."), |ui| {
+            row_below(ui, rows, tr("Préréglage"), tr("Tous sont bien nets. Léger ménage un PC modeste, Qualité filme en plus grand (et fait des fichiers plus gros)."), |ui| {
                 ui.add_space(6.0);
                 let mut tiles: Vec<(&str, &str, String, String)> = vidcfg::PRESETS
                     .iter()
@@ -454,10 +454,10 @@ impl App {
                 });
             }
             row(ui, rows, tr("Netteté"), tr("Plus net : des fichiers plus lourds."), |ui| {
-                let opts = [(16u32, tr("Maximale")), (19, tr("Haute")), (23, tr("Bonne")), (27, tr("Légère"))];
+                let opts = [(16u32, tr("Maximale")), (vidcfg::SHARP, tr("Haute")), (23, tr("Bonne")), (27, tr("Légère"))];
                 // valeur écrite à la main dans la config : on prend la plus proche
                 if !opts.iter().any(|o| o.0 == c.video_cq) {
-                    c.video_cq = opts.iter().min_by_key(|o| o.0.abs_diff(c.video_cq)).map(|o| o.0).unwrap_or(23);
+                    c.video_cq = opts.iter().min_by_key(|o| o.0.abs_diff(c.video_cq)).map(|o| o.0).unwrap_or(vidcfg::SHARP);
                 }
                 segmented(ui, &mut c.video_cq, &opts);
             });

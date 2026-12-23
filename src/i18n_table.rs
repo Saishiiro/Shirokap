@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 872] = [
+pub static TABLE: [[&str; 5]; 873] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -648,7 +648,6 @@ pub static TABLE: [[&str; 5]; 872] = [
     ["Lire", "Play", "Reproducir", "Abspielen", "播放"],
     ["Réussi : 10 secondes enregistrées avec {0}.", "Success: 10 seconds recorded with {0}.", "Correcto: 10 segundos grabados con {0}.", "Erfolgreich: 10 Sekunden mit {0} aufgenommen.", "成功：已用 {0} 录制 10 秒。"],
     ["La mémoire que le replay buffer peut prendre au plus : s'il la remplit, il oublie les secondes les plus anciennes et le clip est plus court.", "The most memory the replay buffer can use: once it's full, the oldest seconds are dropped and the clip is shorter.", "La memoria máxima que puede usar el replay buffer: si se llena, olvida los segundos más antiguos y el clip es más corto.", "Der Speicher, den der Replay-Buffer höchstens nutzt: Ist er voll, fallen die ältesten Sekunden weg und der Clip wird kürzer.", "回放缓冲区最多可占用的内存：占满后会丢弃最早的几秒，片段会更短。"],
-    ["Léger ménage un PC modeste, Qualité donne des vidéos plus nettes (et des fichiers plus gros).", "Light is easy on a modest PC, Quality gives sharper videos (and bigger files).", "Ligero cuida un PC modesto, Calidad da vídeos más nítidos (y archivos más grandes).", "Leicht schont einen schwächeren PC, Qualität liefert schärfere Videos (und größere Dateien).", "“轻量”适合配置一般的电脑，“画质”让视频更清晰（文件也更大）。"],
     ["Après un clip ou un enregistrement", "After a clip or a recording", "Después de un clip o una grabación", "Nach einem Clip oder einer Aufnahme", "片段或录制完成后"],
     ["Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. Distinct de celui des captures et des GIF (Paramètres › Capture).", "The clip or video shows for a few seconds in the corner of the screen: Copy, Play, Folder, Delete. Separate from the one for captures and GIFs (Settings › Capture).", "El clip o el vídeo aparece unos segundos en la esquina de la pantalla: Copiar, Reproducir, Carpeta, Eliminar. Independiente de la de las capturas y los GIF (Ajustes › Captura).", "Der Clip oder das Video erscheint einige Sekunden in der Bildschirmecke: Kopieren, Abspielen, Ordner, Löschen. Getrennt von der Vorschau für Aufnahmen und GIFs (Einstellungen › Aufnahme).", "片段或视频会在屏幕角落显示几秒：复制、播放、文件夹、删除。与截图和 GIF 的预览分开设置（设置 › 截图）。"],
     ["En cliquant sur « Galerie » dans le menu : le logo de Shirokap, qui respire doucement ou reste fixe, et un bouton pour chaque onglet. L'animation s'arrête quand la fenêtre n'est pas au premier plan.", "When you click “Gallery” in the menu: the Shirokap logo, breathing gently or still, and a button for each tab. The animation stops when the window isn't in front.", "Al hacer clic en «Galería» en el menú: el logo de Shirokap, que respira suavemente o queda fijo, y un botón para cada pestaña. La animación se detiene cuando la ventana no está en primer plano.", "Beim Klick auf „Galerie“ im Menü: das Shirokap-Logo, das sanft atmet oder stillsteht, und eine Schaltfläche für jeden Tab. Die Animation stoppt, wenn das Fenster nicht im Vordergrund ist.", "点击菜单中的“图库”时：显示 Shirokap 标志（轻轻呼吸或静止），以及每个标签各一个按钮。窗口不在前台时动画会停止。"],
@@ -875,4 +874,6 @@ pub static TABLE: [[&str; 5]; 872] = [
     ["Passer en vidéo", "Turn into a video", "Convertir en vídeo", "In Video umwandeln", "转为视频"],
     ["{0} vidéo(s) passée(s) en clip", "{0} video(s) turned into clips", "{0} vídeo(s) convertido(s) en clip", "{0} Video(s) in Clips umgewandelt", "已将 {0} 个视频转为片段"],
     ["{0} clip(s) passé(s) en vidéo", "{0} clip(s) turned into videos", "{0} clip(s) convertido(s) en vídeo", "{0} Clip(s) in Videos umgewandelt", "已将 {0} 个片段转为视频"],
+    ["Tous sont bien nets. Léger ménage un PC modeste, Qualité filme en plus grand (et fait des fichiers plus gros).", "All of them are sharp. Light is easy on a modest PC, Quality records a larger picture (and makes bigger files).", "Todos son nítidos. Ligero cuida un PC modesto, Calidad graba una imagen más grande (y crea archivos más grandes).", "Alle sind scharf. Leicht schont einen schwächeren PC, Qualität nimmt ein größeres Bild auf (mit größeren Dateien).", "所有预设都很清晰。“轻量”适合配置较低的电脑，“画质”录制更大的画面（文件也更大）。"],
+    ["Éléments", "Items", "Elementos", "Elemente", "项目"],
 ];

@@ -30,6 +30,9 @@ pub struct Zoom {
     started: bool,
     last_move: f64, // dernier mouvement de la souris au-dessus de l'image (pour afficher les contrôles)
     extra_w: f32,   // place prise dans la barre par les boutons en plus de l'appelant
+    /// ajustée, une image plus petite que la zone est agrandie pour la remplir (visionneuse en plein écran) ;
+    /// sinon elle reste à sa taille réelle
+    pub fill: bool,
 }
 
 impl Default for Zoom {
@@ -44,12 +47,13 @@ impl Default for Zoom {
             started: false,
             last_move: -10.0,
             extra_w: 0.0,
+            fill: false,
         }
     }
 }
 
-fn fit_scale(area: Rect, img: Vec2) -> f32 {
-    (area.width() / img.x).min(area.height() / img.y).clamp(MIN, 1.0)
+fn fit_scale(area: Rect, img: Vec2, fill: bool) -> f32 {
+    (area.width() / img.x).min(area.height() / img.y).clamp(MIN, if fill { MAX } else { 1.0 })
 }
 
 /// Décalage ramené dans les limites : une image plus petite que la zone reste centrée,
@@ -103,7 +107,7 @@ impl Zoom {
     #[allow(clippy::too_many_arguments)]
     pub fn update(&mut self, ui: &egui::Ui, resp: &Response, area: Rect, img: Vec2, pan: Pan, keys: bool, dbl: bool) -> Rect {
         let ctx = ui.ctx().clone();
-        let fit_s = fit_scale(area, img);
+        let fit_s = fit_scale(area, img, self.fill);
         if self.fit {
             self.scale = fit_s;
             self.offset = Vec2::ZERO;
@@ -146,7 +150,7 @@ impl Zoom {
         // double-clic : image entière ↔ taille réelle, vers le point cliqué
         if dbl && resp.double_clicked() {
             if let Some(p) = resp.interact_pointer_pos() {
-                if self.fit && fit_s < 0.999 {
+                if self.fit && (fit_s - 1.0).abs() > 0.001 {
                     self.zoom_to(1.0, p, area);
                 } else {
                     self.fit();
@@ -295,5 +299,23 @@ impl Zoom {
             cu.separator();
             extra(&mut cu);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fills_the_screen_only_when_asked() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
+        let (hd, uhd, tall) = (vec2(1280.0, 720.0), vec2(3840.0, 2160.0), vec2(720.0, 1280.0));
+        // plein écran : une 720p remplit un écran 1080p, une 4K s'y réduit
+        assert_eq!(fit_scale(screen, hd, true), 1.5);
+        assert_eq!(fit_scale(screen, uhd, true), 0.5);
+        assert_eq!(tall * fit_scale(screen, tall, true), vec2(607.5, 1080.0)); // jamais déformée
+        // dans la fenêtre : jamais agrandie
+        assert_eq!(fit_scale(screen, hd, false), 1.0);
+        assert_eq!(fit_scale(screen, uhd, false), 0.5);
     }
 }

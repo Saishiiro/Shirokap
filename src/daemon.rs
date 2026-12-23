@@ -1393,10 +1393,20 @@ pub fn run() {
             }
         }
         while let Ok(e) = TrayIconEvent::receiver().try_recv() {
-            // menu système : la souris arrive sur l'icône, on remet à jour « Démarrer en administrateur »
-            // (l'exe a pu être déplacé depuis) avant que le menu s'ouvre
-            if matches!(e, TrayIconEvent::Enter { .. }) && cfg.tray_menu == "native" {
-                sync_admin(&it);
+            // la souris arrive sur l'icône : avant que l'infobulle ou le menu s'affiche, on compte aussi ce que
+            // d'autres programmes de Shirokap ont enregistré (zone, GIF, vidéo, clip)
+            if matches!(e, TrayIconEvent::Enter { .. }) {
+                let n = today_count(&cfg);
+                if n != today {
+                    today = n;
+                    it.today.set_text(today_label(today));
+                }
+                last_shot = last_capture(&cfg);
+                let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
+                // menu système : « Démarrer en administrateur » (l'exe a pu être déplacé depuis)
+                if cfg.tray_menu == "native" {
+                    sync_admin(&it);
+                }
             }
             if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = e {
                 match button {

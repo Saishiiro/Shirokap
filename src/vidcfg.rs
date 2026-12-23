@@ -23,9 +23,13 @@ pub struct Params {
     pub cq: u32,
 }
 
-/// Les presets : nom de config, nom affiché, hauteur, images/s, qualité.
+/// Netteté « Haute » : le minimum des presets, et celle de départ du personnalisé.
+pub const SHARP: u32 = 19;
+
+/// Les presets : nom de config, nom affiché, hauteur, images/s, qualité. Ils se distinguent par la taille et
+/// les images par seconde ; la netteté est toujours au moins haute.
 pub const PRESETS: [(&str, &str, u32, u32, u32); 3] =
-    [("light", "Léger", 720, 30, 28), ("standard", "Standard", 720, 60, 23), ("quality", "Qualité", 1080, 60, 18)];
+    [("light", "Léger", 720, 30, SHARP), ("standard", "Standard", 720, 60, SHARP), ("quality", "Qualité", 1080, 60, 18)];
 
 pub fn params(c: &Config) -> Params {
     match PRESETS.iter().find(|p| p.0 == c.video_preset) {
@@ -164,6 +168,15 @@ pub fn clock(secs: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presets_always_sharp() {
+        for p in PRESETS {
+            let c = Config { video_preset: p.0.into(), ..Default::default() };
+            assert!(params(&c).cq <= SHARP, "{}", p.0);
+        }
+        assert!(params(&Config { video_preset: "custom".into(), ..Default::default() }).cq <= SHARP);
+    }
 
     #[test]
     fn sizes() {

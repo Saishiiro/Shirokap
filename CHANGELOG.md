@@ -4,6 +4,12 @@
 
 ## English
 
+### 1.5.6 — in progress
+
+- **Video presets are always sharp**: Light, Standard and Quality now only differ by picture size and images per second; the sharpness is always "High" at least (Light and Standard were lower). Files are heavier in return. Custom settings already chosen do not change.
+- **Full screen really fills the screen**: in the viewer, a picture, a GIF or a video smaller than the screen (720p on a 1080p screen, for example) is enlarged instead of staying small with black borders. Nothing is distorted, and the "1" key still shows the real size.
+- **Small details**: the first tile of the Statistics page is now called "Items" (it counts every type of file), and the tray's tooltip and counter now also take region captures, GIFs, videos and clips into account right away.
+
 ### 1.5.5 — December 2026
 
 Small fixes only.
@@ -370,6 +376,12 @@ First stable release.
 ---
 
 ## Français
+
+### 1.5.6 — en cours
+
+- **Les préréglages vidéo sont toujours nets** : Léger, Standard et Qualité ne se distinguent plus que par la taille de l'image et les images par seconde ; la netteté est toujours au moins « Haute » (Léger et Standard étaient en dessous). Les fichiers sont plus lourds en échange. Les réglages personnalisés déjà choisis ne changent pas.
+- **Le plein écran remplit vraiment l'écran** : dans la visionneuse, une image, un GIF ou une vidéo plus petits que l'écran (du 720p sur un écran 1080p, par exemple) sont agrandis au lieu de rester petits avec des bords noirs. Rien n'est déformé, et la touche « 1 » montre toujours la taille réelle.
+- **Petits détails** : la première tuile des Statistiques s'appelle maintenant « Éléments » (elle compte tous les types de fichiers), et l'infobulle et le compteur du tray tiennent aussi compte tout de suite des zones, des GIF, des vidéos et des clips.
 
 ### 1.5.5 — décembre 2026
 
