@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 874] = [
+pub static TABLE: [[&str; 5]; 876] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -877,4 +877,6 @@ pub static TABLE: [[&str; 5]; 874] = [
     ["Tous sont bien nets. Léger ménage un PC modeste, Qualité filme en plus grand (et fait des fichiers plus gros).", "All of them are sharp. Light is easy on a modest PC, Quality records a larger picture (and makes bigger files).", "Todos son nítidos. Ligero cuida un PC modesto, Calidad graba una imagen más grande (y crea archivos más grandes).", "Alle sind scharf. Leicht schont einen schwächeren PC, Qualität nimmt ein größeres Bild auf (mit größeren Dateien).", "所有预设都很清晰。“轻量”适合配置较低的电脑，“画质”录制更大的画面（文件也更大）。"],
     ["Éléments", "Items", "Elementos", "Elemente", "项目"],
     ["Le son du PC et le micro sont enregistrés avec l'image. Le micro se coupe quand tu veux, dans les réglages de la vidéo ou les réglages rapides.", "PC sound and your microphone are recorded with the picture. You can turn the microphone off at any time, in the video settings or the quick settings.", "El sonido del PC y el micrófono se graban con la imagen. Puedes desactivar el micrófono cuando quieras, en los ajustes de vídeo o en los ajustes rápidos.", "PC-Ton und Mikrofon werden mit dem Bild aufgenommen. Das Mikrofon lässt sich jederzeit ausschalten, in den Video- oder den Schnelleinstellungen.", "录制画面时会同时录制电脑声音和麦克风。你可以随时在视频设置或快速设置中关闭麦克风。"],
+    ["Montrer la souris sur les captures", "Show the mouse pointer in captures", "Mostrar el puntero en las capturas", "Mauszeiger auf Aufnahmen zeigen", "在截图中显示鼠标指针"],
+    ["Le pointeur apparaît sur les captures de l'écran, de la fenêtre active et de la dernière zone. Jamais sur une zone que tu choisis à la souris.", "The pointer shows in captures of the screen, the active window and the last region. Never in a region you select with the mouse.", "El puntero aparece en las capturas de la pantalla, de la ventana activa y de la última zona. Nunca en una zona que eliges con el ratón.", "Der Mauszeiger erscheint auf Aufnahmen des Bildschirms, des aktiven Fensters und des letzten Bereichs. Nie auf einem Bereich, den du mit der Maus auswählst.", "截取屏幕、活动窗口和上一个区域时会显示鼠标指针；用鼠标选择的区域中不会显示。"],
 ];

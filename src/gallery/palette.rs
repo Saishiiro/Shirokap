@@ -200,6 +200,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::Capture, "Source", "Écran à capturer", "monitor"),
     (SetCat::Capture, "Source", "Résolution de sortie", "4k 1440p 1080p 720p"),
     (SetCat::Capture, "Source", "Délai avant capture", ""),
+    (SetCat::Capture, "Source", "Montrer la souris sur les captures", ""),
     (SetCat::Capture, "Source", "Loupe pendant la sélection", ""),
     (SetCat::Capture, "GIF animé", "Images par seconde", "fps"),
     (SetCat::Capture, "GIF animé", "Montrer la souris", ""),

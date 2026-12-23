@@ -104,6 +104,7 @@ impl App {
                 c.monitor_mode = d.monitor_mode;
                 c.target_width = d.target_width;
                 c.delay_secs = d.delay_secs;
+                c.cursor = d.cursor;
                 c.loupe = d.loupe;
                 c.gif_fps = d.gif_fps;
                 c.gif_cursor = d.gif_cursor;
@@ -281,6 +282,7 @@ impl App {
             row(ui, rows, tr("Délai avant capture"), tr("Attend quelques secondes avant de capturer : pratique pour ouvrir un menu ou changer de fenêtre."), |ui| {
                 stepper(ui, "delay", &mut c.delay_secs, 0..=60, 1, "s");
             });
+            toggle_row(ui, rows, tr("Montrer la souris sur les captures"), tr("Le pointeur apparaît sur les captures de l'écran, de la fenêtre active et de la dernière zone. Jamais sur une zone que tu choisis à la souris."), &mut c.cursor);
             toggle_row(ui, rows, tr("Loupe pendant la sélection"), tr("Agrandit les pixels autour de la souris quand tu sélectionnes une zone, avec la position et la couleur. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10)."), &mut c.loupe);
         });
         group(ui, tr("GIF animé"), |ui, rows| {

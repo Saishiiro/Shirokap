@@ -769,7 +769,7 @@ fn save(cfg: &Config, tmp: &PathBuf, first: image::RgbaImage, w: u32, h: u32, ti
         copy_files(std::slice::from_ref(&path));
     }
     if cfg.sound {
-        beep();
+        beep(true);
     }
     show_preview(cfg, &path);
     Some(path)

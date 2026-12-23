@@ -17,7 +17,7 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::POINT,
-    Media::Audio::{PlaySoundW, SND_MEMORY},
+    Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY},
     UI::{
         HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},
         WindowsAndMessaging::GetCursorPos,
@@ -80,6 +80,7 @@ pub struct Config {
     pub folder_per_kind: bool,  // un dossier par type (Captures, GIF, Videos, Clips : voir kinds.rs) ; les deux suivants se font dedans
     pub folder_per_window: bool,
     pub folder_per_month: bool, // un sous-dossier par mois (« 2026-12 ») ; ignoré si « par fenêtre » est activé
+    pub cursor: bool,           // la souris apparaît dans les captures (sauf une zone choisie à la souris)
     pub clipboard: bool,
     #[serde(default)]
     pub sound: bool,
@@ -254,6 +255,7 @@ impl Default for Config {
             folder_per_kind: true,
             folder_per_window: false,
             folder_per_month: false,
+            cursor: true,
             clipboard: false, // à activer dans les paramètres si on le souhaite
             sound: true,
             flash: true,
@@ -908,7 +910,8 @@ pub fn monitor_shot_at_cursor() -> Option<(RgbaImage, i32, i32)> {
     unsafe { GetCursorPos(&mut p) };
     let m = xcap::Monitor::from_point(p.x, p.y).ok()?;
     let (mx, my) = (m.x().ok()?, m.y().ok()?);
-    Some((opaque(crate::capture::monitor(&m)?), mx, my))
+    // sans le pointeur : on y choisit une zone à la souris, il resterait figé sur l'image
+    Some((opaque(crate::capture::monitor(&m, false)?), mx, my))
 }
 pub fn opaque(mut img: RgbaImage) -> RgbaImage {
     for p in img.pixels_mut() {
@@ -1046,10 +1049,11 @@ pub fn copy_to_clipboard(img: &RgbaImage) {
     }
 }
 
-/// Le bip de fin de capture (assets/beep.wav, intégré dans l'exe). Lecture synchrone : à appeler
-/// depuis un fil à part.
-pub fn beep() {
-    unsafe { PlaySoundW(BEEP.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY) };
+/// Le bip de fin de capture (assets/beep.wav, intégré dans l'exe). `wait` : attend la fin du son (à appeler
+/// depuis un fil à part), pour un programme qui se ferme juste après. Sinon il se joue tout seul, et un
+/// nouveau bip remplace celui en cours : des captures en rafale ne font pas la queue derrière leurs bips.
+pub fn beep(wait: bool) {
+    unsafe { PlaySoundW(BEEP.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY | if wait { 0 } else { SND_ASYNC }) };
 }
 
 /// Sons de la vidéo : clip gardé, début et fin d'un enregistrement.
@@ -1120,7 +1124,7 @@ pub fn capture_path(cfg: &Config, title: &str, app: &str, kind: u8, ext: &str, r
     Some(path)
 }
 
-/// Redimensionne (4K…), nomme, sauvegarde, crée la miniature, copie, bipe. Renvoie le chemin.
+/// Redimensionne (4K…), nomme, sauvegarde, crée la miniature, copie. Renvoie le chemin.
 /// `title` : titre de la fenêtre active au moment de la capture ; `app` : nom de son programme (« chrome »).
 pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Option<PathBuf> {
     if cfg.target_width > 0 && img.width() != cfg.target_width {
@@ -1148,9 +1152,6 @@ pub fn finish(cfg: &Config, mut img: RgbaImage, title: &str, app: &str) -> Optio
     }
     if cfg.clipboard {
         copy_to_clipboard(&img);
-    }
-    if cfg.sound {
-        beep(); // on est dans un fil à part
     }
     Some(path)
 }

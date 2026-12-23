@@ -158,6 +158,9 @@ impl Region {
                 copy_to_clipboard(&crop);
             } else {
                 if let Some(path) = finish(&cfg, crop, &title, &app) {
+                    if cfg.sound {
+                        beep(true);
+                    }
                     show_preview(&cfg, &path);
                 }
             }

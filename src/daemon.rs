@@ -548,23 +548,23 @@ fn active_app() -> String {
         .unwrap_or_default()
 }
 
-fn grab_at(x: i32, y: i32) -> Option<RgbaImage> {
-    crate::capture::monitor(&xcap::Monitor::from_point(x, y).ok()?)
+fn grab_at(x: i32, y: i32, cursor: bool) -> Option<RgbaImage> {
+    crate::capture::monitor(&xcap::Monitor::from_point(x, y).ok()?, cursor)
 }
 
-fn grab_last_zone() -> Option<RgbaImage> {
+fn grab_last_zone(cursor: bool) -> Option<RgbaImage> {
     let (x, y, w, h, mx, my) = load_last_region()?;
-    let img = grab_at(mx, my)?; // l'écran où la zone avait été tracée
+    let img = grab_at(mx, my, cursor)?; // l'écran où la zone avait été tracée
     if x + w > img.width() || y + h > img.height() {
         return None; // la résolution a changé depuis
     }
     Some(image::imageops::crop_imm(&img, x, y, w, h).to_image())
 }
 
-fn grab_all() -> Option<RgbaImage> {
+fn grab_all(cursor: bool) -> Option<RgbaImage> {
     let mut shots = Vec::new();
     for m in xcap::Monitor::all().ok()? {
-        if let (Ok(x), Ok(y), Some(img)) = (m.x(), m.y(), crate::capture::monitor(&m)) {
+        if let (Ok(x), Ok(y), Some(img)) = (m.x(), m.y(), crate::capture::monitor(&m, cursor)) {
             shots.push((x, y, img));
         }
     }
@@ -579,7 +579,7 @@ fn grab_all() -> Option<RgbaImage> {
     Some(canvas)
 }
 
-fn grab_window() -> Option<RgbaImage> {
+fn grab_window(cursor: bool) -> Option<RgbaImage> {
     let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     unsafe {
         let h = GetForegroundWindow();
@@ -598,7 +598,7 @@ fn grab_window() -> Option<RgbaImage> {
     }
     let mon = xcap::Monitor::from_point((r.left + r.right) / 2, (r.top + r.bottom) / 2).ok()?;
     let (mx, my) = (mon.x().ok()?, mon.y().ok()?);
-    let img = crate::capture::monitor(&mon)?;
+    let img = crate::capture::monitor(&mon, cursor)?;
     let x = (r.left - mx).max(0) as u32;
     let y = (r.top - my).max(0) as u32;
     let w = ((r.right - r.left) as u32).min(img.width().saturating_sub(x));
@@ -611,22 +611,23 @@ fn grab_window() -> Option<RgbaImage> {
 
 fn grab(cfg: &Config, mode: Mode) -> Option<RgbaImage> {
     match mode {
-        Mode::Window => grab_window(),
-        Mode::LastZone => grab_last_zone(),
+        Mode::Window => grab_window(cfg.cursor),
+        Mode::LastZone => grab_last_zone(cfg.cursor),
         Mode::Screen => match cfg.monitor_mode.as_str() {
-            "all" => grab_all(),
+            "all" => grab_all(cfg.cursor),
             "cursor" => {
                 let mut p = POINT { x: 0, y: 0 };
                 unsafe { GetCursorPos(&mut p) };
-                grab_at(p.x, p.y)
+                grab_at(p.x, p.y, cfg.cursor)
             }
-            _ => grab_at(0, 0), // l'écran principal contient toujours (0,0)
+            _ => grab_at(0, 0, cfg.cursor), // l'écran principal contient toujours (0,0)
         },
     }
 }
 
-/// La capture est instantanée ; l'encodage (lourd en 4K) part dans un thread pour ne jamais bloquer le tray.
-/// `quiet` = pas de clignotement du tray (timelapse).
+/// Chaque capture a son fil, de la prise de l'image à son écriture (lourde en 4K) : plusieurs appuis rapides
+/// donnent chacun l'écran au moment de l'appui, sans attendre la capture d'avant, et le tray ne se bloque
+/// jamais. `quiet` = pas de clignotement du tray (timelapse).
 fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
     let title = active_title();
     if is_blocked(&cfg.blocklist, &title) {
@@ -635,29 +636,33 @@ fn shoot(cfg: &Config, mode: Mode, tx: &mpsc::Sender<bool>, quiet: bool) {
     let app = active_app();
     // pendant une capture, on quitte le mode efficacité : la capture et l'encodage vont à pleine vitesse
     set_efficiency(false);
-    let Some(img) = grab(cfg, mode) else {
-        log("capture failed: the screen could not be read");
-        set_efficiency(true);
-        trim_memory();
-        return;
-    };
     let (cfg, tx) = (cfg.clone(), tx.clone());
     SAVING.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     std::thread::spawn(move || {
-        let path = finish(&cfg, opaque(img), &title, &app);
-        SAVING.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        let img = grab(&cfg, mode);
+        if img.is_none() {
+            log("capture failed: the screen could not be read");
+        }
+        let path = img.and_then(|i| finish(&cfg, opaque(i), &title, &app));
+        let last = SAVING.fetch_sub(1, std::sync::atomic::Ordering::AcqRel) == 1;
         if let Some(path) = path {
+            if cfg.sound {
+                beep(false);
+            }
             let _ = tx.send(!quiet);
             if !quiet {
                 show_preview(&cfg, &path); // pas pendant un timelapse
             }
         }
-        set_efficiency(true);
-        trim_memory(); // l'image et l'encodage sont finis : on rend la mémoire
+        // plus aucune capture en cours : on ralentit et on rend la mémoire
+        if last {
+            set_efficiency(true);
+            trim_memory();
+        }
     });
 }
 
-/// Captures en cours d'enregistrement.
+/// Captures en cours (prise ou enregistrement).
 static SAVING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Avant de quitter : une capture faite juste avant finit de s'écrire (5 s au plus), sinon elle était perdue.
@@ -675,7 +680,7 @@ fn do_pick(it: &Items) -> bool {
         unsafe { GetCursorPos(&mut p) };
         let mon = xcap::Monitor::from_point(p.x, p.y).ok()?;
         let (mx, my) = (mon.x().ok()?, mon.y().ok()?);
-        let img = crate::capture::monitor(&mon)?;
+        let img = crate::capture::monitor(&mon, false)?; // la couleur sous le pointeur, pas la sienne
         let (x, y) = ((p.x - mx).max(0) as u32, (p.y - my).max(0) as u32);
         if x >= img.width() || y >= img.height() {
             return None;
@@ -1762,10 +1767,12 @@ pub fn run() {
             }
         }
         // capture terminée : compteur du menu + clignotement vert
+        // (le reste du menu n'a pas changé : le relire demande à Windows l'état du démarrage automatique, et les
+        // appuis suivants attendaient pendant ce temps)
         while let Ok(flash) = rx.try_recv() {
             today = today_count(&cfg);
             last_shot = last_capture(&cfg);
-            sync(&it, &cfg, today);
+            it.today.set_text(today_label(today));
             let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
             if flash && cfg.flash && !paused {
                 let _ = tray.set_icon(Some(icon(GREEN, vdot)));

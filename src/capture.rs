@@ -52,13 +52,13 @@ const FRESH: i64 = 40 * 10_000; // en unités de 100 ns
 const WAIT: Duration = Duration::from_millis(250);
 
 /// Capture tout l'écran `m`. Même taille et même contenu que `m.capture_image()` de xcap, mais à jour
-/// même au-dessus d'un jeu en plein écran.
-pub fn monitor(m: &xcap::Monitor) -> Option<RgbaImage> {
+/// même au-dessus d'un jeu en plein écran. `cursor` : avec le pointeur de la souris.
+pub fn monitor(m: &xcap::Monitor, cursor: bool) -> Option<RgbaImage> {
     let (Ok(x), Ok(y), Ok(w), Ok(h)) = (m.x(), m.y(), m.width(), m.height()) else {
         return m.capture_image().ok();
     };
     let hmon = unsafe { MonitorFromPoint(POINT { x: x + w as i32 / 2, y: y + h as i32 / 2 }, MONITOR_DEFAULTTONEAREST) };
-    match fresh_shot(hmon) {
+    match fresh_shot(hmon, cursor) {
         Ok(img) => Some(img),
         Err(e) => {
             log(&format!("capture: falling back to the basic capture ({e})"));
@@ -100,11 +100,11 @@ fn fullscreen_on(hmon: HMONITOR) -> bool {
     }
 }
 
-fn fresh_shot(hmon: HMONITOR) -> R<RgbaImage> {
+fn fresh_shot(hmon: HMONITOR, cursor: bool) -> R<RgbaImage> {
     let start = now_ticks();
     let full = fullscreen_on(hmon);
     let (dev, ctx) = device(None)?;
-    let (img, age, frames, first) = wgc(&dev, &ctx, hmon, start, full)?;
+    let (img, age, frames, first) = wgc(&dev, &ctx, hmon, start, full, cursor)?;
     // une première image ancienne trahit aussi une appli qui court-circuite la composition, même si
     // on ne l'a pas reconnue comme plein écran (juste après un Alt+Tab, pendant un changement de mode…)
     let suspect = full || first > FRESH;
@@ -171,16 +171,16 @@ fn device(adapter: Option<&IDXGIAdapter>) -> R<(ID3D11Device, ID3D11DeviceContex
 /// Windows.Graphics.Capture : renvoie l'image, son âge (100 ns), le nombre d'images reçues et l'âge de la première.
 /// Avec `full` (appli en plein écran au premier plan), la première image est toujours écartée : Windows
 /// peut la resservir telle qu'au moment où on est arrivé dans l'appli, même avec une heure récente.
-fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64, full: bool) -> R<(RgbaImage, i64, u32, i64)> {
+fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64, full: bool, cursor: bool) -> R<(RgbaImage, i64, u32, i64)> {
     let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
     let item: GraphicsCaptureItem = unsafe { interop.CreateForMonitor(hmon)? };
     let dxgi: IDXGIDevice = dev.cast()?;
     let rt: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
     let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&rt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item.Size()?)?;
     let session = pool.CreateCaptureSession(&item)?;
-    // sans cadre jaune ni curseur, si Windows le permet
+    // sans cadre jaune, et le pointeur seulement s'il est demandé, si Windows le permet
     let _ = session.SetIsBorderRequired(false);
-    let _ = session.SetIsCursorCaptureEnabled(false);
+    let _ = session.SetIsCursorCaptureEnabled(cursor);
     session.StartCapture()?;
 
     let t0 = Instant::now();
