@@ -40,7 +40,7 @@ use windows::{
                 Graphics::Capture::IGraphicsCaptureItemInterop,
             },
         },
-        UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect},
+        UI::WindowsAndMessaging::{GetClassNameW, GetCursorInfo, GetForegroundWindow, GetWindowRect, CURSORINFO, CURSOR_SHOWING},
     },
 };
 
@@ -100,6 +100,29 @@ fn fullscreen_on(hmon: HMONITOR) -> bool {
     }
 }
 
+/// Le pointeur de la souris, s'il est visible : sa position dans l'image de l'écran `hmon`.
+fn pointer_on(hmon: HMONITOR) -> Option<(i32, i32)> {
+    let mut ci = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe {
+        GetCursorInfo(&mut ci).ok()?;
+        if ci.flags != CURSOR_SHOWING || !GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            return None;
+        }
+    }
+    Some((ci.ptScreenPos.x - mi.rcMonitor.left, ci.ptScreenPos.y - mi.rcMonitor.top))
+}
+
+/// Les deux images montrent-elles le même écran, à part ce qui touche au pointeur placé en `p` ?
+fn same_but_pointer(a: &RgbaImage, b: &RgbaImage, p: (i32, i32)) -> bool {
+    const REACH: i32 = 128; // taille d'un grand pointeur, en pixels
+    let w = a.width().max(1) as usize;
+    a.dimensions() == b.dimensions()
+        && a.as_raw().chunks_exact(4).zip(b.as_raw().chunks_exact(4)).enumerate().all(|(i, (c, d))| {
+            c[..3] == d[..3] || (((i % w) as i32 - p.0).abs() <= REACH && ((i / w) as i32 - p.1).abs() <= REACH)
+        })
+}
+
 fn fresh_shot(hmon: HMONITOR, cursor: bool) -> R<RgbaImage> {
     let start = now_ticks();
     let full = fullscreen_on(hmon);
@@ -122,7 +145,13 @@ fn fresh_shot(hmon: HMONITOR, cursor: bool) -> R<RgbaImage> {
     }
     // pas d'image récente : on essaie la duplication du bureau
     drop((dev, ctx));
+    let pointer = if cursor { pointer_on(hmon) } else { None };
     match dda(hmon, start) {
+        // rien ne bougeait à l'écran : la première image était la bonne, et elle seule montre la souris
+        Ok((dimg, _)) if pointer.is_some_and(|p| same_but_pointer(&img, &dimg, p)) => {
+            log(&format!("capture: still screen (fullscreen: {full}), graphics capture confirmed by desktop duplication"));
+            Ok(img)
+        }
         Ok((dimg, dage)) if dimg.dimensions() == img.dimensions() => {
             log(&format!(
                 "capture: no fresh image (fullscreen: {full}), graphics capture {} ms old after {frames} frame(s), using desktop duplication ({} ms old)",
@@ -313,4 +342,24 @@ fn read(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, tex: &ID3D11Texture2D) ->
     }
     unsafe { ctx.Unmap(Some(&staging), 0) };
     RgbaImage::from_raw(w as u32, h as u32, out).ok_or(windows::core::Error::from(E_FAIL))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn still_screen_keeps_the_pointer() {
+        let screen = RgbaImage::from_fn(640, 480, |x, y| image::Rgba([x as u8, y as u8, 90, 255]));
+        let paint = |x0: u32, y0: u32| {
+            let mut m = screen.clone();
+            (0..32).for_each(|d| m.put_pixel(x0 + d, y0 + d, image::Rgba([255, 255, 255, 255])));
+            m
+        };
+        assert!(same_but_pointer(&screen, &screen, (300, 200))); // pointeur sur un autre écran
+        assert!(same_but_pointer(&paint(300, 200), &screen, (300, 200)));
+        assert!(!same_but_pointer(&paint(300, 200), &screen, (20, 20))); // autre chose a changé
+        assert!(!same_but_pointer(&paint(0, 0), &paint(600, 440), (0, 0)));
+        assert!(!same_but_pointer(&screen, &RgbaImage::new(640, 479), (0, 0)));
+    }
 }
