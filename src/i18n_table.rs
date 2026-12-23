@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 904] = [
+pub static TABLE: [[&str; 5]; 903] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -900,7 +900,6 @@ pub static TABLE: [[&str; 5]; 904] = [
     ["Désinstaller…", "Uninstall…", "Desinstalar…", "Deinstallieren…", "卸载…"],
     ["Suppression…", "Deleting…", "Eliminando…", "Wird gelöscht…", "正在删除…"],
     ["Shirokap a été désinstallé", "Shirokap has been uninstalled", "Shirokap se ha desinstalado", "Shirokap wurde deinstalliert", "Shirokap 已卸载"],
-    ["Le programme est dans la corbeille.", "The program is in the Recycle Bin.", "El programa está en la papelera.", "Das Programm liegt im Papierkorb.", "程序已移到回收站。"],
     ["Il ne reste que le programme lui-même à supprimer.", "Only the program itself is left to delete.", "Solo queda por eliminar el programa.", "Nur das Programm selbst muss noch gelöscht werden.", "只剩程序文件本身需要删除。"],
     ["Ferme cette fenêtre, puis supprime ce fichier.", "Close this window, then delete this file.", "Cierra esta ventana y luego elimina este archivo.", "Schließe dieses Fenster und lösche dann diese Datei.", "关闭此窗口，然后删除此文件。"],
     ["Le démarrage en administrateur est toujours là", "The administrator start is still there", "El inicio como administrador sigue ahí", "Der Start als Administrator ist noch da", "管理员启动仍然存在"],

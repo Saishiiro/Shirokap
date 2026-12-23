@@ -214,10 +214,9 @@ impl UninstallWin {
     /// Version portable : c'est fini. Dit ce qu'il reste, s'il reste quelque chose.
     fn goodbye(&self, ui: &mut egui::Ui) {
         let Some(left) = &self.left else { return };
-        let sub = if left.exe { tr("Il ne reste que le programme lui-même à supprimer.") } else { tr("Le programme est dans la corbeille.") };
-        page_head(ui, icons::CHECK, tr("Shirokap a été désinstallé"), sub);
+        page_head(ui, icons::CHECK, tr("Shirokap a été désinstallé"), tr("Il ne reste que le programme lui-même à supprimer."));
         group(ui, "", |ui, rows| {
-            if let (true, Some(exe)) = (left.exe, self_exe()) {
+            if let Some(exe) = self_exe() {
                 let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 row(ui, rows, &name, tr("Ferme cette fenêtre, puis supprime ce fichier."), |ui| {
                     if pill(ui, icons::FOLDER_OPEN, tr("Afficher dans le dossier")).clicked() {

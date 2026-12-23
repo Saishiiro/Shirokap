@@ -175,20 +175,17 @@ pub fn end(code: i32) -> ! {
     std::process::exit(code)
 }
 
-/// Ce qui n'a pas pu être enlevé.
-#[derive(Default)]
+/// Ce qui n'a pas pu être enlevé (l'exe portable reste toujours : Windows ne laisse pas un programme se
+/// supprimer lui-même, la fenêtre propose de l'afficher).
 pub struct Left {
     pub files: bool,
     pub task: bool,
-    pub exe: bool,
 }
 
-/// Version portable, une fois Shirokap fermé : son démarrage avec Windows, ce qui a été coché, puis l'exe
-/// lui-même, mis à la corbeille. Bloquant (Windows peut demander une confirmation).
+/// Version portable, une fois Shirokap fermé : son démarrage avec Windows, puis ce qui a été coché.
+/// Bloquant (Windows peut demander une confirmation).
 pub fn remove_portable(mask: u32) -> Left {
-    let task = !forget_autostart();
-    let files = mask != 0 && !clean(mask);
-    Left { files, task, exe: self_exe().is_none_or(|p| trash::delete(&p).is_err()) }
+    Left { task: !forget_autostart(), files: mask != 0 && !clean(mask) }
 }
 
 #[cfg(test)]

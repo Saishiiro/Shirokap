@@ -114,7 +114,7 @@ src/
     form.rs      settings rows, switches, fields, buttons
     welcome.rs   welcome screen
     keywin.rs    "Shortcut" window opened from the tray (modern style)
-    uninstall_win.rs uninstall window, opened by the uninstaller (installer/Shirokap.iss)
+    uninstall_win.rs uninstall window, opened by the uninstaller (installer/Shirokap.iss) or from the settings
     video_set.rs Settings > Video page (engine, replay, quality, capture, notification)
     vplayer.rs   video playback controls in the viewer
     home.rs      "Gallery" page: breathing or still logo, a button per tab
@@ -259,7 +259,7 @@ src/
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil
     keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
-    uninstall_win.rs fenêtre de désinstallation, ouverte par le désinstallateur (installer/Shirokap.iss)
+    uninstall_win.rs fenêtre de désinstallation, ouverte par le désinstallateur (installer/Shirokap.iss) ou depuis les paramètres
     video_set.rs page Paramètres > Vidéo (moteur, replay, qualité, capture, notification)
     vplayer.rs   commandes de lecture des vidéos dans la visionneuse
     home.rs      page « Galerie » : logo qui respire ou fixe, un bouton par onglet

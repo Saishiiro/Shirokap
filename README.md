@@ -89,7 +89,7 @@ Tray icon: left click = gallery, middle click = capture, right click = menu (mod
 | Log | `%LOCALAPPDATA%\Shirokap\data\logs\shirokap.log` |
 | Video engine (once video is on) | `%LOCALAPPDATA%\Shirokap\data\obs-…` |
 
-**Uninstalling:** the *Uninstall* button of Windows opens a window that lets you choose what to delete with the program (settings and favorites, thumbnails and logs, video engine). Nothing is ticked at first, and your captures, GIFs, videos and clips are never deleted.
+**Uninstalling:** the *Uninstall* button of Windows (or *Settings > System*) opens a window that lets you choose what to delete with the program (settings and favorites, thumbnails and logs, video engine). Nothing is ticked at first, and your captures, GIFs, videos and clips are never deleted.
 
 ### Troubleshooting
 
@@ -109,7 +109,7 @@ Open **Settings > System > Troubleshooting > Open the log**. It contains errors 
 
 For anything truly confidential, stop the recording and turn the replay buffer off first (from the tray).
 
-**Portable version:** settings are stored in your user folder (see the table above), not next to the exe. To remove it, turn off *Start with Windows*, quit Shirokap from the tray, then delete the exe and, if you like, the two `Shirokap` folders of the table.
+**Portable version:** settings are stored in your user folder (see the table above), not next to the exe. To remove it, use *Settings > System > Uninstall Shirokap*, then delete the exe.
 
 ### Build and contribute
 
@@ -200,7 +200,7 @@ Icône du tray : clic gauche = galerie, clic molette = capture, clic droit = men
 | Journal | `%LOCALAPPDATA%\Shirokap\data\logs\shirokap.log` |
 | Moteur vidéo (une fois la vidéo activée) | `%LOCALAPPDATA%\Shirokap\data\obs-…` |
 
-**Désinstaller :** le bouton *Désinstaller* de Windows ouvre une fenêtre où tu choisis ce que tu supprimes avec le programme (réglages et favoris, miniatures et journaux, moteur vidéo). Rien n'est coché au départ, et tes captures, GIF, vidéos et clips ne sont jamais supprimés.
+**Désinstaller :** le bouton *Désinstaller* de Windows (ou *Paramètres > Système*) ouvre une fenêtre où tu choisis ce que tu supprimes avec le programme (réglages et favoris, miniatures et journaux, moteur vidéo). Rien n'est coché au départ, et tes captures, GIF, vidéos et clips ne sont jamais supprimés.
 
 ### En cas de problème
 
@@ -220,7 +220,7 @@ Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient l
 
 Pour quelque chose de vraiment confidentiel, arrête d'abord l'enregistrement et coupe le replay buffer (depuis le tray).
 
-**Version portable :** les réglages sont rangés dans ton dossier utilisateur (voir le tableau ci-dessus), pas à côté de l'exe. Pour l'enlever, désactive *Lancer avec Windows*, quitte Shirokap depuis le tray, puis supprime l'exe et, si tu veux, les deux dossiers `Shirokap` du tableau.
+**Version portable :** les réglages sont rangés dans ton dossier utilisateur (voir le tableau ci-dessus), pas à côté de l'exe. Pour l'enlever, passe par *Paramètres > Système > Désinstaller Shirokap*, puis supprime l'exe.
 
 ### Compiler le projet et y contribuer
 
