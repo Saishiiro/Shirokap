@@ -50,7 +50,8 @@ src/
   main.rs        entry point: daemon, gallery, region, pin, preview or GIF recording depending on the arguments
   daemon.rs      tray icon, global hotkeys, captures
   common.rs      configuration, image saving, log, hotkey availability check, startup (registry or administrator task)
-  capture.rs     screen capture (Windows.Graphics.Capture, desktop duplication as a fallback)
+  capture.rs     screen capture (Windows.Graphics.Capture; desktop duplication first in full-screen games, and as a fallback)
+  pointer.rs     mouse pointer drawn on GIFs and on captures that do not have it
   ocr.rs         text recognition of an image (Windows.Media.Ocr, offline)
   region.rs      region capture, to a file, the clipboard, text or a GIF (fullscreen window on the chosen screen)
   gif.rs         GIF recording of a region (bar, red frame, pause, frame grabbing and encoding)
@@ -192,7 +193,8 @@ src/
   main.rs        point d'entrée : démon, galerie, zone, épingle, aperçu ou enregistrement GIF selon les arguments
   daemon.rs      icône du tray, raccourcis globaux, captures
   common.rs      configuration, enregistrement des images, journal, vérification des raccourcis, démarrage (registre ou tâche en administrateur)
-  capture.rs     capture d'écran (Windows.Graphics.Capture, duplication du bureau en secours)
+  capture.rs     capture d'écran (Windows.Graphics.Capture ; duplication du bureau d'abord dans un jeu en plein écran, et en secours)
+  pointer.rs     pointeur de la souris dessiné sur les GIF et sur les captures qui ne l'ont pas
   ocr.rs         reconnaissance du texte d'une image (Windows.Media.Ocr, hors ligne)
   region.rs      capture de zone, vers un fichier, le presse-papiers, du texte ou un GIF (fenêtre plein écran sur l'écran choisi)
   gif.rs         enregistrement d'une zone en GIF (barre, cadre rouge, pause, prise et écriture des images)
