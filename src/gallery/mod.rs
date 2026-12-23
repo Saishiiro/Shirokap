@@ -25,6 +25,7 @@ mod palette;
 pub(crate) mod hotkeys;
 mod settings;
 pub(crate) mod ui_kit;
+mod uninstall_win;
 mod views;
 mod home;
 mod quick;
@@ -223,6 +224,11 @@ struct App {
 /// Fenêtre « Raccourci » ouverte depuis le menu du tray (voir keywin.rs).
 pub fn run_hotkey(idx: usize) {
     keywin::run(idx);
+}
+
+/// Fenêtre de désinstallation : renvoie le code de sortie lu par le désinstallateur.
+pub fn run_uninstall() -> i32 {
+    uninstall_win::run()
 }
 
 /// `edit` : capture à ouvrir directement dans l'éditeur (depuis l'aperçu flottant).

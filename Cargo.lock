@@ -3545,7 +3545,7 @@ dependencies = [
 
 [[package]]
 name = "shirokap"
-version = "1.5.6"
+version = "1.6.0"
 dependencies = [
  "ab_glyph",
  "arboard",

@@ -166,6 +166,19 @@ fn lock_instance() -> Option<isize> {
     None
 }
 
+/// Un Shirokap tourne-t-il (dans le tray) ?
+pub fn is_running() -> bool {
+    use windows_sys::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    unsafe {
+        let h = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, lock_name().as_ptr());
+        if !h.is_null() {
+            CloseHandle(h);
+            return true;
+        }
+        GetLastError() == 5 // ERROR_ACCESS_DENIED : il existe, pris par un Shirokap en administrateur
+    }
+}
+
 /// Passe la main à un Shirokap en administrateur lancé par la tâche planifiée : rend le verrou, lance
 /// la tâche et attend que le nouveau le reprenne. false (verrou repris) s'il n'a pas démarré.
 fn hand_over_elevated(lock: &mut isize) -> bool {

@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 877] = [
+pub static TABLE: [[&str; 5]; 892] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -880,4 +880,19 @@ pub static TABLE: [[&str; 5]; 877] = [
     ["Montrer la souris sur les captures", "Show the mouse pointer in captures", "Mostrar el puntero en las capturas", "Mauszeiger auf Aufnahmen zeigen", "在截图中显示鼠标指针"],
     ["Le pointeur apparaît sur les captures de l'écran, de la fenêtre active et de la dernière zone. Jamais sur une zone que tu choisis à la souris.", "The pointer shows in captures of the screen, the active window and the last region. Never in a region you select with the mouse.", "El puntero aparece en las capturas de la pantalla, de la ventana activa y de la última zona. Nunca en una zona que eliges con el ratón.", "Der Mauszeiger erscheint auf Aufnahmen des Bildschirms, des aktiven Fensters und des letzten Bereichs. Nie auf einem Bereich, den du mit der Maus auswählst.", "截取屏幕、活动窗口和上一个区域时会显示鼠标指针；用鼠标选择的区域中不会显示。"],
     ["Relire le dossier des captures (Ctrl+R)", "Read the captures folder again (Ctrl+R)", "Volver a leer la carpeta de capturas (Ctrl+R)", "Aufnahmeordner neu einlesen (Strg+R)", "重新读取截图文件夹（Ctrl+R）"],
+    ["Désinstaller Shirokap", "Uninstall Shirokap", "Desinstalar Shirokap", "Shirokap deinstallieren", "卸载 Shirokap"],
+    ["Le programme va être enlevé de ce PC. Coche ce que tu veux supprimer en plus.", "The program will be removed from this PC. Tick what you also want to delete.", "El programa se quitará de este PC. Marca lo que también quieras eliminar.", "Das Programm wird von diesem PC entfernt. Hake an, was zusätzlich gelöscht werden soll.", "程序将从此电脑中移除。勾选还要一并删除的内容。"],
+    ["Supprimer aussi", "Also delete", "Eliminar también", "Auch löschen", "同时删除"],
+    ["Réglages et favoris", "Settings and favorites", "Ajustes y favoritos", "Einstellungen und Favoriten", "设置和收藏"],
+    ["Miniatures et journaux", "Thumbnails and logs", "Miniaturas y registros", "Vorschaubilder und Protokolle", "缩略图和日志"],
+    ["Des fichiers de travail, que Shirokap recrée tout seul.", "Working files that Shirokap creates again by itself.", "Archivos de trabajo que Shirokap vuelve a crear solo.", "Arbeitsdateien, die Shirokap von selbst neu anlegt.", "工作文件，Shirokap 会自动重新创建。"],
+    ["Le moteur d'OBS, téléchargé quand tu as activé la vidéo.", "The OBS engine, downloaded when you turned video on.", "El motor de OBS, descargado al activar el vídeo.", "Die OBS-Engine, heruntergeladen, als du Video eingeschaltet hast.", "OBS 引擎，在你开启视频时下载。"],
+    ["Tout supprimer", "Delete everything", "Eliminar todo", "Alles löschen", "全部删除"],
+    ["Tes captures, GIF, vidéos et clips sont gardés", "Your captures, GIFs, videos and clips are kept", "Tus capturas, GIF, vídeos y clips se conservan", "Deine Aufnahmen, GIFs, Videos und Clips bleiben erhalten", "你的截图、GIF、视频和片段会保留"],
+    ["Ils restent dans leur dossier, quoi que tu coches.", "They stay in their folder, whatever you tick.", "Permanecen en su carpeta, marques lo que marques.", "Sie bleiben in ihrem Ordner, egal was du anhakst.", "无论勾选什么，它们都会留在原文件夹中。"],
+    ["Fermeture de Shirokap…", "Closing Shirokap…", "Cerrando Shirokap…", "Shirokap wird geschlossen…", "正在关闭 Shirokap…"],
+    ["Désinstaller et supprimer {0}", "Uninstall and delete {0}", "Desinstalar y eliminar {0}", "Deinstallieren und {0} löschen", "卸载并删除 {0}"],
+    ["Désinstaller", "Uninstall", "Desinstalar", "Deinstallieren", "卸载"],
+    ["Moteur vidéo", "Video engine", "Motor de vídeo", "Video-Engine", "视频引擎"],
+    ["Garde-les si tu comptes réinstaller Shirokap.", "Keep them if you plan to reinstall Shirokap.", "Consérvalos si piensas reinstalar Shirokap.", "Behalte sie, wenn du Shirokap wieder installieren willst.", "如果打算重新安装 Shirokap，请保留。"],
 ];

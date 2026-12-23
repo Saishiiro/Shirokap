@@ -90,6 +90,7 @@ src/
   watched.rs     windows never to film: is one of them in front right now?
   motion.rs      "Turn off animations": durations and progress of every animation, instant when turned off
   trayui.rs      modern tray menu (window drawn by the app)
+  uninstall.rs   what Shirokap leaves on the PC, and its removal when uninstalling (known files only)
   keydlg.rs      native Windows "Shortcut" window (system-style tray menu)
   editor.rs      annotation editor
   annot.rs       annotations shared by both editors: what is drawn, its rendering on pixels and on screen, tool buttons
@@ -113,6 +114,7 @@ src/
     form.rs      settings rows, switches, fields, buttons
     welcome.rs   welcome screen
     keywin.rs    "Shortcut" window opened from the tray (modern style)
+    uninstall_win.rs uninstall window, opened by the uninstaller (installer/Shirokap.iss)
     video_set.rs Settings > Video page (engine, replay, quality, capture, notification)
     vplayer.rs   video playback controls in the viewer
     home.rs      "Gallery" page: breathing or still logo, a button per tab
@@ -233,6 +235,7 @@ src/
   watched.rs     fenêtres à ne jamais filmer : l'une d'elles est-elle devant en ce moment ?
   motion.rs      « Désactiver les animations » : durées et avancement de chaque animation, immédiats une fois désactivées
   trayui.rs      menu moderne de l'icône du tray (fenêtre dessinée par l'appli)
+  uninstall.rs   ce que Shirokap laisse sur le PC, et sa suppression quand on le désinstalle (fichiers connus seulement)
   keydlg.rs      fenêtre Windows « Raccourci » (menu du tray en style système)
   editor.rs      éditeur d'annotations
   annot.rs       annotations communes aux deux éditeurs : ce qu'on dessine, son rendu sur les pixels et à l'écran, boutons d'outils
@@ -256,6 +259,7 @@ src/
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil
     keywin.rs    fenêtre « Raccourci » ouverte depuis le tray (style moderne)
+    uninstall_win.rs fenêtre de désinstallation, ouverte par le désinstallateur (installer/Shirokap.iss)
     video_set.rs page Paramètres > Vidéo (moteur, replay, qualité, capture, notification)
     vplayer.rs   commandes de lecture des vidéos dans la visionneuse
     home.rs      page « Galerie » : logo qui respire ou fixe, un bouton par onglet

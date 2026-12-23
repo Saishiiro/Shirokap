@@ -4,6 +4,11 @@
 
 ## English
 
+### 1.6.0 — in progress
+
+- **A real uninstall window** (installed version): the *Uninstall* button of Windows now opens a window in the colors of the app. It shows what Shirokap leaves on the PC, with its size, and lets you delete it too: settings and favorites, thumbnails and logs, video engine. Nothing is ticked at first, *Cancel* changes nothing, and captures, GIFs, videos and clips are never deleted.
+- Uninstalling now closes Shirokap the way *Quit* does: a recording in progress is saved.
+
 ### 1.5.6 — December 2026
 
 - **Video presets are always sharp**: Light, Standard and Quality now only differ by picture size and images per second; the sharpness is always "High" at least (Light and Standard were lower). Files are heavier in return. Custom settings already chosen do not change.
@@ -388,6 +393,11 @@ First stable release.
 ---
 
 ## Français
+
+### 1.6.0 — en cours
+
+- **Une vraie fenêtre de désinstallation** (version installée) : le bouton *Désinstaller* de Windows ouvre maintenant une fenêtre aux couleurs de l'appli. Elle montre ce que Shirokap laisse sur le PC, avec la place prise, et permet de le supprimer aussi : réglages et favoris, miniatures et journaux, moteur vidéo. Rien n'est coché au départ, *Annuler* ne change rien, et les captures, GIF, vidéos et clips ne sont jamais supprimés.
+- La désinstallation ferme maintenant Shirokap comme avec *Quitter* : un enregistrement en cours est gardé.
 
 ### 1.5.6 — décembre 2026
 
