@@ -1,11 +1,12 @@
 //! Désinstallation : ce que Shirokap garde sur le PC, en trois parties (réglages, fichiers de travail, moteur
-//! vidéo), et leur suppression. Le désinstallateur ouvre la fenêtre `gallery::uninstall_win`, qui répond par
-//! un code de sortie, arrête Shirokap, puis relance l'exe avec `--uninstall-clean` pour supprimer ce qui a
-//! été coché.
+//! vidéo), et leur suppression.
+//! - version installée : le désinstallateur ouvre la fenêtre `gallery::uninstall_win`, qui répond par un code
+//!   de sortie, arrête Shirokap, puis relance l'exe avec `--uninstall-clean` pour supprimer ce qui a été coché ;
+//! - version portable : la même fenêtre, ouverte depuis les paramètres, fait tout elle-même (`remove_portable`).
 //!
 //! Seuls les fichiers connus de Shirokap sont supprimés, un par un, jamais un dossier « en entier » : un
 //! fichier que quelqu'un aurait rangé là reste. Les captures ne sont jamais touchées.
-use crate::common::{config_path, data_local_dir, Config};
+use crate::common::{config_path, data_local_dir, forget_autostart, self_exe, Config};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -129,6 +130,44 @@ fn clean_in(d: &Dirs, mask: u32, keep: &Path, patience: Duration) -> bool {
 pub fn clean(mask: u32) -> bool {
     let keep = Config::load().save_dir;
     clean_in(&dirs(), mask, Path::new(&keep), Duration::from_secs(10))
+}
+
+/// Le désinstallateur posé à côté de l'exe par l'installateur, ou rien : version portable.
+fn uninstaller() -> Option<PathBuf> {
+    let dir = self_exe()?.parent()?.to_path_buf();
+    fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| {
+        let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        name.starts_with("unins") && name.ends_with(".exe")
+    })
+}
+
+/// Ouvre la fenêtre de désinstallation depuis l'appli.
+pub fn open() {
+    crate::common::allow_foreground();
+    let done = match (uninstaller(), self_exe()) {
+        (Some(u), _) => std::process::Command::new(u).args(["/SILENT", "/MENU"]).spawn(),
+        (None, Some(me)) => std::process::Command::new(me).arg("--uninstall-portable").spawn(),
+        _ => return,
+    };
+    if let Err(e) = done {
+        crate::common::log(&format!("the uninstall window could not start: {e}"));
+    }
+}
+
+/// Ce qui n'a pas pu être enlevé.
+#[derive(Default)]
+pub struct Left {
+    pub files: bool,
+    pub task: bool,
+    pub exe: bool,
+}
+
+/// Version portable, une fois Shirokap fermé : son démarrage avec Windows, ce qui a été coché, puis l'exe
+/// lui-même, mis à la corbeille. Bloquant (Windows peut demander une confirmation).
+pub fn remove_portable(mask: u32) -> Left {
+    let task = !forget_autostart();
+    let files = mask != 0 && !clean(mask);
+    Left { files, task, exe: self_exe().is_none_or(|p| trash::delete(&p).is_err()) }
 }
 
 #[cfg(test)]

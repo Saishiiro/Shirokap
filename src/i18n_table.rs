@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 892] = [
+pub static TABLE: [[&str; 5]; 904] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -895,4 +895,16 @@ pub static TABLE: [[&str; 5]; 892] = [
     ["Désinstaller", "Uninstall", "Desinstalar", "Deinstallieren", "卸载"],
     ["Moteur vidéo", "Video engine", "Motor de vídeo", "Video-Engine", "视频引擎"],
     ["Garde-les si tu comptes réinstaller Shirokap.", "Keep them if you plan to reinstall Shirokap.", "Consérvalos si piensas reinstalar Shirokap.", "Behalte sie, wenn du Shirokap wieder installieren willst.", "如果打算重新安装 Shirokap，请保留。"],
+    ["Désinstallation", "Uninstall", "Desinstalación", "Deinstallation", "卸载程序"],
+    ["Ouvre une fenêtre où tu choisis ce que tu supprimes. Rien n'est enlevé avant ta confirmation.", "Opens a window where you choose what to delete. Nothing is removed before you confirm.", "Abre una ventana donde eliges qué eliminar. No se quita nada antes de que confirmes.", "Öffnet ein Fenster, in dem du wählst, was gelöscht wird. Vor deiner Bestätigung wird nichts entfernt.", "打开一个窗口，由你选择要删除的内容。在你确认之前不会移除任何内容。"],
+    ["Désinstaller…", "Uninstall…", "Desinstalar…", "Deinstallieren…", "卸载…"],
+    ["Suppression…", "Deleting…", "Eliminando…", "Wird gelöscht…", "正在删除…"],
+    ["Shirokap a été désinstallé", "Shirokap has been uninstalled", "Shirokap se ha desinstalado", "Shirokap wurde deinstalliert", "Shirokap 已卸载"],
+    ["Le programme est dans la corbeille.", "The program is in the Recycle Bin.", "El programa está en la papelera.", "Das Programm liegt im Papierkorb.", "程序已移到回收站。"],
+    ["Il ne reste que le programme lui-même à supprimer.", "Only the program itself is left to delete.", "Solo queda por eliminar el programa.", "Nur das Programm selbst muss noch gelöscht werden.", "只剩程序文件本身需要删除。"],
+    ["Ferme cette fenêtre, puis supprime ce fichier.", "Close this window, then delete this file.", "Cierra esta ventana y luego elimina este archivo.", "Schließe dieses Fenster und lösche dann diese Datei.", "关闭此窗口，然后删除此文件。"],
+    ["Le démarrage en administrateur est toujours là", "The administrator start is still there", "El inicio como administrador sigue ahí", "Der Start als Administrator ist noch da", "管理员启动仍然存在"],
+    ["Windows n'a pas confirmé son retrait. Tu peux supprimer la tâche « Shirokap » dans le Planificateur de tâches.", "Windows did not confirm its removal. You can delete the \"Shirokap\" task in Task Scheduler.", "Windows no confirmó su eliminación. Puedes borrar la tarea «Shirokap» en el Programador de tareas.", "Windows hat das Entfernen nicht bestätigt. Du kannst die Aufgabe „Shirokap“ in der Aufgabenplanung löschen.", "Windows 未确认移除。你可以在任务计划程序中删除“Shirokap”任务。"],
+    ["Quelques fichiers étaient encore utilisés", "A few files were still in use", "Algunos archivos seguían en uso", "Einige Dateien waren noch in Benutzung", "部分文件仍在使用中"],
+    ["Tu peux les supprimer après un redémarrage, dans ces dossiers :", "You can delete them after a restart, in these folders:", "Puedes eliminarlos después de reiniciar, en estas carpetas:", "Du kannst sie nach einem Neustart in diesen Ordnern löschen:", "重启后可在以下文件夹中删除它们："],
 ];

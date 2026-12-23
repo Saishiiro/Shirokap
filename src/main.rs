@@ -68,7 +68,8 @@ fn main() {
     let gif_pos = a.iter().position(|x| x == "--gif");
     let pin_pos = a.iter().position(|x| x == "--pin");
     let gui = a.iter().any(|x| x == "--gui");
-    let leave = a.iter().any(|x| x == "--uninstall");
+    let portable = a.iter().any(|x| x == "--uninstall-portable");
+    let leave = portable || a.iter().any(|x| x == "--uninstall");
     let menu_pos = a.iter().position(|x| x == "--menu");
     let hotkey_pos = a.iter().position(|x| x == "--hotkey");
     let preview_pos = a.iter().position(|x| x == "--preview");
@@ -132,7 +133,7 @@ fn main() {
     } else if let Some(i) = video_pos {
         video::run_test(arg(i), 10); // test du moteur vidéo (lancé par la copie posée à côté d'OBS)
     } else if leave {
-        std::process::exit(gallery::run_uninstall()); // fenêtre ouverte par le désinstallateur, qui lit sa réponse
+        std::process::exit(gallery::run_uninstall(portable)); // version installée : le désinstallateur lit sa réponse
     } else if gui {
         let edit = a.iter().position(|x| x == "--edit").map(arg);
         // paramètres ouverts sur la page Système ou Vidéo

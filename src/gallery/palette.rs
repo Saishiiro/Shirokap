@@ -266,6 +266,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::System, "Dépannage", "Journal", "log"),
     (SetCat::System, "À propos", "Code source", ""),
     (SetCat::System, "À propos", "Licences", ""),
+    (SetCat::System, "Désinstallation", "Désinstaller Shirokap", "uninstall remove"),
 ];
 
 /// Clé d'une commande, pour se souvenir des dernières lancées (rien pour celles qui changent de sens

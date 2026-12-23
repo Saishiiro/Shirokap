@@ -226,9 +226,10 @@ pub fn run_hotkey(idx: usize) {
     keywin::run(idx);
 }
 
-/// Fenêtre de désinstallation : renvoie le code de sortie lu par le désinstallateur.
-pub fn run_uninstall() -> i32 {
-    uninstall_win::run()
+/// Fenêtre de désinstallation : renvoie le code de sortie lu par le désinstallateur. `portable` : elle fait
+/// tout elle-même.
+pub fn run_uninstall(portable: bool) -> i32 {
+    uninstall_win::run(portable)
 }
 
 /// `edit` : capture à ouvrir directement dans l'éditeur (depuis l'aperçu flottant).

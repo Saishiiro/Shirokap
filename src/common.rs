@@ -1265,6 +1265,37 @@ pub fn set_run_key(on: bool) {
     }
 }
 
+/// Programme que lance la clé « Run ».
+fn run_key_target() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (w(RUN_KEY.trim_start_matches("HKCU\\")), w("Shirokap"));
+    let mut buf = [0u16; 1024];
+    let mut len = size_of_val(&buf) as u32; // en octets
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as _, &mut len) };
+    (r == 0).then(|| String::from_utf16_lossy(&buf[..buf.iter().position(|c| *c == 0).unwrap_or(buf.len())]))
+}
+
+/// Ce chemin mène-t-il à un AUTRE Shirokap que celui-ci, encore là ?
+fn other_shirokap(target: &str) -> bool {
+    let t = Path::new(target.trim().trim_matches('"'));
+    let norm = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase();
+    t.exists() && self_exe().is_some_and(|me| norm(t) != norm(&me))
+}
+
+/// Désinstallation de la version portable : ne plus lancer CET exe avec Windows (clé « Run » et tâche en
+/// administrateur, que Windows demande de confirmer). Le démarrage d'un autre Shirokap ne change pas.
+/// Renvoie faux si la tâche est toujours là. Bloquant.
+pub fn forget_autostart() -> bool {
+    if run_key_target().is_some_and(|t| !other_shirokap(&t)) {
+        set_run_key(false);
+    }
+    if !admin_task_exists() || admin_task_target().is_some_and(|t| other_shirokap(&t)) {
+        return true;
+    }
+    run_elevated("schtasks", &format!("/Delete /TN {ADMIN_TASK} /F")) == Ok(0)
+}
+
 // ---------- démarrage en administrateur (tâche planifiée) ----------
 /// Nom de la tâche planifiée qui lance Shirokap en administrateur à l'ouverture de session.
 const ADMIN_TASK: &str = "Shirokap";

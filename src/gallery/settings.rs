@@ -837,6 +837,13 @@ impl App {
                 },
             );
         });
+        group(ui, tr("Désinstallation"), |ui, rows| {
+            row(ui, rows, tr("Désinstaller Shirokap"), tr("Ouvre une fenêtre où tu choisis ce que tu supprimes. Rien n'est enlevé avant ta confirmation."), |ui| {
+                if pill(ui, icons::TRASH, tr("Désinstaller…")).clicked() {
+                    crate::uninstall::open();
+                }
+            });
+        });
         self.reset_row(ui, SetCat::System);
     }
 
