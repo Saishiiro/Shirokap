@@ -839,6 +839,13 @@ pub(crate) fn exe_of(pid: u32) -> Option<String> {
     }
 }
 
+/// Nom de la classe d'une fenêtre.
+fn class_of(h: *mut c_void) -> String {
+    let mut buf = [0u16; 128];
+    let n = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW(h, buf.as_mut_ptr(), buf.len() as i32) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
 /// Fenêtres visibles des autres processus Shirokap (galerie, zone, captures épinglées…).
 struct Scan {
     me: String,
@@ -855,7 +862,9 @@ unsafe extern "system" fn scan_window(h: *mut c_void, lp: isize) -> i32 {
     if pid != 0 && pid != s.my_pid && IsWindowVisible(h) != 0 {
         let (me, now) = (s.me.clone(), s.now.clone());
         let ours = *s.ours.entry(pid).or_insert_with(|| exe_of(pid).is_some_and(|e| e == me || e == now));
-        if ours {
+        // sauf la fenêtre invisible qui réveille les autres (winit) : sans elle, une fenêtre qui finit un
+        // travail avant de se fermer restait figée
+        if ours && !class_of(h).ends_with("Thread Event Target") {
             s.wins.push(h);
         }
     }
