@@ -154,6 +154,27 @@ pub fn open() {
     }
 }
 
+/// Ferme Shirokap comme avec « Quitter » (un enregistrement en cours est gardé) et attend qu'il soit parti,
+/// 30 s au plus. Bloquant.
+pub fn close_app() {
+    if !crate::daemon::is_running() {
+        return;
+    }
+    crate::common::send_to_daemon("quit");
+    let end = Instant::now() + Duration::from_secs(30);
+    while crate::daemon::is_running() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Termine ce programme sur-le-champ avec ce code, de n'importe quel fil : la fenêtre n'a plus rien à écrire,
+/// et sans événement (souris immobile) elle pouvait rester ouverte.
+pub fn end(code: i32) -> ! {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    unsafe { TerminateProcess(GetCurrentProcess(), code as u32) };
+    std::process::exit(code)
+}
+
 /// Ce qui n'a pas pu être enlevé.
 #[derive(Default)]
 pub struct Left {

@@ -4,7 +4,7 @@
 //! (`--uninstall-portable`) : pas de désinstallateur, elle fait le travail et dit ce qu'il reste.
 use super::*;
 use crate::uninstall::{Left, CANCEL, ENGINE, GO, SETTINGS, WORK};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::mpsc;
 
 /// Largeur de la fenêtre ; sa hauteur suit le contenu.
 const WIDTH: f32 = 640.0;
@@ -26,19 +26,21 @@ struct UninstallWin {
     hwnd: isize,
     looked: bool,
     fronted: u8,
-    answer: std::sync::Arc<AtomicI32>,
-    fitted: f32,              // hauteur demandée pour la fenêtre
-    closing: Option<Instant>, // on a confirmé : Shirokap se ferme (depuis quand)
-    leave: bool, // Shirokap est fermé : cette fenêtre peut partir aussi
+    fitted: f32, // hauteur demandée pour la fenêtre
     portable: bool,
-    work: Option<std::sync::mpsc::Receiver<Left>>, // portable : suppression en cours
-    left: Option<Left>,                            // portable : c'est fini, et ce qu'il reste
+    work: Option<mpsc::Receiver<Step>>, // on a confirmé : fermeture de Shirokap, puis suppression
+    removing: bool,                     // … on en est à la suppression
+    left: Option<Left>,                 // portable : c'est fini, et ce qu'il reste
+}
+
+/// Où en est la désinstallation de la version portable.
+enum Step {
+    Removing,
+    Done(Left),
 }
 
 /// Ouvre la fenêtre et renvoie le code de sortie.
 pub fn run(portable: bool) -> i32 {
-    let answer = std::sync::Arc::new(AtomicI32::new(CANCEL));
-    let reply = answer.clone();
     let parts: Vec<Part> = [
         (SETTINGS, "Réglages et favoris", "Garde-les si tu comptes réinstaller Shirokap.", "%APPDATA%\\Shirokap"),
         (WORK, "Miniatures et journaux", "Des fichiers de travail, que Shirokap recrée tout seul.", "%LOCALAPPDATA%\\Shirokap"),
@@ -72,11 +74,11 @@ pub fn run(portable: bool) -> i32 {
             let cfg = Config::load();
             install_fonts(&cc.egui_ctx);
             apply_style(&cc.egui_ctx, &cfg);
-            Ok(Box::new(UninstallWin { cfg, parts, hwnd, looked: false, fronted: 0, answer: reply, fitted: 0.0, closing: None, leave: false, portable, work: None, left: None }))
+            Ok(Box::new(UninstallWin { cfg, parts, hwnd, looked: false, fronted: 0, fitted: 0.0, portable, work: None, removing: false, left: None }))
         }),
     );
     match shown {
-        Ok(()) => answer.load(Ordering::Acquire),
+        Ok(()) => CANCEL, // confirmée, elle ne passe pas par ici (voir `confirm`)
         Err(e) => {
             log(&format!("the uninstall window could not open: {e}"));
             1
@@ -110,24 +112,31 @@ fn tick(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 }
 
 impl UninstallWin {
-    fn mask(&self) -> u32 {
-        self.parts.iter().filter(|p| p.on).map(|p| p.bit).sum()
-    }
-
-    fn confirm(&mut self) {
-        self.answer.store(GO + self.mask() as i32, Ordering::Release);
-        self.closing = Some(Instant::now());
-        // Shirokap se ferme comme avec « Quitter » : un enregistrement en cours est gardé
-        if crate::daemon::is_running() {
-            crate::common::send_to_daemon("quit");
-        }
+    /// On y va, dans un fil à part : fermer Shirokap, puis rendre la main au désinstallateur avec la réponse,
+    /// ou tout faire ici (version portable).
+    fn confirm(&mut self, ctx: &egui::Context) {
+        let mask: u32 = self.parts.iter().filter(|p| p.on).map(|p| p.bit).sum();
+        let (tx, rx) = mpsc::channel();
+        self.work = Some(rx);
+        let (portable, ctx) = (self.portable, ctx.clone());
+        std::thread::spawn(move || {
+            crate::uninstall::close_app();
+            if !portable {
+                crate::common::allow_foreground(); // la suite se passe dans le désinstallateur, qui doit rester devant
+                crate::uninstall::end(GO + mask as i32);
+            }
+            let _ = tx.send(Step::Removing);
+            ctx.request_repaint();
+            let _ = tx.send(Step::Done(crate::uninstall::remove_portable(mask)));
+            ctx.request_repaint();
+        });
     }
 
     /// Dessine la fenêtre. Renvoie (désinstaller, annuler, hauteur du contenu).
     fn body(&mut self, ui: &mut egui::Ui) -> (bool, bool, f32) {
         let (mut go, mut cancel) = (false, false);
         let ended = self.left.is_some();
-        let busy = self.closing.is_some();
+        let busy = self.work.is_some();
         let area = ui.max_rect();
         let foot = egui::Rect::from_min_max(pos2(area.min.x, area.max.y - 36.0), area.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(foot).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
@@ -136,9 +145,9 @@ impl UninstallWin {
                 return;
             }
             if busy {
-                let what = if self.work.is_some() { tr("Suppression…") } else { tr("Fermeture de Shirokap…") };
+                let what = if self.removing { tr("Suppression…") } else { tr("Fermeture de Shirokap…") };
                 ui.label(egui::RichText::new(what).size(14.0).color(ui.visuals().weak_text_color()));
-                ui.spinner();
+                ui.add(egui::Spinner::new().color(accent_of(ui.visuals())));
                 return;
             }
             let extra: u64 = self.parts.iter().filter(|p| p.on).map(|p| p.size).sum();
@@ -241,30 +250,19 @@ impl eframe::App for UninstallWin {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             ctx.request_repaint();
         }
-        if let Some(t) = self.closing {
-            // en quittant, Shirokap ferme toutes ses fenêtres, celle-ci comprise : elle reste jusqu'au bout, le
-            // temps qu'un enregistrement en cours soit écrit
-            if ctx.input(|i| i.viewport().close_requested()) && !self.leave {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            }
-            let closed = !crate::daemon::is_running() || t.elapsed() > Duration::from_secs(30);
-            if let Some(rx) = &self.work {
-                if let Ok(left) = rx.try_recv() {
+        if let Some(rx) = &self.work {
+            match rx.try_recv() {
+                Ok(Step::Removing) => self.removing = true,
+                Ok(Step::Done(left)) => {
                     self.left = Some(left);
-                    self.closing = None;
+                    self.work = None;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
-            } else if closed && self.portable {
-                let (tx, rx) = std::sync::mpsc::channel();
-                let mask = self.mask();
-                std::thread::spawn(move || {
-                    let _ = tx.send(crate::uninstall::remove_portable(mask));
-                });
-                self.work = Some(rx);
-            } else if closed && !self.leave {
-                self.leave = true;
-                crate::common::allow_foreground(); // la suite se passe dans le désinstallateur, qui doit rester devant
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                Err(_) => {}
+            }
+            // en quittant, Shirokap ferme toutes ses fenêtres, celle-ci comprise : elle reste jusqu'au bout
+            if ctx.input(|i| i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             }
             ctx.request_repaint_after(Duration::from_millis(100));
         }
@@ -278,9 +276,9 @@ impl eframe::App for UninstallWin {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(WIDTH, want)));
         }
         if go {
-            self.confirm();
+            self.confirm(ctx);
             ctx.request_repaint();
-        } else if self.closing.is_none() && (cancel || ctx.input(|i| i.key_pressed(Key::Escape))) {
+        } else if self.work.is_none() && (cancel || ctx.input(|i| i.key_pressed(Key::Escape))) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
