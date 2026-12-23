@@ -58,6 +58,10 @@ impl App {
             self.compare_ui(ui);
             return;
         }
+        // Ctrl+R : relit le dossier, comme le bouton « Actualiser » (dans tous les onglets)
+        if self.view.is_none() && self.confirm_trash.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::R)) {
+            self.items = list_items(&self.cfg.save_dir);
+        }
         // page « Galerie » : constellation ou logo
         if self.home && self.view.is_none() {
             self.home_ui(ui);
@@ -145,7 +149,7 @@ impl App {
                         .on_hover_text(tr("Ajouter des images, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont."))
                         .clicked();
                     open_dir = pill(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier")).on_hover_text(tr("Ouvrir le dossier des captures dans l'Explorateur")).clicked();
-                    refresh = pill(ui, icons::REFRESH, tr("Actualiser")).clicked();
+                    refresh = pill(ui, icons::REFRESH, tr("Actualiser")).on_hover_text(tr("Relire le dossier des captures (Ctrl+R)")).clicked();
                 },
             );
             // ligne 2 : dossiers en pastilles (ou une liste s'il y en a beaucoup), favoris

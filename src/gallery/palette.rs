@@ -364,7 +364,7 @@ impl App {
         // ----- galerie : ce qu'on y montre -----
         v.push(entry(icons::PLAY, tr("Lancer le diaporama"), "", Cmd::Slideshow, GALLERY));
         v.push(entry(icons::LAYERS, tr("Tout afficher (sans filtre)"), "", Cmd::ShowAll, GALLERY));
-        v.push(entry(icons::REFRESH, tr("Actualiser"), "", Cmd::Refresh, GALLERY));
+        v.push(entry(icons::REFRESH, tr("Actualiser"), "Ctrl+R", Cmd::Refresh, GALLERY));
         v.push(entry(icons::SELECT_ALL, tr("Tout sélectionner"), "Ctrl+A", Cmd::SelectAll, GALLERY));
         v.push(entry(icons::STAR, tr("Afficher seulement les favoris"), "", Cmd::FavsOnly, GALLERY));
         for (s, n) in [(Sort::Newest, tr("Plus récents")), (Sort::Oldest, tr("Plus anciens")), (Sort::Name, tr("Nom")), (Sort::Size, tr("Taille"))] {

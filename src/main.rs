@@ -38,6 +38,7 @@ mod ocr;
 mod overlay;
 mod picker;
 mod pin;
+mod pointer;
 mod preview;
 mod region;
 mod motion;

@@ -10,6 +10,7 @@
 //! dernier recours, la capture de xcap. Tout échec renvoie `None` ou passe au suivant, jamais de panique.
 use crate::common::log;
 use image::RgbaImage;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::{
     core::{factory, Interface},
@@ -27,8 +28,8 @@ use windows::{
                 D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
             },
             Dxgi::{
-                Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED, DXGI_SAMPLE_DESC},
-                CreateDXGIFactory1, IDXGIAdapter, IDXGIAdapter1, IDXGIDevice, IDXGIFactory1, IDXGIOutput, IDXGIOutput1,
+                Common::{DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED, DXGI_SAMPLE_DESC},
+                CreateDXGIFactory1, IDXGIAdapter, IDXGIAdapter1, IDXGIDevice, IDXGIFactory1, IDXGIOutput, IDXGIOutput1, IDXGIOutput6,
                 IDXGIResource, DXGI_OUTDUPL_FRAME_INFO,
             },
             Gdi::{GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST},
@@ -113,6 +114,14 @@ fn pointer_on(hmon: HMONITOR) -> Option<(i32, i32)> {
     Some((ci.ptScreenPos.x - mi.rcMonitor.left, ci.ptScreenPos.y - mi.rcMonitor.top))
 }
 
+/// Dessine le pointeur sur l'image de l'écran `hmon` (la duplication du bureau ne le donne pas).
+fn draw_pointer(img: &mut RgbaImage, hmon: HMONITOR) {
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if unsafe { GetMonitorInfoW(hmon, &mut mi) }.as_bool() {
+        crate::pointer::draw_on(img, mi.rcMonitor.left, mi.rcMonitor.top);
+    }
+}
+
 /// Les deux images montrent-elles le même écran, à part ce qui touche au pointeur placé en `p` ?
 fn same_but_pointer(a: &RgbaImage, b: &RgbaImage, p: (i32, i32)) -> bool {
     const REACH: i32 = 128; // taille d'un grand pointeur, en pixels
@@ -126,6 +135,18 @@ fn same_but_pointer(a: &RgbaImage, b: &RgbaImage, p: (i32, i32)) -> bool {
 fn fresh_shot(hmon: HMONITOR, cursor: bool) -> R<RgbaImage> {
     let start = now_ticks();
     let full = fullscreen_on(hmon);
+    // appli en plein écran qui bouge (un jeu) : la duplication du bureau d'abord. Elle donne en un instant une
+    // image affichée après la demande, alors que l'autre méthode peut attendre pour rien, et cache la souris
+    // du joueur pendant ce temps. Au moindre doute (rien de nouveau, HDR, refus), on fait comme d'habitude.
+    if full {
+        if let Ok((mut img, _)) = dda(hmon, start, true) {
+            log("capture: fullscreen app, fresh image from desktop duplication");
+            if cursor {
+                draw_pointer(&mut img, hmon);
+            }
+            return Ok(img);
+        }
+    }
     let (dev, ctx) = device(None)?;
     let (img, age, frames, first) = wgc(&dev, &ctx, hmon, start, full, cursor)?;
     // une première image ancienne trahit aussi une appli qui court-circuite la composition, même si
@@ -146,18 +167,21 @@ fn fresh_shot(hmon: HMONITOR, cursor: bool) -> R<RgbaImage> {
     // pas d'image récente : on essaie la duplication du bureau
     drop((dev, ctx));
     let pointer = if cursor { pointer_on(hmon) } else { None };
-    match dda(hmon, start) {
+    match dda(hmon, start, false) {
         // rien ne bougeait à l'écran : la première image était la bonne, et elle seule montre la souris
         Ok((dimg, _)) if pointer.is_some_and(|p| same_but_pointer(&img, &dimg, p)) => {
             log(&format!("capture: still screen (fullscreen: {full}), graphics capture confirmed by desktop duplication"));
             Ok(img)
         }
-        Ok((dimg, dage)) if dimg.dimensions() == img.dimensions() => {
+        Ok((mut dimg, dage)) if dimg.dimensions() == img.dimensions() => {
             log(&format!(
                 "capture: no fresh image (fullscreen: {full}), graphics capture {} ms old after {frames} frame(s), using desktop duplication ({} ms old)",
                 age / 10_000,
                 dage / 10_000
             ));
+            if cursor {
+                draw_pointer(&mut dimg, hmon);
+            }
             Ok(dimg)
         }
         Ok(_) => {
@@ -251,8 +275,12 @@ fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64
     result
 }
 
-/// Duplication du bureau (DXGI) : renvoie l'image et son âge (100 ns).
-fn dda(hmon: HMONITOR, start: i64) -> R<(RgbaImage, i64)> {
+/// Duplication du bureau (DXGI) : renvoie l'image et son âge (100 ns). `quick` : seulement si l'écran bouge ;
+/// la première image, qui peut être une ancienne resservie, est écartée, et on n'attend pas plus de 0,1 s.
+fn dda(hmon: HMONITOR, start: i64, quick: bool) -> R<(RgbaImage, i64)> {
+    // Windows n'accepte qu'une duplication à la fois par programme : des captures en rafale passent chacune à leur tour
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let fac: IDXGIFactory1 = unsafe { CreateDXGIFactory1()? };
     let mut found: Option<(IDXGIAdapter1, IDXGIOutput)> = None;
     'search: for i in 0.. {
@@ -271,25 +299,35 @@ fn dda(hmon: HMONITOR, start: i64) -> R<(RgbaImage, i64)> {
     if rot != DXGI_MODE_ROTATION_IDENTITY && rot != DXGI_MODE_ROTATION_UNSPECIFIED {
         return Err(E_FAIL.into());
     }
+    // écran HDR : les couleurs peuvent différer d'une méthode à l'autre, on garde celle d'avant
+    if quick && unsafe { output.cast::<IDXGIOutput6>()?.GetDesc1()? }.ColorSpace != DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 {
+        return Err(E_FAIL.into());
+    }
     let (dev, ctx) = device(Some(&adapter.cast()?))?;
     let dup = unsafe { output.cast::<IDXGIOutput1>()?.DuplicateOutput(&dev)? };
     let t0 = Instant::now();
+    let (wait, total) = if quick { (60, 100) } else { (100, 300) };
+    let mut seen = 0u32;
     loop {
         let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
         let mut res: Option<IDXGIResource> = None;
-        unsafe { dup.AcquireNextFrame(100, &mut info, &mut res)? };
+        unsafe { dup.AcquireNextFrame(wait, &mut info, &mut res)? };
         // LastPresentTime à 0 : seulement le curseur a bougé, pas d'image ; on en attend une autre
         if info.LastPresentTime != 0 {
+            seen += 1;
+        }
+        let shown_at = qpc_to_ticks(info.LastPresentTime);
+        if info.LastPresentTime != 0 && (!quick || (seen >= 2 && shown_at >= start)) {
             let got = match &res {
                 Some(r) => r.cast::<ID3D11Texture2D>().and_then(|tex| read(&dev, &ctx, &tex)),
                 None => Err(E_FAIL.into()),
             };
             let _ = unsafe { dup.ReleaseFrame() };
-            let age = (start - qpc_to_ticks(info.LastPresentTime)).max(0);
+            let age = (start - shown_at).max(0);
             return got.map(|img| (img, age));
         }
         let _ = unsafe { dup.ReleaseFrame() };
-        if t0.elapsed() >= Duration::from_millis(300) {
+        if t0.elapsed() >= Duration::from_millis(total) {
             return Err(E_FAIL.into());
         }
     }

@@ -382,7 +382,6 @@ fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, words: &str,
     use windows_sys::Win32::{
         Graphics::Gdi::*,
         Media::{timeBeginPeriod, timeEndPeriod},
-        UI::WindowsAndMessaging::{DrawIconEx, GetCursorInfo, GetIconInfo, CURSORINFO, CURSOR_SHOWING, DI_NORMAL, ICONINFO},
     };
     let interval = 1.0 / fps as f64;
     unsafe {
@@ -440,22 +439,7 @@ fn grab((x, y, w, h): (i32, i32, i32, i32), fps: u32, cursor: bool, words: &str,
             let hidden = watched.active(words);
             BitBlt(mem, 0, 0, w, h, screen, x, y, SRCCOPY | CAPTUREBLT);
             if cursor {
-                let mut ci: CURSORINFO = std::mem::zeroed();
-                ci.cbSize = size_of::<CURSORINFO>() as u32;
-                if GetCursorInfo(&mut ci) != 0 && ci.flags & CURSOR_SHOWING != 0 && !ci.hCursor.is_null() {
-                    let mut ii: ICONINFO = std::mem::zeroed();
-                    if GetIconInfo(ci.hCursor, &mut ii) != 0 {
-                        let cx = ci.ptScreenPos.x - ii.xHotspot as i32 - x;
-                        let cy = ci.ptScreenPos.y - ii.yHotspot as i32 - y;
-                        DrawIconEx(mem, cx, cy, ci.hCursor, 0, 0, 0, std::ptr::null_mut(), DI_NORMAL);
-                        if !ii.hbmMask.is_null() {
-                            DeleteObject(ii.hbmMask);
-                        }
-                        if !ii.hbmColor.is_null() {
-                            DeleteObject(ii.hbmColor);
-                        }
-                    }
-                }
+                crate::pointer::draw(mem, x, y);
             }
             GdiFlush();
             // BGRA → RGBA, opaque
