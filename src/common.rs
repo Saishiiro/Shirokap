@@ -30,6 +30,24 @@ static CLIP_SOUND: &[u8] = include_bytes!("../assets/clip.wav");
 static REC_START_SOUND: &[u8] = include_bytes!("../assets/rec-start.wav");
 static REC_STOP_SOUND: &[u8] = include_bytes!("../assets/rec-stop.wav");
 
+/// Valeurs de départ d'avant la 1.5.6 : ce que vaut un réglage absent d'un fichier déjà là (écrit par une
+/// version qui ne le connaissait pas). Une mise à jour n'active ainsi rien toute seule, le micro surtout ;
+/// les valeurs de départ d'aujourd'hui (`Default`) sont pour une première installation.
+mod before {
+    pub fn yes() -> bool {
+        true
+    }
+    pub fn name() -> String {
+        "{date}_{time}".into()
+    }
+    pub fn gif_fps() -> u32 {
+        15
+    }
+    pub fn slide_secs() -> u32 {
+        3
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Config {
@@ -54,6 +72,7 @@ pub struct Config {
     pub target_width: u32,      // 0 = résolution native, sinon largeur de sortie (3840 = 4K)
     pub delay_secs: u32,
     pub save_dir: String,
+    #[serde(default = "before::name")]
     pub name_template: String,  // {window} {app} {date} {time} {year} {month} {day} {res} {n}
     pub format: String,         // "png" | "jpg"
     pub jpg_quality: u8,
@@ -62,13 +81,18 @@ pub struct Config {
     pub folder_per_window: bool,
     pub folder_per_month: bool, // un sous-dossier par mois (« 2026-12 ») ; ignoré si « par fenêtre » est activé
     pub clipboard: bool,
+    #[serde(default)]
     pub sound: bool,
     pub flash: bool,
     pub preview: bool,          // aperçu flottant après une capture (Copier, Annoter, Épingler, Supprimer)
+    #[serde(default = "before::yes")]
     pub loupe: bool,            // loupe au pixel près pendant la sélection d'une zone
+    #[serde(default = "before::gif_fps")]
     pub gif_fps: u32,           // images par seconde des GIF enregistrés
     pub gif_cursor: bool,       // la souris apparaît dans les GIF
+    #[serde(default)]
     pub gif_countdown: bool,    // compte à rebours de 3 secondes avant un enregistrement GIF
+    #[serde(default = "before::yes")]
     pub gif_estimate: bool,     // éditeur de GIF : poids estimé recalculé à chaque changement (sinon à la demande)
     pub theme: String,          // "dark" | "light"
     pub accent: [u8; 3],        // couleur d'accent fixe (utilisée quand accent_auto est faux)
@@ -76,6 +100,7 @@ pub struct Config {
     pub accent_auto: bool,      // vrai : l'accent suit le thème (couleur propre à chaque thème)
     pub tray_menu: String,      // "modern" (menu dessiné par l'appli) | "native" (menu Windows)
     pub language: String,       // "auto" (langue de Windows) | "fr" | "en" | "es" | "de" | "zh"
+    #[serde(default = "before::slide_secs")]
     pub slide_secs: u32,        // durée d'affichage de chaque image du diaporama (secondes)
     pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
     pub gallery_home: String,   // page « Galerie » : "breathe" (logo qui respire) ou "still" (logo fixe)
@@ -97,15 +122,18 @@ pub struct Config {
     pub video_stretch: bool,      // capture de jeu : un jeu en 4:3 est étiré en 16:9 (pas de bandes noires)
     pub video_cursor: bool,       // la souris apparaît dans les vidéos
     pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
+    #[serde(default = "before::yes")]
     pub video_notify: bool,       // petite notification après un clip ou un enregistrement
     pub video_preview: bool,      // aperçu flottant après un clip ou un enregistrement (à part de celui des captures)
     pub video_audio: bool,        // son du PC dans les vidéos
     pub video_audio_game: bool,   // seulement le son du jeu en plein écran (sinon tout le PC)
     pub video_audio_vol: u32,     // volume du son du PC, en %
+    #[serde(default)]
     pub video_mic: bool,          // micro dans les vidéos
     pub video_mic_device: String, // "default" (celui de Windows) ou l'identifiant d'un micro
     pub video_mic_vol: u32,       // volume du micro, en %
     pub video_mic_noise: bool,    // réduction de bruit du micro
+    #[serde(default)]
     pub video_tracks: bool,       // en plus du mélange : le son du PC et le micro chacun sur sa piste
     pub player_volume: u32,       // volume du lecteur de la galerie, en %
     pub player_muted: bool,       // lecteur de la galerie muet
@@ -219,7 +247,7 @@ impl Default for Config {
             target_width: 0,
             delay_secs: 0,
             save_dir: dir.to_string_lossy().into(),
-            name_template: "{date}_{time}".into(),
+            name_template: "{app}_{date}".into(),
             format: "png".into(),
             jpg_quality: 90,
             png_level: 0,
@@ -227,25 +255,25 @@ impl Default for Config {
             folder_per_window: false,
             folder_per_month: false,
             clipboard: false, // à activer dans les paramètres si on le souhaite
-            sound: false,
+            sound: true,
             flash: true,
             preview: false, // désactivé par défaut : l'appli reste discrète
-            loupe: true,
-            gif_fps: 15,
+            loupe: false,
+            gif_fps: 20,
             gif_cursor: true,
-            gif_countdown: false,
-            gif_estimate: true,
+            gif_countdown: true,
+            gif_estimate: false,
             theme: if windows_light_mode() { "light" } else { "dark" }.into(), // comme Windows
             accent: [59, 130, 246],
             accent_auto: true,
             tray_menu: "modern".into(),
             language: "auto".into(),
-            slide_secs: 3,
+            slide_secs: 5,
             slide_gif_full: true,
             gallery_home: "still".into(),
             palette_recent: true,
             no_anim: false,
-            video: false,
+            video: false, // à activer soi-même : le moteur se télécharge à part
             video_buffer: true,
             video_buffer_secs: 30,
             video_buffer_mb: 512,
@@ -260,16 +288,16 @@ impl Default for Config {
             video_stretch: true,
             video_cursor: true,
             video_game: false,
-            video_notify: true,
+            video_notify: false,
             video_preview: false,
             video_audio: true,
             video_audio_game: false,
             video_audio_vol: 100,
-            video_mic: false,
+            video_mic: true,
             video_mic_device: "default".into(),
             video_mic_vol: 100,
             video_mic_noise: true,
-            video_tracks: false,
+            video_tracks: true,
             player_volume: 100,
             player_muted: false,
         }

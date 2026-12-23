@@ -249,7 +249,11 @@ impl App {
                 (icons::EXPORT, trf("Le moteur d'OBS Studio (logiciel libre) se télécharge une seule fois depuis ses versions officielles : environ {0}, vérifié par son empreinte.", &[&human(obsrt::OBS_SIZE)])),
                 (icons::FOLDER, trf("Environ {0} restent sur le disque. Tu peux le supprimer à tout moment.", &[&human(56_000_000)])),
                 (icons::MEMORY, tr("Il ne tourne que pendant le replay ou un enregistrement : le reste du temps, Shirokap reste aussi léger qu'avant.").to_string()),
-            ] {
+            ]
+            .into_iter()
+            // le micro est activé au départ : on le dit avant d'activer la vidéo
+            .chain(self.cfg.video_mic.then(|| (icons::MIC, tr("Le son du PC et le micro sont enregistrés avec l'image. Le micro se coupe quand tu veux, dans les réglages de la vidéo ou les réglages rapides.").to_string())))
+            {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(icon).size(15.0).color(acc));
                     ui.add_space(4.0);
