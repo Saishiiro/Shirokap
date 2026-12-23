@@ -109,7 +109,7 @@ Open **Settings > System > Troubleshooting > Open the log**. It contains errors 
 
 For anything truly confidential, stop the recording and turn the replay buffer off first (from the tray).
 
-**Portable version:** settings are stored in your user folder (see the table above), not next to the exe. To remove it, turn off *Launch with Windows*, quit Shirokap from the tray, then delete the exe and, if you like, the two `Shirokap` folders of the table.
+**Portable version:** settings are stored in your user folder (see the table above), not next to the exe. To remove it, turn off *Start with Windows*, quit Shirokap from the tray, then delete the exe and, if you like, the two `Shirokap` folders of the table.
 
 ### Build and contribute
 
