@@ -42,7 +42,10 @@ pub fn run() -> i32 {
     .into_iter()
     .filter_map(|(bit, title, desc, path)| Some(Part { bit, title, desc, path, size: crate::uninstall::size(bit)?, on: false }))
     .collect();
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([WIDTH, 560.0]).with_resizable(false).with_maximize_button(false);
+    // un peu plus haute que nécessaire : elle est centrée ainsi, puis raccourcie, et ses boutons restent au-dessus
+    // de la barre des tâches sur un petit écran
+    let height = 367.0 + 101.0 * parts.len() as f32;
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([WIDTH, height]).with_resizable(false).with_maximize_button(false);
     if let Ok(i) = image::load_from_memory(include_bytes!("../../assets/logo.png")) {
         let i = i.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
         viewport = viewport.with_icon(egui::IconData { rgba: i.into_raw(), width: 64, height: 64 });
