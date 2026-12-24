@@ -204,6 +204,7 @@ struct App {
     set_cat: SetCat,
     show_welcome: bool,
     confirm_log: bool, // « Vider le journal » (Paramètres > Système), en attente de confirmation
+    confirm_uninstall: bool, // « Désinstaller… » (même page), en attente de confirmation
     show_licenses: bool, // fenêtre « Licences » (Paramètres > Système > À propos)
     license_tab: usize,  // licence affichée : 0 Shirokap, 1 Inter, 2 Lucide, 3 conditions de NOTICE.md, 4 OBS
     shown_tab: Tab,      // onglet affiché à l'image précédente
@@ -378,6 +379,7 @@ impl App {
             set_cat: SetCat::Quick,
             show_welcome: !ui_state.welcomed,
             confirm_log: false,
+            confirm_uninstall: false,
             show_licenses: false,
             license_tab: 0,
             shown_tab: Tab::Gallery,
@@ -1194,6 +1196,16 @@ impl App {
                 None => {}
             }
         }
+        // « Désinstaller… » : on prévient avant d'ouvrir la fenêtre où l'on choisit
+        if self.confirm_uninstall {
+            let lines = [tr("Une fenêtre va s'ouvrir pour choisir ce que tu supprimes en plus du programme."), tr("Tes captures, GIF, vidéos et clips ne sont pas touchés.")];
+            if let Some(yes) = confirm_dialog(ctx, "uninstall", icons::TRASH, tr("Désinstaller Shirokap ?"), &lines, tr("Continuer"), true) {
+                self.confirm_uninstall = false;
+                if yes {
+                    crate::uninstall::open();
+                }
+            }
+        }
         // écran d'accueil (au premier lancement, ou via Paramètres > Système)
         self.welcome_ui(ctx);
         self.licenses_ui(ctx);
@@ -1704,6 +1716,7 @@ impl App {
             || self.cmd.is_some()
             || self.confirm_trash.is_some()
             || self.confirm_log
+            || self.confirm_uninstall
             || self.show_licenses
             || self.show_welcome
             || self.rename_dlg.is_some()

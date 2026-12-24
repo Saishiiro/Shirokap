@@ -694,17 +694,15 @@ pub(crate) fn dialog<R>(ctx: &egui::Context, key: &str, icon: &str, tint: Color3
 /// confirmée (bouton, ou Entrée si `enter_ok`), `Some(false)` si elle est annulée (Annuler, Échap,
 /// clic à côté), `None` tant qu'on n'a pas choisi. `key` distingue les fenêtres (pour l'animation).
 pub(crate) fn confirm_dialog(ctx: &egui::Context, key: &str, icon: &str, title: &str, lines: &[&str], action: &str, enter_ok: bool) -> Option<bool> {
-    let red = Color32::from_rgb(220, 60, 60);
     let enter = enter_ok && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-    let (answer, dismissed) = dialog(ctx, key, icon, red, title, true, |ui| {
+    let (answer, dismissed) = dialog(ctx, key, icon, crate::gallery::form::RED, title, true, |ui| {
         for l in lines {
             ui.label(egui::RichText::new(*l).color(ui.visuals().weak_text_color()));
         }
         ui.add_space(14.0);
         let mut answer = enter.then_some(true);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let t = egui::RichText::new(format!("{icon}  {action}")).color(Color32::WHITE).family(egui::FontFamily::Name("bold".into()));
-            if ui.add(egui::Button::new(t).fill(red).stroke(Stroke::NONE).rounding(18.0).min_size(vec2(0.0, 36.0))).clicked() {
+            if crate::gallery::form::danger_pill(ui, icon, action).clicked() {
                 answer = Some(true);
             }
             if crate::gallery::form::ghost(ui, "", tr("Annuler")).clicked() {

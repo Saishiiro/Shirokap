@@ -401,6 +401,15 @@ pub(crate) fn accent_pill(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::R
     ui.add(egui::Button::new(t).fill(acc).stroke(Stroke::NONE).rounding(18.0).min_size(vec2(0.0, 36.0)))
 }
 
+/// Rouge plein des boutons qui suppriment (texte blanc dessus), le même sur tous les thèmes.
+pub(crate) const RED: Color32 = Color32::from_rgb(220, 60, 60);
+
+/// Bouton principal d'une action qui supprime : pilule pleine rouge, texte blanc en gras.
+pub(crate) fn danger_pill(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
+    let t = egui::RichText::new(ic(icon, label)).color(Color32::WHITE).family(egui::FontFamily::Name("bold".into()));
+    ui.add(egui::Button::new(t).fill(RED).stroke(Stroke::NONE).rounding(18.0).min_size(vec2(0.0, 36.0)))
+}
+
 /// Pilule secondaire dont le texte a sa propre couleur (favori doré, corbeille rouge…).
 pub(crate) fn tinted_pill(ui: &mut egui::Ui, icon: &str, label: &str, color: Color32) -> egui::Response {
     let text = if icon.is_empty() { label.to_string() } else { ic(icon, label) };

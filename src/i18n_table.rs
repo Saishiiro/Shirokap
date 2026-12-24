@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 903] = [
+pub static TABLE: [[&str; 5]; 909] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -906,4 +906,10 @@ pub static TABLE: [[&str; 5]; 903] = [
     ["Windows n'a pas confirmé son retrait. Tu peux supprimer la tâche « Shirokap » dans le Planificateur de tâches.", "Windows did not confirm its removal. You can delete the \"Shirokap\" task in Task Scheduler.", "Windows no confirmó su eliminación. Puedes borrar la tarea «Shirokap» en el Programador de tareas.", "Windows hat das Entfernen nicht bestätigt. Du kannst die Aufgabe „Shirokap“ in der Aufgabenplanung löschen.", "Windows 未确认移除。你可以在任务计划程序中删除“Shirokap”任务。"],
     ["Quelques fichiers étaient encore utilisés", "A few files were still in use", "Algunos archivos seguían en uso", "Einige Dateien waren noch in Benutzung", "部分文件仍在使用中"],
     ["Tu peux les supprimer après un redémarrage, dans ces dossiers :", "You can delete them after a restart, in these folders:", "Puedes eliminarlos después de reiniciar, en estas carpetas:", "Du kannst sie nach einem Neustart in diesen Ordnern löschen:", "重启后可在以下文件夹中删除它们："],
+    ["Désinstaller Shirokap ?", "Uninstall Shirokap?", "¿Desinstalar Shirokap?", "Shirokap deinstallieren?", "卸载 Shirokap？"],
+    ["Une fenêtre va s'ouvrir pour choisir ce que tu supprimes en plus du programme.", "A window will open to choose what you delete besides the program.", "Se abrirá una ventana para elegir qué eliminar además del programa.", "Es öffnet sich ein Fenster, in dem du wählst, was außer dem Programm gelöscht wird.", "将打开一个窗口，供你选择除程序外还要删除的内容。"],
+    ["Tes captures, GIF, vidéos et clips ne sont pas touchés.", "Your captures, GIFs, videos and clips are not touched.", "Tus capturas, GIF, vídeos y clips no se tocan.", "Deine Aufnahmen, GIFs, Videos und Clips bleiben unberührt.", "你的截图、GIF、视频和片段不会受到影响。"],
+    ["Shirokap va se fermer, puis être enlevé de ce PC.", "Shirokap will close, then be removed from this PC.", "Shirokap se cerrará y luego se quitará de este PC.", "Shirokap wird geschlossen und dann von diesem PC entfernt.", "Shirokap 将关闭，然后从此电脑中移除。"],
+    ["Supprimé aussi, sans passer par la corbeille : {0}", "Also deleted, without going through the Recycle Bin: {0}", "También se elimina, sin pasar por la papelera: {0}", "Ebenfalls gelöscht, ohne Papierkorb: {0}", "同时删除，且不经过回收站：{0}"],
+    ["Continuer", "Continue", "Continuar", "Weiter", "继续"],
 ];

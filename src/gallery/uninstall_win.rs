@@ -28,6 +28,7 @@ struct UninstallWin {
     fronted: u8,
     fitted: f32, // hauteur demandée pour la fenêtre
     portable: bool,
+    ask: bool, // « Désinstaller » cliqué, en attente de confirmation
     work: Option<mpsc::Receiver<Step>>, // on a confirmé : fermeture de Shirokap, puis suppression
     removing: bool,                     // … on en est à la suppression
     left: Option<Left>,                 // portable : c'est fini, et ce qu'il reste
@@ -74,7 +75,7 @@ pub fn run(portable: bool) -> i32 {
             let cfg = Config::load();
             install_fonts(&cc.egui_ctx);
             apply_style(&cc.egui_ctx, &cfg);
-            Ok(Box::new(UninstallWin { cfg, parts, hwnd, looked: false, fronted: 0, fitted: 0.0, portable, work: None, removing: false, left: None }))
+            Ok(Box::new(UninstallWin { cfg, parts, hwnd, looked: false, fronted: 0, fitted: 0.0, portable, ask: false, work: None, removing: false, left: None }))
         }),
     );
     match shown {
@@ -86,7 +87,14 @@ pub fn run(portable: bool) -> i32 {
     }
 }
 
-/// Case à cocher aux couleurs de l'appli.
+/// Bouton secondaire de cette fenêtre : une pilule avec un contour, bien visible sur le fond comme sur une carte.
+fn clear_pill(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
+    let text = if icon.is_empty() { label.to_string() } else { ic(icon, label) };
+    let edge = ui.visuals().text_color().gamma_multiply(0.45);
+    ui.add(egui::Button::new(text).rounding(18.0).min_size(vec2(0.0, 36.0)).stroke(Stroke::new(1.0_f32, edge)))
+}
+
+/// Case à cocher : rouge une fois cochée, puisqu'elle supprime.
 fn tick(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     let (rect, mut resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
     if resp.clicked() {
@@ -100,13 +108,12 @@ fn tick(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, value, ""));
     let k = ui.ctx().animate_bool_with_time(resp.id, value, crate::motion::t(0.12));
     let v = ui.visuals();
-    let acc = accent_of(v);
     let r = egui::Rect::from_center_size(rect.center(), vec2(24.0, 24.0));
-    let edge = if resp.hovered() || resp.has_focus() { v.text_color() } else { v.weak_text_color() };
-    ui.painter().rect_filled(r, 7.0, acc.gamma_multiply(k));
-    ui.painter().rect_stroke(r, 7.0, Stroke::new(1.6_f32, edge.lerp_to_gamma(acc, k)));
+    let edge = v.text_color().gamma_multiply(if resp.hovered() || resp.has_focus() { 1.0 } else { 0.75 });
+    ui.painter().rect_filled(r, 7.0, RED.gamma_multiply(k));
+    ui.painter().rect_stroke(r, 7.0, Stroke::new(1.6_f32, edge.lerp_to_gamma(RED, k)));
     if k > 0.0 {
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, icons::CHECK, FontId::proportional(16.0), on_accent(acc).gamma_multiply(k));
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, icons::CHECK, FontId::proportional(16.0), Color32::WHITE.gamma_multiply(k));
     }
     resp
 }
@@ -153,8 +160,8 @@ impl UninstallWin {
             let extra: u64 = self.parts.iter().filter(|p| p.on).map(|p| p.size).sum();
             let any = self.parts.iter().any(|p| p.on);
             let label = if any { trf("Désinstaller et supprimer {0}", &[&human(extra)]) } else { tr("Désinstaller").to_string() };
-            go = accent_pill(ui, icons::TRASH, &label).clicked();
-            cancel = ghost(ui, "", tr("Annuler")).clicked();
+            go = danger_pill(ui, icons::TRASH, &label).clicked();
+            cancel = clear_pill(ui, "", tr("Annuler")).clicked();
         });
         // petit écran : le contenu défile, les boutons restent visibles
         let top = egui::Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - FOOT));
@@ -190,7 +197,7 @@ impl UninstallWin {
             group(ui, "", |ui, rows| {
                 for p in self.parts.iter_mut() {
                     row(ui, rows, tr(p.title), &format!("{}\n{}", tr(p.desc), p.path), |ui| {
-                        ui.label(egui::RichText::new(human(p.size)).size(13.5).color(weak));
+                        ui.label(egui::RichText::new(human(p.size)).size(13.5));
                         tick(ui, &mut p.on);
                     });
                 }
@@ -205,7 +212,7 @@ impl UninstallWin {
 
     fn captures_row(&self, ui: &mut egui::Ui, rows: &mut Rows, desc: &str) {
         row(ui, rows, tr("Tes captures, GIF, vidéos et clips sont gardés"), desc, |ui| {
-            if pill(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier")).clicked() {
+            if clear_pill(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier")).clicked() {
                 let _ = std::process::Command::new("explorer").arg(&self.cfg.save_dir).spawn();
             }
         });
@@ -219,7 +226,7 @@ impl UninstallWin {
             if let Some(exe) = self_exe() {
                 let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 row(ui, rows, &name, tr("Ferme cette fenêtre, puis supprime ce fichier."), |ui| {
-                    if pill(ui, icons::FOLDER_OPEN, tr("Afficher dans le dossier")).clicked() {
+                    if clear_pill(ui, icons::FOLDER_OPEN, tr("Afficher dans le dossier")).clicked() {
                         let _ = std::process::Command::new("explorer").arg("/select,").arg(&exe).spawn();
                     }
                 });
@@ -274,9 +281,22 @@ impl eframe::App for UninstallWin {
             self.fitted = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(WIDTH, want)));
         }
-        if go {
-            self.confirm(ctx);
-            ctx.request_repaint();
+        self.ask |= go;
+        // dernière question, comme pour la corbeille ; Entrée ne confirme pas, on ne revient pas en arrière
+        if self.ask {
+            let list: Vec<&str> = self.parts.iter().filter(|p| p.on).map(|p| tr(p.title)).collect();
+            let also = trf("Supprimé aussi, sans passer par la corbeille : {0}", &[&list.join(" · ")]);
+            let mut lines = vec![tr("Shirokap va se fermer, puis être enlevé de ce PC."), tr("Tes captures, GIF, vidéos et clips ne sont pas touchés.")];
+            if !list.is_empty() {
+                lines.insert(1, &also);
+            }
+            if let Some(yes) = confirm_dialog(ctx, "uninstall", icons::TRASH, tr("Désinstaller Shirokap ?"), &lines, tr("Désinstaller"), false) {
+                self.ask = false;
+                if yes {
+                    self.confirm(ctx);
+                }
+                ctx.request_repaint();
+            }
         } else if self.work.is_none() && (cancel || ctx.input(|i| i.key_pressed(Key::Escape))) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }

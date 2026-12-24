@@ -4,9 +4,9 @@
 
 ## English
 
-### 1.6.0 — in progress
+### 1.6.0 — December 2026
 
-- **A real uninstall window**, in the colors of the app. It shows what Shirokap leaves on the PC, with its size, and lets you delete it too: settings and favorites, thumbnails and logs, video engine. Nothing is ticked at first, *Cancel* changes nothing, and captures, GIFs, videos and clips are never deleted. The *Uninstall* button of Windows opens it, and so does Settings > System > *Uninstall Shirokap*. That is the way for the portable version: it also removes the start with Windows, and only the exe is left to delete.
+- **A real uninstall window**, in the colors of the app. It shows what Shirokap leaves on the PC, with its size, and lets you delete it too: settings and favorites, thumbnails and logs, video engine. Nothing is ticked at first, *Cancel* changes nothing, a last question comes before anything is removed, and captures, GIFs, videos and clips are never deleted. The *Uninstall* button of Windows opens it, and so does Settings > System > *Uninstall Shirokap*. That is the way for the portable version: it also removes the start with Windows, and only the exe is left to delete.
 - Uninstalling now closes Shirokap the way *Quit* does: a recording in progress is saved.
 - **Fix: when Windows itself is in light mode**, every window of Shirokap lost its own colors and sizes; with a dark theme, titles were almost invisible.
 
@@ -395,9 +395,9 @@ First stable release.
 
 ## Français
 
-### 1.6.0 — en cours
+### 1.6.0 — décembre 2026
 
-- **Une vraie fenêtre de désinstallation**, aux couleurs de l'appli. Elle montre ce que Shirokap laisse sur le PC, avec la place prise, et permet de le supprimer aussi : réglages et favoris, miniatures et journaux, moteur vidéo. Rien n'est coché au départ, *Annuler* ne change rien, et les captures, GIF, vidéos et clips ne sont jamais supprimés. Le bouton *Désinstaller* de Windows l'ouvre, et Paramètres > Système > *Désinstaller Shirokap* aussi. C'est le chemin pour la version portable : elle retire aussi le lancement avec Windows, et il ne reste que l'exe à supprimer.
+- **Une vraie fenêtre de désinstallation**, aux couleurs de l'appli. Elle montre ce que Shirokap laisse sur le PC, avec la place prise, et permet de le supprimer aussi : réglages et favoris, miniatures et journaux, moteur vidéo. Rien n'est coché au départ, *Annuler* ne change rien, une dernière question est posée avant de supprimer quoi que ce soit, et les captures, GIF, vidéos et clips ne sont jamais supprimés. Le bouton *Désinstaller* de Windows l'ouvre, et Paramètres > Système > *Désinstaller Shirokap* aussi. C'est le chemin pour la version portable : elle retire aussi le lancement avec Windows, et il ne reste que l'exe à supprimer.
 - La désinstallation ferme maintenant Shirokap comme avec *Quitter* : un enregistrement en cours est gardé.
 - **Correction : quand Windows lui-même est en thème clair**, toutes les fenêtres de Shirokap perdaient leurs couleurs et leurs tailles ; avec un thème sombre, les titres étaient presque invisibles.
 
