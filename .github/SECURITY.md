@@ -19,12 +19,16 @@ Only the [latest release](https://github.com/Saishiiro/Shirokap/releases/latest)
 
 ### What to report here
 
-- a way for another program to gain rights through Shirokap (especially with the "As administrator" startup);
+- a way for another program to gain rights through Shirokap (apart from the known limit below);
 - a file (image, GIF, video, settings) that makes Shirokap run code when it is opened or imported;
 - a flaw in the download or the check of the video engine;
 - captures or settings readable by someone who should not have access to them.
 
 For anything else, a normal [issue](https://github.com/Saishiiro/Shirokap/issues) is the right place. That includes a sensitive window that shows in a capture: the lists in Settings > Privacy help against accidents but are not a guarantee, and their limits are explained in the [README](https://github.com/Saishiiro/Shirokap#troubleshooting).
+
+### Known limit
+
+With the "As administrator" startup, a program already present on the PC can replace Shirokap's files and gain these rights. The option is off by default: only turn it on if you need it.
 
 ### Check a download
 
@@ -49,12 +53,16 @@ Seule la [dernière version](https://github.com/Saishiiro/Shirokap/releases/late
 
 ### Quoi signaler ici
 
-- un moyen pour un autre programme d'obtenir des droits grâce à Shirokap (surtout avec le démarrage « En administrateur ») ;
+- un moyen pour un autre programme d'obtenir des droits grâce à Shirokap (en dehors de la limite connue plus bas) ;
 - un fichier (image, GIF, vidéo, réglages) qui fait exécuter du code à Shirokap quand on l'ouvre ou l'importe ;
 - une faille dans le téléchargement ou la vérification du moteur vidéo ;
 - des captures ou des réglages lisibles par quelqu'un qui ne devrait pas y avoir accès.
 
 Pour tout le reste, une [issue](https://github.com/Saishiiro/Shirokap/issues) normale convient. C'est aussi le cas d'une fenêtre sensible qui apparaît dans une capture : les listes de Paramètres > Confidentialité évitent les accidents mais ne sont pas une garantie, et leurs limites sont expliquées dans le [README](https://github.com/Saishiiro/Shirokap#en-cas-de-problème).
+
+### Limite connue
+
+Avec le démarrage « En administrateur », un programme déjà présent sur le PC peut remplacer les fichiers de Shirokap et obtenir ces droits. L'option est désactivée par défaut : ne l'active que si tu en as besoin.
 
 ### Vérifier un téléchargement
 
