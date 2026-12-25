@@ -103,6 +103,8 @@ Open **Settings > System > Troubleshooting > Open the log**. It contains errors 
 
 **A fullscreen game looks frozen in screenshots** (always the image from when you switched to it). Some games, often older engines or OpenGL ones, draw straight to the screen in fullscreen without going through Windows' screen composition, which every screen capture reads, so Windows has no fresh image to give. Only tools that inject themselves into the game (game recorders) can see it. The fix is in the game: turn on its compatibility option if it has one (often called "Fix" or "compatibility" in its video options), or use borderless or windowed mode.
 
+**Part of the desktop is missing in a clip or a video.** The picture size is set when the replay buffer or the recording starts. If you then switch to a higher screen resolution (in Windows or through the graphics driver), only part of the desktop is filmed; a full-screen game is usually still filmed whole. After the change, turn the replay buffer off and on again from the tray, or start a new recording.
+
 **A sensitive window still shows in a screenshot or a video.** The two lists in **Settings > Privacy** help against accidents; they are not a guarantee:
 - only the **active** window counts, recognized by the words in its title. A window that is only visible (next to the active one, on the filmed screen while you use another one, in the Alt+Tab thumbnails) is captured or filmed like the rest;
 - in a video or a clip, an image or two may get through when the window opens, or when a browser tab changes its title.
@@ -213,6 +215,8 @@ Ouvre **Paramètres > Système > Dépannage > Ouvrir le journal**. Il contient l
 **Un raccourci ne fait rien nulle part.** Un autre programme l'utilise sûrement : Shirokap le marque « déjà pris » dans le tray (Raccourcis) et dans Paramètres > Raccourcis, où tu peux en choisir un autre.
 
 **Un jeu en plein écran apparaît figé sur les captures** (toujours l'image du moment où tu es arrivé dessus). Certains jeux, souvent sur d'anciens moteurs ou en OpenGL, envoient en plein écran leur image directement à l'écran, sans passer par la composition de Windows, que lit toute capture d'écran : Windows n'a donc aucune image à jour à fournir. Seuls les outils qui s'injectent dans le jeu (logiciels d'enregistrement de jeux) la voient. La solution est dans le jeu : active son option de compatibilité s'il en a une (souvent appelée « Fix » ou « compatibilité » dans ses options d'affichage), ou passe en mode sans bordure ou fenêtré.
+
+**Il manque une partie du bureau dans un clip ou une vidéo.** La taille de l'image est fixée au lancement du replay buffer ou de l'enregistrement. Si tu passes ensuite à une définition d'écran plus élevée (dans Windows ou par le pilote de la carte graphique), seule une partie du bureau est filmée ; un jeu en plein écran est en général toujours pris en entier. Après le changement, coupe puis réactive le replay buffer depuis le tray, ou relance l'enregistrement.
 
 **Une fenêtre sensible apparaît quand même dans une capture ou une vidéo.** Les deux listes de **Paramètres > Confidentialité** évitent les accidents ; elles ne sont pas une garantie :
 - seule la fenêtre **active** compte, reconnue aux mots de son titre. Une fenêtre seulement visible (à côté de celle qui est active, sur l'écran filmé pendant que tu te sers d'un autre, dans les miniatures d'Alt+Tab) est capturée ou filmée comme le reste ;
