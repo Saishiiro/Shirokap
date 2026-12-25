@@ -716,7 +716,7 @@ impl App {
             if self.autostart {
                 let mut admin = self.admin_start;
                 let busy = self.admin_job.is_some();
-                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage.");
+                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage. N'active cette option que si tu en as besoin.");
                 let changed = ui.add_enabled_ui(!busy, |ui| toggle_row(ui, rows, tr("En administrateur"), desc, &mut admin)).inner;
                 if changed && !busy {
                     let (tx, rx) = std::sync::mpsc::channel();
@@ -789,7 +789,7 @@ impl App {
                         &clear_label,
                         has,
                         tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version."),
-                        tr("Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée."),
+                        tr("Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée. Ton nom d'utilisateur Windows y est masqué."),
                     );
                     match act {
                         Some(0) => {
@@ -812,12 +812,22 @@ impl App {
                     }
                 },
             );
+            row(ui, rows, tr("Signaler un bug"), tr("Ouvre le formulaire de GitHub dans ton navigateur (il faut un compte). Joins-y une sauvegarde du journal."), |ui| {
+                if pill(ui, icons::EXTERNAL, tr("Signaler un bug")).clicked() {
+                    let _ = Command::new("explorer").arg(format!("{REPO_URL}/issues/new/choose")).spawn();
+                }
+            });
         });
         group(ui, tr("À propos"), |ui, rows| {
             let title = format!("Shirokap {}", env!("CARGO_PKG_VERSION"));
             row(ui, rows, &title, tr("© 2026 Saishiiro, auteur original · logiciel libre sous licence GPL-3.0 (avec les conditions de NOTICE.md), fourni sans aucune garantie."), |ui| {
                 if pill(ui, icons::SPARKLES, tr("Revoir l'écran d'accueil")).clicked() {
                     self.show_welcome = true;
+                }
+            });
+            row(ui, rows, tr("Nouvelles versions"), tr("Shirokap ne cherche jamais de mise à jour tout seul. La page des versions s'ouvre dans ton navigateur."), |ui| {
+                if pill(ui, icons::EXTERNAL, tr("Voir les versions")).clicked() {
+                    let _ = Command::new("explorer").arg(format!("{REPO_URL}/releases")).spawn();
                 }
             });
             row(ui, rows, tr("Code source"), REPO_URL.trim_start_matches("https://"), |ui| {

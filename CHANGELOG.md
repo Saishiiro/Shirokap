@@ -7,6 +7,10 @@
 ### 1.6.1 — in progress
 
 - **Fix: part of the desktop was missing in clips and videos** when the screen switched to a higher resolution while the replay buffer or a recording was running. The whole screen is now always filmed. The clip or video keeps the size it had at the start: to get the new one, turn the replay buffer off and on again, or start a new recording.
+- **Back up the log** now hides your Windows user name, so that the copy can be sent as it is. The same goes for the copy of the OBS log.
+- Two new buttons in *Settings > System*: *Report a bug* and *See the versions*. They only open a page in your browser: Shirokap still never looks for updates by itself.
+- The *As administrator* option says to turn it on only if you need it.
+- The gallery no longer runs a small Windows program each time it opens.
 
 ### 1.6.0 — December 2026
 
@@ -402,6 +406,10 @@ First stable release.
 ### 1.6.1 — en cours
 
 - **Correction : il manquait une partie du bureau dans les clips et les vidéos** quand l'écran passait à une définition plus élevée pendant que le replay buffer ou un enregistrement tournait. L'écran est maintenant toujours filmé en entier. Le clip ou la vidéo garde la taille du départ : pour avoir la nouvelle, coupe puis réactive le replay buffer, ou relance l'enregistrement.
+- **Sauvegarder le journal** masque maintenant ton nom d'utilisateur Windows, pour pouvoir envoyer la copie telle quelle. Pareil pour la copie du journal d'OBS.
+- Deux nouveaux boutons dans *Paramètres > Système* : *Signaler un bug* et *Voir les versions*. Ils ouvrent seulement une page dans ton navigateur : Shirokap ne cherche toujours jamais de mise à jour tout seul.
+- L'option *En administrateur* précise de ne l'activer que si tu en as besoin.
+- La galerie ne lance plus un petit programme de Windows à chaque ouverture.
 
 ### 1.6.0 — décembre 2026
 

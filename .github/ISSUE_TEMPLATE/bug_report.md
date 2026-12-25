@@ -33,8 +33,8 @@ Faille de sécurité ? Ne la publie pas ici : https://github.com/Saishiiro/Shiro
 
 <!--
 Log: Settings > System > Troubleshooting > Back up the log, then drop the file here.
-It can contain your Windows user name (in folder paths): open it and replace the name first if you want to keep it private.
+Your Windows user name is hidden in this copy (Shirokap 1.6.1 or later), but not in the log itself.
 
 Journal : Paramètres > Système > Dépannage > Sauvegarder le journal, puis dépose le fichier ici.
-Il peut contenir ton nom d'utilisateur Windows (dans les chemins de dossiers) : ouvre-le et remplace ce nom avant si tu veux le garder privé.
+Ton nom d'utilisateur Windows est masqué dans cette copie (Shirokap 1.6.1 ou plus récent), mais pas dans le journal lui-même.
 -->

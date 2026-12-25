@@ -646,7 +646,7 @@ impl App {
                         &clear_label,
                         has,
                         tr("Efface le journal d'OBS. Il repart de toute façon de zéro à chaque démarrage du moteur vidéo."),
-                        tr("Range le journal d'OBS actuel dans une copie datée (obs-backup-date.log), dans le même dossier, puis repart d'un journal vide. Une seule sauvegarde est gardée : la précédente est remplacée."),
+                        tr("Range le journal d'OBS actuel dans une copie datée (obs-backup-date.log), dans le même dossier, puis repart d'un journal vide. Une seule sauvegarde est gardée : la précédente est remplacée. Ton nom d'utilisateur Windows y est masqué."),
                     );
                 },
             );
@@ -766,7 +766,8 @@ fn clear_obs_log() {
 }
 
 /// Range le journal d'OBS (et le compte rendu du dernier test) dans une copie datée, à côté
-/// (obs-backup-date.log, la précédente remplacée), puis repart d'un journal vide. Renvoie son nom.
+/// (obs-backup-date.log, la précédente remplacée), puis repart d'un journal vide. Le nom d'utilisateur
+/// Windows y est masqué. Renvoie son nom.
 fn backup_obs_log() -> Option<String> {
     let mut all = Vec::new();
     for f in ["video-test.txt", "obs.log"] {
@@ -786,7 +787,7 @@ fn backup_obs_log() -> Option<String> {
         }
     }
     let name = format!("obs-backup-{}.log", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"));
-    std::fs::write(log_dir().join(&name), all).ok()?;
+    std::fs::write(log_dir().join(&name), hide_user(&String::from_utf8_lossy(&all), &user_name())).ok()?;
     clear_obs_log();
     Some(name)
 }

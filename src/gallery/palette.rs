@@ -264,6 +264,8 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::System, "Démarrage", "En administrateur", "admin"),
     (SetCat::System, "Configuration", "Sauvegarder ou transférer tes réglages", ""),
     (SetCat::System, "Dépannage", "Journal", "log"),
+    (SetCat::System, "Dépannage", "Signaler un bug", "issue"),
+    (SetCat::System, "À propos", "Nouvelles versions", "update"),
     (SetCat::System, "À propos", "Code source", ""),
     (SetCat::System, "À propos", "Licences", ""),
     (SetCat::System, "Désinstallation", "Désinstaller Shirokap", "uninstall remove"),

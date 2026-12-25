@@ -654,7 +654,8 @@ pub fn clear_log() {
 
 /// Range tout le journal dans une copie datée du même dossier (`shirokap-backup-<date>.log`), puis repart
 /// d'un journal vide : pratique pour garder les lignes d'un bug précis. Une seule sauvegarde est gardée,
-/// la précédente est remplacée. Renvoie le nom du fichier créé.
+/// la précédente est remplacée. Faite pour être envoyée : le nom d'utilisateur Windows y est masqué.
+/// Renvoie le nom du fichier créé.
 pub fn backup_log() -> Option<String> {
     let mut all = Vec::new();
     for f in log_files() {
@@ -675,9 +676,39 @@ pub fn backup_log() -> Option<String> {
         }
     }
     let name = format!("shirokap-backup-{}.log", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"));
-    fs::write(dir.join(&name), all).ok()?;
+    fs::write(dir.join(&name), hide_user(&String::from_utf8_lossy(&all), &user_name())).ok()?;
     clear_log();
     Some(name)
+}
+
+/// Nom d'utilisateur Windows (vide si on ne le connaît pas).
+pub fn user_name() -> String {
+    std::env::var("USERNAME").unwrap_or_default()
+}
+
+/// Remplace le nom d'utilisateur Windows par « *** » dans tous les chemins d'un texte : le dossier qui suit
+/// « Users » (quel que soit son nom, même abrégé par Windows), et tout dossier appelé comme `user`. Le reste
+/// du texte ne change pas.
+pub fn hide_user(text: &str, user: &str) -> String {
+    let user = user.to_lowercase();
+    let ends = |c: char| "\\/:*?\"<>|\r\n".contains(c); // interdits dans un nom de dossier
+    let mut out = String::with_capacity(text.len());
+    let (mut rest, mut last) = (text, "");
+    while let Some(i) = rest.find(['\\', '/']) {
+        let name = &rest[rest[..i].rfind(ends).map_or(0, |k| k + 1)..i];
+        if !name.is_empty() {
+            last = name; // vide entre deux barres (« C:\\\\Users ») : on garde le dossier d'avant
+        }
+        out.push_str(&rest[..=i]);
+        rest = &rest[i + 1..];
+        let dir = &rest[..rest.find(ends).unwrap_or(rest.len())];
+        if !dir.is_empty() && (last.eq_ignore_ascii_case("users") || dir.to_lowercase() == user) {
+            out.push_str("***");
+            rest = &rest[dir.len()..];
+            last = "";
+        }
+    }
+    out + rest
 }
 
 /// Ajoute une ligne au journal (%LOCALAPPDATA%\Shirokap\data\logs). Ne bloque jamais : toute erreur d'écriture est ignorée.
@@ -1235,7 +1266,10 @@ pub fn autostart_enabled() -> bool {
 }
 /// La clé « Run » (lancement avec Windows sans droits administrateur) est-elle présente ?
 pub fn run_key_enabled() -> bool {
-    hidden(Command::new("reg").args(["query", RUN_KEY, "/v", "Shirokap"]))
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_ANY};
+    let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (w(RUN_KEY.trim_start_matches("HKCU\\")), w("Shirokap"));
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_ANY, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) == 0 }
 }
 /// Lancement avec Windows, sans droits administrateur (clé « Run »). Le désactiver retire aussi la tâche
 /// en administrateur, ce qui demande une confirmation de Windows : à appeler hors du fil de l'interface.
@@ -1664,5 +1698,19 @@ mod tests {
             assert_eq!(work_owner(n), None, "{n}");
         }
         assert_eq!(work_owner(&work_file(Path::new("a/b.gif"), "gif").file_name().unwrap().to_string_lossy()), Some(std::process::id()));
+    }
+
+    #[test]
+    fn user_name_is_hidden() {
+        for (a, b) in [
+            (r"saved C:\Users\Alex\Pictures\a.png (12 ms)", r"saved C:\Users\***\Pictures\a.png (12 ms)"),
+            ("path: C:/Users/Alex/AppData, d:/x", "path: C:/Users/***/AppData, d:/x"),
+            (r#""C:\\Users\\Alex Martin\\a" "C:\Users\ALEXMA~1""#, r#""C:\\Users\\***\\a" "C:\Users\***""#),
+            ("c:\\users\\alex\r\nAlex plays D:\\ALEX\\clips\\Alexandria.mp4\n", "c:\\users\\***\r\nAlex plays D:\\***\\clips\\Alexandria.mp4\n"),
+            ("no path, 3/4, 60 fps\n", "no path, 3/4, 60 fps\n"),
+        ] {
+            assert_eq!(hide_user(a, "Alex"), b);
+        }
+        assert_eq!(hide_user(r"E:\\a\b", ""), r"E:\\a\b");
     }
 }
