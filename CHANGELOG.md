@@ -4,6 +4,10 @@
 
 ## English
 
+### 1.6.1 — in progress
+
+- **Fix: part of the desktop was missing in clips and videos** when the screen switched to a higher resolution while the replay buffer or a recording was running. The whole screen is now always filmed. The clip or video keeps the size it had at the start: to get the new one, turn the replay buffer off and on again, or start a new recording.
+
 ### 1.6.0 — December 2026
 
 - **A real uninstall window**, in the colors of the app. It shows what Shirokap leaves on the PC, with its size, and lets you delete it too: settings and favorites, thumbnails and logs, video engine. Nothing is ticked at first, *Cancel* changes nothing, a last question comes before anything is removed, and captures, GIFs, videos and clips are never deleted. The *Uninstall* button of Windows opens it, and so does Settings > System > *Uninstall Shirokap*. That is the way for the portable version: it also removes the start with Windows, and only the exe is left to delete.
@@ -394,6 +398,10 @@ First stable release.
 ---
 
 ## Français
+
+### 1.6.1 — en cours
+
+- **Correction : il manquait une partie du bureau dans les clips et les vidéos** quand l'écran passait à une définition plus élevée pendant que le replay buffer ou un enregistrement tournait. L'écran est maintenant toujours filmé en entier. Le clip ou la vidéo garde la taille du départ : pour avoir la nouvelle, coupe puis réactive le replay buffer, ou relance l'enregistrement.
 
 ### 1.6.0 — décembre 2026
 

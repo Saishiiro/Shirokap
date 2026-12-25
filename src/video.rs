@@ -533,6 +533,9 @@ impl Recorder {
             .set_capture_method(ObsDisplayCaptureMethod::MethodAuto)
             .add_to_scene(&mut scene)
             .map_err(err("screen"))?;
+        // toujours l'écran entier dans la vidéo, même si sa définition change en cours de route (la taille de la
+        // vidéo, elle, est fixée au lancement)
+        let _ = screen.set_transform_info(&ObsTransformInfoBuilder::new().build(base.0, base.1));
         // avant le premier encodeur : même le début du replay ne montre pas une fenêtre à ne jamais filmer
         let mut privacy = Some(Privacy::start(cfg, move |on| screen.set_visible(on).is_ok(), ctx.runtime().clone()));
         if cfg.video_game {
