@@ -54,7 +54,7 @@ struct Logger;
 impl ObsLogger for Logger {
     fn log(&mut self, level: ObsLogLevel, msg: String) {
         if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log_dir().join("obs.log")) {
-            let _ = writeln!(f, "[{level}] {msg}");
+            let _ = writeln!(f, "[{level}] {}", hide_user(&msg, &user_name()));
         }
         // sans gravité : OBS se passe alors de la file temps réel de Windows pour le son (déjà dans obs.log)
         if matches!(level, ObsLogLevel::Error) && !msg.contains("RTWQ setup failed") {

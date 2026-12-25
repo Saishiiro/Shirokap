@@ -654,7 +654,8 @@ pub fn clear_log() {
 
 /// Range tout le journal dans une copie datée du même dossier (`shirokap-backup-<date>.log`), puis repart
 /// d'un journal vide : pratique pour garder les lignes d'un bug précis. Une seule sauvegarde est gardée,
-/// la précédente est remplacée. Faite pour être envoyée : le nom d'utilisateur Windows y est masqué.
+/// la précédente est remplacée. Le nom d'utilisateur Windows y est masqué, même
+/// dans les lignes écrites par une ancienne version.
 /// Renvoie le nom du fichier créé.
 pub fn backup_log() -> Option<String> {
     let mut all = Vec::new();
@@ -711,7 +712,8 @@ pub fn hide_user(text: &str, user: &str) -> String {
     out + rest
 }
 
-/// Ajoute une ligne au journal (%LOCALAPPDATA%\Shirokap\data\logs). Ne bloque jamais : toute erreur d'écriture est ignorée.
+/// Ajoute une ligne au journal (%LOCALAPPDATA%\Shirokap\data\logs), sans le nom d'utilisateur Windows. Ne
+/// bloque jamais : toute erreur d'écriture est ignorée.
 pub fn log(msg: &str) {
     use std::io::Write;
     let dir = log_dir();
@@ -722,7 +724,7 @@ pub fn log(msg: &str) {
     }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
         let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
-        let _ = writeln!(f, "[{now}] [pid {}] {msg}", std::process::id());
+        let _ = writeln!(f, "[{now}] [pid {}] {}", std::process::id(), hide_user(msg, &user_name()));
     }
 }
 
