@@ -87,6 +87,53 @@ pub fn family_name(f: &str) -> &'static str {
     }
 }
 
+/// Nom court de ce qui encode, comme dans les réglages.
+pub fn card_name(f: &str) -> &'static str {
+    match f {
+        "nvenc" => "NVIDIA",
+        "amf" => "AMD",
+        "qsv" => "Intel",
+        _ => "CPU",
+    }
+}
+
+/// La carte graphique attendue : celle choisie, ou en « auto » la NVIDIA si elle a déjà servi ici (`caps` :
+/// les encodeurs trouvés la dernière fois). Rien si le processeur est choisi, ou si on ne sait pas.
+pub fn wanted(p: &Params, caps: &[(String, String)]) -> Option<&'static str> {
+    match p.encoder.as_str() {
+        "nvenc" => Some("nvenc"),
+        "amf" => Some("amf"),
+        "qsv" => Some("qsv"),
+        "auto" if caps.iter().any(|(f, _)| f == "nvenc") => Some("nvenc"),
+        _ => None,
+    }
+}
+
+/// Ce que répond le test de la carte NVIDIA.
+#[derive(Debug, PartialEq)]
+pub enum Nvidia {
+    Ready,
+    /// pas encore prête : à réessayer
+    Wait,
+    /// pas de carte utilisable ici
+    No,
+}
+
+/// Lit la réponse de `obs-nvenc-test.exe`. Sans raison donnée, il s'est arrêté au bout de ses 2,5 s : la
+/// carte est là mais n'a pas répondu à temps. Les autres raisons sont définitives, sauf pour une carte
+/// attendue (`expected`) : son pilote est peut-être encore en train de démarrer.
+pub fn nvidia_answer(out: &str, expected: bool) -> Nvidia {
+    if out.lines().any(|l| l.trim() == "nvenc_supported=true") {
+        return Nvidia::Ready;
+    }
+    match out.lines().find_map(|l| l.trim().strip_prefix("reason=")) {
+        None => Nvidia::Wait,
+        Some("nvenc_lib" | "outdated_driver") => Nvidia::No, // pas de pilote NVIDIA, ou trop ancien
+        Some(_) if expected => Nvidia::Wait,
+        Some(_) => Nvidia::No,
+    }
+}
+
 // ---------- encodeurs disponibles ----------
 fn caps_path() -> PathBuf {
     data_local_dir().join("video-encoders.txt")
@@ -176,6 +223,21 @@ mod tests {
             assert!(params(&c).cq <= SHARP, "{}", p.0);
         }
         assert!(params(&Config { video_preset: "custom".into(), ..Default::default() }).cq <= SHARP);
+    }
+
+    #[test]
+    fn the_chosen_card_is_waited_for() {
+        let p = |e: &str| Params { height: 0, fps: 60, codec: "av1".into(), encoder: e.into(), cq: 18 };
+        let caps = |f: &str| vec![(f.to_string(), "h264".to_string())];
+        assert_eq!(wanted(&p("nvenc"), &caps("amf")), Some("nvenc")); // choisie, même absente la dernière fois
+        assert_eq!(wanted(&p("auto"), &caps("nvenc")), Some("nvenc"));
+        assert_eq!((wanted(&p("auto"), &caps("amf")), wanted(&p("x264"), &caps("nvenc"))), (None, None));
+        // réponses du test d'OBS
+        assert_eq!(nvidia_answer("[general]\r\ndriver_ver=1\r\nnvenc_supported=true\r\n", false), Nvidia::Ready);
+        assert_eq!(nvidia_answer("[general]\n", false), Nvidia::Wait); // arrêté à 2,5 s
+        assert_eq!(nvidia_answer("[general]\nreason=no_devices\nnvenc_supported=false\n", true), Nvidia::Wait);
+        assert_eq!(nvidia_answer("[general]\nreason=no_devices\nnvenc_supported=false\n", false), Nvidia::No);
+        assert_eq!(nvidia_answer("[general]\nreason=nvenc_lib\nnvenc_supported=false\n", true), Nvidia::No);
     }
 
     #[test]

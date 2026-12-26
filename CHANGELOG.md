@@ -4,6 +4,11 @@
 
 ## English
 
+### 1.6.2 — in progress
+
+- **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so, and so does *Settings > Video*.
+- Clips now show their real length. When the replay memory is full, a clip is shorter than the chosen length: the notification says it.
+
 ### 1.6.1 — December 2026
 
 - **Fix: part of the desktop was missing in clips and videos** when the screen switched to a higher resolution while the replay buffer or a recording was running. The whole screen is now always filmed. The clip or video keeps the size it had at the start: to get the new one, turn the replay buffer off and on again, or start a new recording.
@@ -402,6 +407,11 @@ First stable release.
 ---
 
 ## Français
+
+### 1.6.2 — en cours
+
+- **Correction : la vidéo pouvait tourner sur une autre carte graphique que celle choisie**, sans rien dire et jusqu'au prochain lancement, quand la carte NVIDIA n'était pas encore prête au démarrage du PC. Shirokap l'attend maintenant, une minute au plus. S'il doit quand même passer par une autre carte ou par le CPU, une notification le dit, et *Paramètres > Vidéo* aussi.
+- Les clips affichent maintenant leur vraie durée. Quand la mémoire du replay est pleine, un clip est plus court que la durée choisie : la notification le dit.
 
 ### 1.6.1 — décembre 2026
 

@@ -16,8 +16,10 @@ use std::{
 pub enum Event {
     /// prêt (encodeur choisi)
     Ready,
-    /// clip gardé : fichier, durée (s), poids
-    Clip(PathBuf, u64, u64),
+    /// une autre carte que celle attendue encode : attendue, utilisée (familles d'encodeurs)
+    Instead(String, String),
+    /// clip gardé : fichier, durée (s), poids, raccourci parce que la mémoire du replay était pleine
+    Clip(PathBuf, u64, u64, bool),
     /// l'enregistrement a commencé
     Recording,
     /// enregistrement terminé : fichier, durée (s), poids
@@ -274,7 +276,8 @@ fn parse(line: &str) -> Option<Event> {
     Some(match f[0] {
         "ready" => Event::Ready,
         "recording" => Event::Recording,
-        "clip" => Event::Clip(PathBuf::from(f.get(1)?), num(2), num(3)),
+        "instead" => Event::Instead(f.get(1)?.to_string(), f.get(2)?.to_string()),
+        "clip" => Event::Clip(PathBuf::from(f.get(1)?), num(2), num(3), num(4) == 1),
         "rec" => Event::Saved(PathBuf::from(f.get(1)?), num(2), num(3)),
         "error" => Event::Error(f.get(1).unwrap_or(&"").to_string()),
         _ => return None,

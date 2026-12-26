@@ -438,7 +438,14 @@ impl App {
                         cards.push((f.into(), label));
                     }
                 }
-                row(ui, rows, tr("Carte graphique"), tr("Ce PC a plusieurs cartes graphiques. Auto prend la plus adaptée (NVIDIA, puis AMD, puis Intel). Si celle choisie ne démarre pas, Shirokap passe à une autre, puis au CPU."), |ui| {
+                // la carte choisie reste affichée même si OBS ne l'a pas trouvée : on le dit
+                let missing = c.video_encoder != "auto" && !caps.is_empty() && !found.contains(&c.video_encoder.as_str());
+                let desc = if missing {
+                    trf("La carte {0} n'a pas répondu au dernier démarrage de la vidéo : ce n'est pas elle qui encode en ce moment. Relance Shirokap pour réessayer.", &[&vidcfg::card_name(&c.video_encoder)])
+                } else {
+                    tr("Ce PC a plusieurs cartes graphiques. Auto prend la plus adaptée (NVIDIA, puis AMD, puis Intel). Si celle choisie ne démarre pas, Shirokap passe à une autre, puis au CPU, et te prévient.").to_string()
+                };
+                row(ui, rows, tr("Carte graphique"), &desc, |ui| {
                     segmented(ui, &mut c.video_encoder, &cards);
                 });
             }

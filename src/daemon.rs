@@ -1016,11 +1016,21 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
     };
     match ev {
         Event::Ready => false,
-        Event::Clip(path, secs, size) => {
+        // un problème : toujours signalé
+        Event::Instead(wanted, used) => {
+            let name = crate::vidcfg::card_name;
+            toast("info", &trf("La carte {0} ne répond pas", &[&name(&wanted)]), &trf("Vidéo encodée par : {0}. Relance Shirokap pour réessayer.", &[&name(&used)]));
+            false
+        }
+        Event::Clip(path, secs, size, full) => {
             beep_now(VideoSound::Clip);
             show_preview(cfg, &path); // si l'aperçu des vidéos est activé
             if cfg.video_notify {
-                toast("ok", tr("Clip enregistré"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
+                let mut sub = format!("{} · {}", crate::vidcfg::clock(secs), human(size));
+                if full {
+                    sub = format!("{sub} · {}", tr("mémoire du replay pleine"));
+                }
+                toast("ok", tr("Clip enregistré"), &sub);
             }
             true
         }

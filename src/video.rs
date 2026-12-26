@@ -124,6 +124,43 @@ fn start_obs(p: &Params, monitor: &str) -> Result<Started, String> {
     Ok(Started { ctx, mon, base, out })
 }
 
+/// Attend que la carte NVIDIA réponde, une minute au plus. OBS ne la teste qu'une fois, en se chargeant, et lui
+/// laisse 2,5 s : au démarrage du PC, elle peut ne pas être prête, et il l'ignore alors jusqu'au prochain
+/// lancement de l'enregistreur. On passe donc le même test avant lui. Une commande reçue pendant l'attente
+/// l'arrête, et est rendue (« quit » si le tray n'est plus là).
+fn wait_nvidia(p: &Params, rx: &mpsc::Receiver<String>) -> Option<String> {
+    let expected = vidcfg::wanted(p, &vidcfg::caps()) == Some("nvenc");
+    if !expected && p.encoder != "auto" {
+        return None;
+    }
+    let exe = self_exe()?.parent()?.join("obs-nvenc-test.exe");
+    let t0 = Instant::now();
+    loop {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new(&exe).stdin(std::process::Stdio::null()).creation_flags(0x0800_0000).output().ok()?; // CREATE_NO_WINDOW
+        let waited = t0.elapsed().as_secs();
+        match vidcfg::nvidia_answer(&String::from_utf8_lossy(&out.stdout), expected) {
+            vidcfg::Nvidia::Ready => {
+                if waited > 2 {
+                    log(&format!("video: the NVIDIA card is ready after {waited} s"));
+                }
+                return None;
+            }
+            vidcfg::Nvidia::No => return None,
+            vidcfg::Nvidia::Wait if waited >= 60 => {
+                log(&format!("video: the NVIDIA card did not answer in {waited} s"));
+                return None;
+            }
+            vidcfg::Nvidia::Wait => {}
+        }
+        match rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(cmd) => return Some(cmd),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(_) => return Some("quit".into()),
+        }
+    }
+}
+
 fn video_encoders(ctx: &ObsContext) -> Vec<EncoderTypeInfo> {
     let Ok(caps) = ctx.capabilities() else { return Vec::new() };
     caps.encoders().iter().filter(|e| e.kind() == EncoderKind::Video && !e.is_deprecated() && !e.is_internal()).cloned().collect()
@@ -645,9 +682,10 @@ impl Recorder {
     }
 
     /// Garde le replay dans un clip. Renvoie le fichier et sa durée (à peu près).
-    fn clip(&mut self, title: &str, app: &str) -> Result<(PathBuf, u64), String> {
+    /// Garde le replay dans un clip : fichier, vraie durée (s), et durée attendue.
+    fn clip(&mut self, title: &str, app: &str) -> Result<(PathBuf, u64, u64), String> {
         let replay = self.replay.as_ref().ok_or("replay is off")?;
-        let secs = self.buffer_since.elapsed().as_secs().min(self.secs as u64);
+        let asked = self.buffer_since.elapsed().as_secs().min(self.secs as u64);
         let saved = replay.save_buffer().map_err(err("save"))?;
         let cfg = Config::load(); // dossier et modèle de nom actuels
         let dst = capture_path(&cfg, title, app, crate::kinds::CLIP, "mp4", self.size, &[]).ok_or("no destination")?;
@@ -660,6 +698,8 @@ impl Recorder {
         }
         move_file(&ready, &dst)?;
         crate::vdec::make_thumb(&dst); // vignette prête pour la galerie
+        // la vraie durée, notée avec la vignette : le replay peut avoir oublié ses secondes les plus anciennes
+        let secs = crate::vdec::duration(&dst).map_or(asked, |d| d.round() as u64);
         if self.reset {
             // le replay repart de zéro : le prochain clip ne reprendra pas celui-ci
             let _ = replay.stop();
@@ -672,7 +712,7 @@ impl Recorder {
                 }
             }
         }
-        Ok((dst, secs))
+        Ok((dst, secs, asked))
     }
 
     fn start_rec(&mut self, cfg: &Config, title: &str, app: &str) -> Result<(), String> {
@@ -894,6 +934,14 @@ pub fn run_recorder(args: Vec<String>) {
         }
         let _ = tx.send("quit".into());
     });
+    let p = vidcfg::params(&cfg);
+    let wanted = vidcfg::wanted(&p, &vidcfg::caps());
+    // sans replay, un enregistrement est déjà demandé : il part tout de suite
+    let mut first = if buffer { wait_nvidia(&p, &rx) } else { None };
+    if first.as_deref().is_some_and(|c| c.trim() == "quit") {
+        log("video: recorder stopped before starting");
+        std::process::exit(0);
+    }
     let mut r = match Recorder::start(&cfg, buffer) {
         Ok(r) => r,
         Err(e) => {
@@ -904,8 +952,14 @@ pub fn run_recorder(args: Vec<String>) {
     };
     log(&format!("video: recorder ready with {} ({}x{}, replay {})", r.encoder, r.size.0, r.size.1, if buffer { "on" } else { "off" }));
     say(&format!("ready\t{}", r.encoder));
+    // jamais en silence sur une autre carte que celle attendue
+    let used = vidcfg::family(&r.encoder);
+    if let Some(w) = wanted.filter(|w| *w != used) {
+        log(&format!("video: {} was expected but is not available, using {} instead", vidcfg::card_name(w), vidcfg::card_name(used)));
+        say(&format!("instead\t{w}\t{used}"));
+    }
     loop {
-        let cmd = match rx.recv_timeout(Duration::from_millis(200)) {
+        let cmd = match first.take().map_or_else(|| rx.recv_timeout(Duration::from_millis(200)), Ok) {
             Ok(c) => c,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if let Some(g) = r.game.as_mut() {
@@ -926,10 +980,14 @@ pub fn run_recorder(args: Vec<String>) {
         let (title, app) = (parts.get(1).copied().unwrap_or(""), parts.get(2).copied().unwrap_or(""));
         match parts[0].trim() {
             "clip" => match r.clip(title, app) {
-                Ok((p, secs)) => {
+                Ok((p, secs, asked)) => {
                     mix_first(&p);
+                    let full = secs + 2 < asked; // mémoire du replay pleine
                     log(&format!("video: clip saved: {} ({secs} s)", p.display()));
-                    say(&format!("clip\t{}\t{secs}\t{}", p.display(), file_size(&p)));
+                    if full {
+                        log(&format!("video: the replay memory was full, {secs} s kept out of {asked} s"));
+                    }
+                    say(&format!("clip\t{}\t{secs}\t{}\t{}", p.display(), file_size(&p), full as u8));
                     if buffer && r.replay.is_none() && r.rec.is_none() {
                         break; // le replay n'a pas pu repartir : le tray relancera l'enregistreur
                     }
