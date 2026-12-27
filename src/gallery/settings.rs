@@ -203,7 +203,10 @@ impl App {
                 c.blocklist_video = d.blocklist_video;
                 c.blocklist_mute = d.blocklist_mute;
             }
-            SetCat::System => c.language = d.language,
+            SetCat::System => {
+                c.language = d.language;
+                c.open_at_launch = d.open_at_launch;
+            }
             // (pas de bouton sur cette page : ses réglages sont ceux des autres rubriques)
             SetCat::Quick => {}
         }
@@ -787,6 +790,7 @@ impl App {
                     });
                 }
             }
+            toggle_row(ui, rows, tr("Ouvrir la fenêtre au lancement"), tr("Quand tu lances Shirokap toi-même (recherche Windows, raccourci, exe), sa fenêtre s'ouvre en plus de l'icône du tray. Au démarrage de Windows, il reste discret."), &mut self.cfg.open_at_launch);
         });
         group(ui, tr("Configuration"), |ui, rows| {
             row_below(ui, rows, tr("Sauvegarder ou transférer tes réglages"), tr("Exporte tes réglages dans un fichier, ou importe-les sur un autre PC."), |ui| {

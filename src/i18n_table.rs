@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 933] = [
+pub static TABLE: [[&str; 5]; 936] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -936,4 +936,7 @@ pub static TABLE: [[&str; 5]; 933] = [
     ["Disque {0}", "Disk {0}", "Disco {0}", "Datenträger {0}", "磁盘 {0}"],
     ["{0} libres sur {1}", "{0} free of {1}", "{0} libres de {1}", "{0} frei von {1}", "可用 {0}，共 {1}"],
     ["Enregistrement arrêté et sauvegardé", "Recording stopped and saved", "Grabación detenida y guardada", "Aufnahme gestoppt und gespeichert", "录制已停止并保存"],
+    ["Ouvrir la fenêtre au lancement", "Open the window at launch", "Abrir la ventana al iniciar", "Fenster beim Start öffnen", "启动时打开窗口"],
+    ["Quand tu lances Shirokap toi-même (recherche Windows, raccourci, exe), sa fenêtre s'ouvre en plus de l'icône du tray. Au démarrage de Windows, il reste discret.", "When you launch Shirokap yourself (Windows search, shortcut, exe), its window opens along with the tray icon. When Windows starts, it stays quiet.", "Cuando abres Shirokap tú mismo (búsqueda de Windows, acceso directo, exe), su ventana se abre además del icono de la bandeja. Al iniciar Windows, sigue siendo discreto.", "Wenn du Shirokap selbst startest (Windows-Suche, Verknüpfung, exe), öffnet sich zusätzlich zum Tray-Symbol das Fenster. Beim Start von Windows bleibt es unauffällig.", "当你自己启动 Shirokap（Windows 搜索、快捷方式、exe）时，除托盘图标外还会打开窗口。随 Windows 启动时仍保持安静。"],
+    ["Réessayer avec {0}", "Try again with {0}", "Reintentar con {0}", "Erneut versuchen mit {0}", "使用 {0} 重试"],
 ];

@@ -234,8 +234,9 @@ pub fn run_uninstall(portable: bool) -> i32 {
     uninstall_win::run(portable)
 }
 
-/// `edit` : capture à ouvrir directement dans l'éditeur (depuis l'aperçu flottant).
-pub fn run(settings: bool, edit: Option<String>, page: &str) {
+/// `edit` : capture à ouvrir directement dans l'éditeur (depuis l'aperçu flottant). `centered` : au milieu de
+/// l'écran principal, au lieu de la place que Windows choisit.
+pub fn run(settings: bool, edit: Option<String>, page: &str, centered: bool) {
     let page = page.to_string();
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1100.0, 700.0])
@@ -244,7 +245,7 @@ pub fn run(settings: bool, edit: Option<String>, page: &str) {
         let i = i.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
         viewport = viewport.with_icon(egui::IconData { rgba: i.into_raw(), width: 64, height: 64 });
     }
-    let opts = eframe::NativeOptions { viewport, ..Default::default() };
+    let opts = eframe::NativeOptions { viewport, centered, ..Default::default() };
     let _ = eframe::run_native(
         "Shirokap",
         opts,

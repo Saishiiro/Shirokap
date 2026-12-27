@@ -51,6 +51,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Copy-Item "dist\Shirokap-Setup-$ver.exe" out\
 
+      - name: Launch
+        shell: pwsh
+        run: ./installer/test-launch.ps1 target\release\shirokap.exe
+
       - name: Install and uninstall
         shell: pwsh
         run: ./installer/test-uninstall.ps1 "dist\Shirokap-Setup-${{ steps.ver.outputs.version }}.exe"

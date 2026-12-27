@@ -138,7 +138,7 @@ fn main() {
         let edit = a.iter().position(|x| x == "--edit").map(arg);
         // paramètres ouverts sur la page Système ou Vidéo
         let page = if a.iter().any(|x| x == "--system") { "system" } else if a.iter().any(|x| x == "--video") { "video" } else { "" };
-        gallery::run(a.iter().any(|x| x == "--settings"), edit, page); // galerie + paramètres (ou éditeur)
+        gallery::run(a.iter().any(|x| x == "--settings"), edit, page, a.iter().any(|x| x == "--centered")); // galerie + paramètres (ou éditeur)
     } else {
         daemon::run(); // démon : tray + raccourcis + capture
     }

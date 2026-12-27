@@ -6,11 +6,12 @@
 
 ### 1.6.2 — in progress
 
-- **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so. *Settings > Video* now shows what is really encoding, not only what was chosen, with a *Try again* button.
+- **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so. *Settings > Video* now shows what is really encoding, not only what was chosen, with a *Try again* button (also in the tray menu, only when it is needed).
 - Clips now show their real length. When the replay memory is full, a clip is shorter than the chosen length: the notification says it.
 - New option, off by default: *Copy file* after a clip or a recording, ready to paste into a message (*Settings > Video*).
 - A notification warns when less than 5 GB are left on the disk at the start of a recording; after a clip or a recording, it is added to the usual one. A recording stops and is saved before the disk is full (1 GB left). *Settings > Files* shows the free space and the size of the disk of the chosen folder.
 - Three settings for recordings (*Settings > Video*): a 3, 2, 1 countdown and an automatic stop after a chosen time, both off by default; and the PC and its screen stay awake during a recording, on by default.
+- New option, off by default (*Settings > System*): *Open the window at launch*. When you launch Shirokap yourself, its window opens along with the tray icon. When Windows starts, nothing changes.
 - The gallery shows the total size of the selected items.
 - Fix: in a small window, a long microphone name made the settings under it wider than the others.
 
@@ -415,11 +416,12 @@ First stable release.
 
 ### 1.6.2 — en cours
 
-- **Correction : la vidéo pouvait tourner sur une autre carte graphique que celle choisie**, sans rien dire et jusqu'au prochain lancement, quand la carte NVIDIA n'était pas encore prête au démarrage du PC. Shirokap l'attend maintenant, une minute au plus. S'il doit quand même passer par une autre carte ou par le CPU, une notification le dit. *Paramètres > Vidéo* montre maintenant ce qui encode vraiment, pas seulement ce qui est choisi, avec un bouton *Réessayer*.
+- **Correction : la vidéo pouvait tourner sur une autre carte graphique que celle choisie**, sans rien dire et jusqu'au prochain lancement, quand la carte NVIDIA n'était pas encore prête au démarrage du PC. Shirokap l'attend maintenant, une minute au plus. S'il doit quand même passer par une autre carte ou par le CPU, une notification le dit. *Paramètres > Vidéo* montre maintenant ce qui encode vraiment, pas seulement ce qui est choisi, avec un bouton *Réessayer* (aussi dans le menu du tray, seulement quand il sert).
 - Les clips affichent maintenant leur vraie durée. Quand la mémoire du replay est pleine, un clip est plus court que la durée choisie : la notification le dit.
 - Nouvelle option, désactivée par défaut : *Copier le fichier* après un clip ou un enregistrement, prêt à coller dans un message (*Paramètres > Vidéo*).
 - Une notification prévient s'il reste moins de 5 Go sur le disque au début d'un enregistrement ; après un clip ou un enregistrement, c'est ajouté à la notification habituelle. Un enregistrement s'arrête et se sauvegarde avant que le disque soit plein (1 Go restant). *Paramètres > Fichiers* montre la place libre et la taille du disque du dossier choisi.
 - Trois réglages pour les enregistrements (*Paramètres > Vidéo*) : un compte à rebours 3, 2, 1 et un arrêt automatique après un temps choisi, désactivés par défaut ; et le PC et son écran restent éveillés pendant un enregistrement, activé par défaut.
+- Nouvelle option, désactivée par défaut (*Paramètres > Système*) : *Ouvrir la fenêtre au lancement*. Quand tu lances Shirokap toi-même, sa fenêtre s'ouvre en plus de l'icône du tray. Au démarrage de Windows, rien ne change.
 - La galerie montre le poids total des éléments sélectionnés.
 - Correction : dans une petite fenêtre, un nom de micro très long rendait les réglages du dessous plus larges que les autres.
 

@@ -319,17 +319,19 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
     ];
     // vidéo, une fois activée : clip, enregistrement, replay (sous « Capturer »)
     if cfg.video && crate::obsrt::installed() {
-        let video = It::Sub {
-            icon: icons::VIDEO,
-            label: String::new(),
-            kids: vec![
-                act("clip", icons::CLIP, tr("Garder un clip"), ""),
-                act("record", icons::RECORD, "", &cfg.hotkey_record),
-                It::Sep,
-                chk("tog_buffer", icons::MEMORY, tr("Replay buffer"), cfg.video_buffer),
-                act("settings_video", icons::SETTINGS, tr("Paramètres vidéo…"), ""),
-            ],
-        };
+        let mut video = vec![
+            act("clip", icons::CLIP, tr("Garder un clip"), ""),
+            act("record", icons::RECORD, "", &cfg.hotkey_record),
+            It::Sep,
+            chk("tog_buffer", icons::MEMORY, tr("Replay buffer"), cfg.video_buffer),
+            act("settings_video", icons::SETTINGS, tr("Paramètres vidéo…"), ""),
+        ];
+        // seulement quand une autre carte que celle attendue encode
+        let instead = crate::vidcfg::state().instead;
+        if !instead.is_empty() {
+            video.push(act("video_retry", icons::REFRESH, &trf("Réessayer avec {0}", &[&crate::vidcfg::card_name(instead)]), ""));
+        }
+        let video = It::Sub { icon: icons::VIDEO, label: String::new(), kids: video };
         if let Some(i) = menu.iter().position(|it| matches!(it, It::Sub { label, .. } if label == tr("Capturer"))) {
             menu.insert(i + 1, video);
         }

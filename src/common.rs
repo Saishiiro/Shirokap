@@ -104,6 +104,7 @@ pub struct Config {
     #[serde(default = "before::slide_secs")]
     pub slide_secs: u32,        // durée d'affichage de chaque image du diaporama (secondes)
     pub slide_gif_full: bool,   // diaporama : un GIF reste affiché jusqu'à la fin de son animation
+    pub open_at_launch: bool,   // lancé à la main (pas avec Windows) : la fenêtre s'ouvre en plus du tray
     pub gallery_home: String,   // page « Galerie » : "breathe" (logo qui respire) ou "still" (logo fixe)
     pub palette_recent: bool,   // palette de commandes : montrer (et retenir) les dernières commandes lancées
     pub no_anim: bool,          // animations désactivées partout (tout apparaît et change d'un coup)
@@ -276,6 +277,7 @@ impl Default for Config {
             language: "auto".into(),
             slide_secs: 5,
             slide_gif_full: true,
+            open_at_launch: false,
             gallery_home: "still".into(),
             palette_recent: true,
             no_anim: false,
@@ -1255,6 +1257,8 @@ pub fn windows_light_mode() -> bool {
     r == 0 && data == 1
 }
 
+/// Donné par la clé « Run » : Shirokap est lancé par Windows, pas par l'utilisateur.
+pub const STARTUP_ARG: &str = "--with-windows";
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 fn hidden(cmd: &mut Command) -> bool {
@@ -1302,7 +1306,7 @@ pub fn set_run_key(on: bool) {
             "/f",
         ]));
         let exe = self_exe().map(|p| p.display().to_string()).unwrap_or_default();
-        let val = format!("\"{exe}\"");
+        let val = format!("\"{exe}\" {STARTUP_ARG}");
         hidden(Command::new("reg").args(["add", RUN_KEY, "/v", "Shirokap", "/t", "REG_SZ", "/d", val.as_str(), "/f"]));
     } else {
         hidden(Command::new("reg").args(["delete", RUN_KEY, "/v", "Shirokap", "/f"]));
@@ -1322,7 +1326,8 @@ fn run_key_target() -> Option<String> {
 
 /// Ce chemin mène-t-il à un AUTRE Shirokap que celui-ci, encore là ?
 fn other_shirokap(target: &str) -> bool {
-    let t = Path::new(target.trim().trim_matches('"'));
+    // entre guillemets (clé « Run », avec un argument derrière) ou tel quel (tâche)
+    let t = Path::new(target.trim().strip_prefix('"').map_or(target.trim(), |t| t.split('"').next().unwrap_or(t)));
     let norm = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase();
     t.exists() && self_exe().is_some_and(|me| norm(t) != norm(&me))
 }

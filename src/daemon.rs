@@ -357,6 +357,7 @@ struct Items {
     v_preview: CheckMenuItem,
     v_notify: CheckMenuItem,
     v_mic: CheckMenuItem,
+    v_retry: MenuItem,
     s_video: Submenu,
     auto: CheckMenuItem,
     pause: CheckMenuItem,
@@ -466,6 +467,18 @@ fn sync(it: &Items, cfg: &Config, today: usize) {
     it.v_mic.set_text(tr("Micro"));
     it.v_mic.set_checked(cfg.video_mic);
     it.v_mic.set_enabled(video);
+    // « Réessayer » : dans le menu seulement quand une autre carte que celle attendue encode
+    let there = it.s_video.items().iter().any(|m| m.id() == it.v_retry.id());
+    if vs.instead.is_empty() {
+        if there {
+            let _ = it.s_video.remove(&it.v_retry);
+        }
+    } else {
+        it.v_retry.set_text(trf("Réessayer avec {0}", &[&crate::vidcfg::card_name(vs.instead)]));
+        if !there {
+            let _ = it.s_video.append(&it.v_retry);
+        }
+    }
     it.v_buffer.set_checked(cfg.video_buffer);
     it.v_buffer.set_enabled(video);
     it.s_video.set_text(if vs.rec_since.is_some() { format!("{} · ● {}", tr("Vidéo"), tr("REC")) } else { tr("Vidéo").to_string() });
@@ -1111,10 +1124,11 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
 
 pub fn run() {
     let by_task = std::env::args().any(|a| a == ELEVATED_ARG);
+    let by_windows = std::env::args().any(|a| a == STARTUP_ARG);
     let _ = self_exe(); // garde la trace de l'exe : il peut être déplacé pendant que Shirokap tourne
     let Some(mut lock) = lock_instance() else {
-        // déjà lancé : on montre sa galerie (rien si c'est la tâche « en administrateur » qui relance)
-        if by_task {
+        // déjà lancé : on montre sa galerie (rien si c'est Windows ou la tâche « en administrateur » qui relance)
+        if by_task || by_windows {
             return;
         }
         allow_foreground(); // la fenêtre que le Shirokap en cours va ouvrir peut passer au premier plan
@@ -1133,6 +1147,12 @@ pub fn run() {
         send_to_daemon("gallery");
         return;
     };
+    // lancé à la main, avec l'option « Ouvrir la fenêtre au lancement » : la fenêtre s'ouvrira une fois le tray
+    // prêt, même si la tâche en administrateur prend le relais juste après
+    if !by_task && !by_windows && Config::load().open_at_launch {
+        allow_foreground();
+        let _ = std::fs::write(reopen_settings_path(), "launch");
+    }
     // « En administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
     // la tâche planifiée le relance en administrateur, sans confirmation. Si elle lance un autre exe,
     // on reste ici sans droits administrateur, dans le tray seulement : le tray permet de la mettre à
@@ -1185,6 +1205,7 @@ pub fn run() {
         v_preview: ck(&mut cmds, tr("Aperçu flottant des vidéos"), false, Cmd::TogVPreview),
         v_notify: ck(&mut cmds, tr("Notification discrète"), false, Cmd::TogVNotify),
         v_mic: ck(&mut cmds, tr("Micro"), false, Cmd::TogMic),
+        v_retry: mi(&mut cmds, "", Cmd::VideoRetry),
         s_video: Submenu::new(tr("Vidéo"), true),
         auto: ck(&mut cmds, tr("Capture automatique (timelapse)"), false, Cmd::Auto),
         pause: ck(&mut cmds, tr("Suspendre les raccourcis"), false, Cmd::Pause),
@@ -1413,13 +1434,18 @@ pub fn run() {
     let mut auto_next: Option<Instant> = None;
     let mut gallery: Option<Child> = None;
     // redémarré en administrateur depuis la galerie : on la rouvre (sur Paramètres > Système si c'est
-    // de là que venait la demande)
+    // de là que venait la demande). Ou lancé à la main avec l'option qui ouvre la fenêtre : au milieu de l'écran
     let reopen = reopen_settings_path();
     if let Ok(t) = std::fs::metadata(&reopen).and_then(|m| m.modified()) {
         let what = std::fs::read_to_string(&reopen).unwrap_or_default();
         let _ = std::fs::remove_file(&reopen);
         if t.elapsed().map(|d| d.as_secs() < 30).unwrap_or(false) {
-            gallery = spawn_self(if what.trim() == "gallery" { &["--gui"] } else { &["--gui", "--settings", "--system"] });
+            allow_foreground();
+            gallery = spawn_self(match what.trim() {
+                "launch" => &["--gui", "--centered"],
+                "gallery" => &["--gui"],
+                _ => &["--gui", "--settings", "--system"],
+            });
         }
     }
     let mut region: Option<Child> = None;

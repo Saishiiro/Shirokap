@@ -266,6 +266,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::System, "Langue", "Langue de l'interface", ""),
     (SetCat::System, "Démarrage", "Lancer avec Windows", ""),
     (SetCat::System, "Démarrage", "En administrateur", "admin"),
+    (SetCat::System, "Démarrage", "Ouvrir la fenêtre au lancement", "window launch open"),
     (SetCat::System, "Configuration", "Sauvegarder ou transférer tes réglages", ""),
     (SetCat::System, "Dépannage", "Journal", "log"),
     (SetCat::System, "Dépannage", "Signaler un bug", "issue"),
