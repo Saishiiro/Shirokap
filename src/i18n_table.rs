@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 931] = [
+pub static TABLE: [[&str; 5]; 933] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -924,7 +924,6 @@ pub static TABLE: [[&str; 5]; 931] = [
     ["Réessayer", "Try again", "Reintentar", "Erneut versuchen", "重试"],
     ["Le clip ou la vidéo est prêt à coller (Ctrl+V) dans un message ou un dossier. Il remplace ce que tu avais copié.", "The clip or video is ready to paste (Ctrl+V) into a message or a folder. It replaces what you had copied.", "El clip o el vídeo queda listo para pegar (Ctrl+V) en un mensaje o una carpeta. Sustituye lo que habías copiado.", "Der Clip oder das Video kann direkt in eine Nachricht oder einen Ordner eingefügt werden (Strg+V). Ersetzt, was du kopiert hattest.", "片段或视频可直接粘贴（Ctrl+V）到消息或文件夹中，并会替换你之前复制的内容。"],
     ["Disque presque plein : il reste {0}", "Disk almost full: {0} left", "Disco casi lleno: quedan {0}", "Datenträger fast voll: noch {0} frei", "磁盘空间不足：剩余 {0}"],
-    ["Disque {0} · {1} libres sur {2}", "Disk {0} · {1} free of {2}", "Disco {0} · {1} libres de {2}", "Datenträger {0} · {1} frei von {2}", "磁盘 {0} · 可用 {1}，共 {2}"],
     ["Enregistrement vidéo", "Video recording", "Grabación de vídeo", "Videoaufnahme", "视频录制"],
     ["3, 2, 1 en haut de l'écran avant de commencer. Appuie encore sur le raccourci pour annuler.", "3, 2, 1 at the top of the screen before starting. Press the shortcut again to cancel.", "3, 2, 1 en la parte superior de la pantalla antes de empezar. Pulsa otra vez el atajo para cancelar.", "3, 2, 1 oben auf dem Bildschirm vor dem Start. Zum Abbrechen das Tastenkürzel noch einmal drücken.", "开始前在屏幕顶部倒数 3、2、1。再次按下快捷键可取消。"],
     ["Arrêt automatique", "Automatic stop", "Parada automática", "Automatischer Stopp", "自动停止"],
@@ -934,4 +933,7 @@ pub static TABLE: [[&str; 5]; 931] = [
     ["Enregistrement annulé", "Recording cancelled", "Grabación cancelada", "Aufnahme abgebrochen", "录制已取消"],
     ["L'enregistrement va commencer", "The recording is about to start", "La grabación va a empezar", "Die Aufnahme beginnt gleich", "即将开始录制"],
     ["{0} pour annuler", "{0} to cancel", "{0} para cancelar", "{0} zum Abbrechen", "按 {0} 取消"],
+    ["Disque {0}", "Disk {0}", "Disco {0}", "Datenträger {0}", "磁盘 {0}"],
+    ["{0} libres sur {1}", "{0} free of {1}", "{0} libres de {1}", "{0} frei von {1}", "可用 {0}，共 {1}"],
+    ["Enregistrement arrêté et sauvegardé", "Recording stopped and saved", "Grabación detenida y guardada", "Aufnahme gestoppt und gespeichert", "录制已停止并保存"],
 ];

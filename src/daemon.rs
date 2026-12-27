@@ -1088,6 +1088,10 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
             true
         }
         // les problèmes sont toujours signalés, même sans notifications
+        Event::Full => {
+            toast("info", tr("Enregistrement arrêté et sauvegardé"), &low_disk(std::path::Path::new(&cfg.save_dir)).unwrap_or_default());
+            false
+        }
         Event::Error(what) if what == "short" => {
             toast("info", tr("Enregistrement trop court"), tr("La vidéo n'a pas pu être lue : rien n'a été gardé."));
             false

@@ -572,15 +572,16 @@ impl App {
             });
             toggle_row(ui, rows, tr("Micro"), tr("Ta voix dans les clips et les vidéos. Aussi dans le menu du tray."), &mut c.video_mic);
             ui.add_enabled_ui(c.video_mic, |ui| {
+                let label = |v: &str| -> String {
+                    if v == "default" || v.is_empty() {
+                        tr("Par défaut de Windows").to_string()
+                    } else {
+                        mics.iter().find(|(id, _)| id == v).map(|(_, n)| n.clone()).unwrap_or_else(|| tr("Micro débranché").to_string())
+                    }
+                };
+                let mic = fit_list(ui, &label(&c.video_mic_device));
                 row(ui, rows, tr("Micro utilisé"), tr("Celui par défaut de Windows, ou un micro précis."), |ui| {
-                    let label = |v: &str| -> String {
-                        if v == "default" || v.is_empty() {
-                            tr("Par défaut de Windows").to_string()
-                        } else {
-                            mics.iter().find(|(id, _)| id == v).map(|(_, n)| n.clone()).unwrap_or_else(|| tr("Micro débranché").to_string())
-                        }
-                    };
-                    egui::ComboBox::new("video_mic", "").width(240.0).selected_text(label(&c.video_mic_device)).show_ui(ui, |ui| {
+                    egui::ComboBox::new("video_mic", "").width(240.0).selected_text(mic).show_ui(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         let mut opts = vec!["default".to_string()];
                         opts.extend(mics.iter().map(|(id, _)| id.clone()));

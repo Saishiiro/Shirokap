@@ -260,6 +260,8 @@ struct Rec {
     since: Instant,
     /// arrêt automatique après ce temps
     max: Option<Duration>,
+    /// dernière mesure de la place sur le disque
+    disk_at: Instant,
     title: String,
     app: String,
 }
@@ -778,7 +780,7 @@ impl Recorder {
             keep_awake(true);
         }
         let max = (cfg.video_rec_max > 0).then(|| Duration::from_secs(cfg.video_rec_max as u64 * 60));
-        self.rec = Some(Rec { out, _own: own, tmp, since, max, title: title.to_string(), app: app.to_string() });
+        self.rec = Some(Rec { out, _own: own, tmp, since, max, disk_at: since, title: title.to_string(), app: app.to_string() });
         Ok(())
     }
 
@@ -827,6 +829,13 @@ impl Recorder {
     /// L'arrêt automatique (Paramètres › Vidéo) est-il atteint ?
     fn rec_over(&self) -> bool {
         self.rec.as_ref().is_some_and(|r| r.max.is_some_and(|m| r.since.elapsed() >= m))
+    }
+
+    /// Reste-t-il trop peu de place pour continuer ? Mesuré toutes les 10 s.
+    fn rec_disk_full(&mut self) -> bool {
+        let Some(rec) = self.rec.as_mut().filter(|r| r.disk_at.elapsed() >= Duration::from_secs(10)) else { return false };
+        rec.disk_at = Instant::now();
+        disk_space(&rec.tmp).is_some_and(|(free, _)| disk_full(free))
     }
 
     /// L'enregistrement s'est-il arrêté tout seul (disque plein, encodeur perdu) ?
@@ -993,11 +1002,15 @@ pub fn run_recorder(args: Vec<String>) {
                     g.tick(r.privacy.as_ref().is_some_and(|p| p.hidden())); // jeu au premier plan ou non ; un jeu en 4:3 vient peut-être d'être accroché
                 }
                 r.sound_tick();
-                let over = r.rec_over();
-                if over || r.rec_died() {
+                let (over, full) = (r.rec_over(), r.rec_disk_full());
+                if over || full || r.rec_died() {
                     if let Some(res) = r.stop_rec() {
-                        log(if over { "video: the recording reached the time limit set" } else { "video: the recording stopped by itself" });
+                        let why = if over { "reached the time limit set" } else if full { "was stopped: the disk is almost full" } else { "stopped by itself" };
+                        log(&format!("video: the recording {why}"));
                         report_rec(res);
+                        if full {
+                            say("full"); // après l'enregistrement : c'est cette notification qui reste
+                        }
                     }
                 }
                 continue;

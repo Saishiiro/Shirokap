@@ -1,13 +1,15 @@
 // Page des paramètres (par rubriques) et réinitialisations.
 use super::*;
 
-/// Place sur le disque du dossier choisi : (dossier, heure de lecture, texte, lecture en cours).
-struct Disk(String, Option<std::time::Instant>, String, bool);
-static DISK: std::sync::Mutex<Disk> = std::sync::Mutex::new(Disk(String::new(), None, String::new(), false));
+/// Disque du dossier choisi : son nom (« C: »), place libre et totale.
+type Space = Option<(String, u64, u64)>;
+/// La dernière lecture : (dossier, heure, réponse, lecture en cours).
+struct Disk(String, Option<std::time::Instant>, Space, bool);
+static DISK: std::sync::Mutex<Disk> = std::sync::Mutex::new(Disk(String::new(), None, None, false));
 
-/// « Disque C: · 412 Go libres sur 931 Go ». Lu à part, toutes les 5 s au plus : un disque réseau absent
-/// peut mettre des secondes à répondre, la fenêtre ne doit pas l'attendre.
-fn disk_text(ctx: &egui::Context, dir: &str) -> String {
+/// La place sur le disque de ce dossier. Lue à part, toutes les 5 s au plus : un disque réseau absent peut
+/// mettre des secondes à répondre, la fenêtre ne doit pas l'attendre.
+fn disk_of(ctx: &egui::Context, dir: &str) -> Space {
     let lock = || DISK.lock().unwrap_or_else(|e| e.into_inner());
     let mut d = lock();
     if !d.3 && (d.0 != dir || d.1.is_none_or(|t| t.elapsed().as_secs() >= 5)) {
@@ -15,14 +17,12 @@ fn disk_text(ctx: &egui::Context, dir: &str) -> String {
         d.3 = true;
         let (dir, ctx) = (PathBuf::from(dir), ctx.clone());
         std::thread::spawn(move || {
-            let text = match (dir.components().next(), disk_space(&dir)) {
-                (Some(std::path::Component::Prefix(p)), Some((free, total))) => {
-                    trf("Disque {0} · {1} libres sur {2}", &[&p.as_os_str().to_string_lossy(), &disk_size(free), &disk_size(total)])
-                }
-                _ => String::new(),
+            let space = match (dir.components().next(), disk_space(&dir)) {
+                (Some(std::path::Component::Prefix(p)), Some((free, total))) => Some((p.as_os_str().to_string_lossy().into_owned(), free, total)),
+                _ => None,
             };
             let mut d = lock();
-            (d.1, d.2, d.3) = (Some(std::time::Instant::now()), text, false);
+            (d.1, d.2, d.3) = (Some(std::time::Instant::now()), space, false);
             ctx.request_repaint();
         });
     }
@@ -358,13 +358,10 @@ impl App {
                     field(ui, &mut c.save_dir, "", ui.available_width());
                 });
                 });
-                let disk = disk_text(ui.ctx(), &c.save_dir);
-                if !disk.is_empty() {
-                    ui.horizontal_wrapped(|ui| {
-                        let weak = ui.visuals().weak_text_color();
-                        ui.label(egui::RichText::new(icons::HARD_DRIVE).color(weak));
-                        ui.label(egui::RichText::new(disk).size(13.0).color(weak));
-                    });
+                if let Some((name, free, total)) = disk_of(ui.ctx(), &c.save_dir) {
+                    ui.add_space(10.0);
+                    let left = trf("{0} libres sur {1}", &[&disk_size(free), &disk_size(total)]);
+                    disk_bar(ui, &trf("Disque {0}", &[&name]), &left, 1.0 - free as f32 / total as f32, disk_low(free));
                 }
             });
             row_below(ui, rows, tr("Nom des fichiers"), tr("Clique sur une variable pour l'ajouter au nom."), |ui| {

@@ -1669,6 +1669,11 @@ pub fn disk_low(free: u64) -> bool {
     free < 5 << 30
 }
 
+/// Moins de 1 Go libre : un enregistrement s'arrête, pour ne pas remplir le disque.
+pub fn disk_full(free: u64) -> bool {
+    free < 1 << 30
+}
+
 /// Taille d'un disque, comptée comme l'explorateur de Windows (« 931 Go », « 1,81 To »).
 pub fn disk_size(b: u64) -> String {
     let [_, mo, go] = crate::i18n::size_units();
@@ -1746,6 +1751,7 @@ mod tests {
         assert_eq!(digits(4_000_000_000), "3.72");
         assert_eq!(digits(300 << 20), "300");
         assert!(disk_low(4_000_000_000) && !disk_low(6_000_000_000));
+        assert!(disk_full(1_000_000_000) && !disk_full(1_200_000_000));
     }
 
     #[test]

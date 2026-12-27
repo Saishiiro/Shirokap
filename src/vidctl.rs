@@ -24,6 +24,8 @@ pub enum Event {
     Recording,
     /// enregistrement terminé : fichier, durée (s), poids
     Saved(PathBuf, u64, u64),
+    /// enregistrement arrêté (et gardé) parce que le disque est presque plein
+    Full,
     /// échec : « start », « clip », « rec » ou « crash » (le détail est dans le journal)
     Error(String),
 }
@@ -324,6 +326,7 @@ fn parse(line: &str) -> Option<Event> {
     Some(match f[0] {
         "ready" => Event::Ready(vidcfg::family(f.get(1).unwrap_or(&"")).to_string()),
         "recording" => Event::Recording,
+        "full" => Event::Full,
         "instead" => Event::Instead(f.get(1)?.to_string(), f.get(2)?.to_string()),
         "clip" => Event::Clip(PathBuf::from(f.get(1)?), num(2), num(3), num(4) == 1),
         "rec" => Event::Saved(PathBuf::from(f.get(1)?), num(2), num(3)),

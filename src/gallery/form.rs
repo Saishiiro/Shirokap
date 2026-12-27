@@ -118,6 +118,61 @@ fn texts(ui: &mut egui::Ui, title: &str, desc: &str) {
     }
 }
 
+/// Largeur de la ligne en cours, pour les réglages qui doivent se serrer dans une petite fenêtre.
+fn room_id() -> egui::Id {
+    egui::Id::new("row_room")
+}
+
+/// Contenu d'une ligne, sur la largeur de la page et jamais plus : un réglage trop large (un nom de micro
+/// très long) élargissait toutes les lignes suivantes.
+fn line<R>(ui: &mut egui::Ui, margin: egui::Margin, add: impl FnOnce(&mut egui::Ui) -> R) -> (Rect, R) {
+    let area = ui.available_rect_before_wrap();
+    let inner_w = (area.width() - margin.sum().x).max(80.0);
+    ui.data_mut(|d| d.insert_temp(room_id(), inner_w));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)));
+    let res = egui::Frame::none().inner_margin(margin).show(&mut child, |ui| {
+        ui.set_width(inner_w);
+        add(ui)
+    });
+    ui.data_mut(|d| d.remove::<f32>(room_id()));
+    let rect = Rect::from_min_size(res.response.rect.min, vec2(inner_w + margin.sum().x, res.response.rect.height()));
+    ui.advance_cursor_after_rect(rect);
+    (rect, res.inner)
+}
+
+/// Texte d'une liste déroulante, coupé par « … » s'il ne tient pas dans une ligne. À appeler avant la ligne.
+pub(crate) fn fit_list(ui: &egui::Ui, text: &str) -> String {
+    let s = ui.spacing();
+    let room = ui.available_width() - 36.0 - 2.0 * s.button_padding.x - s.icon_width - s.icon_spacing - 2.0;
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = |t: &str| ui.painter().layout_no_wrap(t.to_string(), font.clone(), Color32::PLACEHOLDER).size().x > room;
+    if !wide(text) {
+        return text.to_string();
+    }
+    let mut t = text.to_string();
+    while t.pop().is_some() && wide(&format!("{}…", t.trim_end())) {}
+    format!("{}…", t.trim_end())
+}
+
+/// Place sur un disque : son nom et ce qui reste, au-dessus d'une barre remplie par ce qui est pris (de 0 à 1),
+/// rouge quand il est presque plein.
+pub(crate) fn disk_bar(ui: &mut egui::Ui, name: &str, left: &str, used: f32, low: bool) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+    let v = ui.visuals();
+    // presque plein : l'icône change aussi, le rouge seul se voit mal sur certains thèmes
+    let (color, icon, icon_col, left_col) = if low { (RED, icons::ALERT, v.text_color(), v.text_color()) } else { (accent_of(v), icons::HARD_DRIVE, accent_of(v), v.weak_text_color()) };
+    let p = ui.painter();
+    let y = r.min.y + 9.0;
+    p.text(pos2(r.min.x, y), Align2::LEFT_CENTER, icon, FontId::proportional(16.0), icon_col);
+    p.text(pos2(r.min.x + 24.0, y), Align2::LEFT_CENTER, name, FontId::new(13.5, egui::FontFamily::Name("bold".into())), v.text_color());
+    p.text(pos2(r.max.x, y), Align2::RIGHT_CENTER, left, FontId::proportional(13.0), left_col);
+    let bar = Rect::from_min_max(pos2(r.min.x, r.max.y - 9.0), r.max);
+    p.rect(bar, 4.5, v.extreme_bg_color, v.widgets.inactive.bg_stroke);
+    let mut fill = bar;
+    fill.set_width((bar.width() * used.clamp(0.0, 1.0)).max(bar.height()));
+    p.rect_filled(fill, 4.5, color);
+}
+
 /// Une ligne : titre et explication à gauche, réglage calé à droite. Si la place manque, le réglage
 /// passe sous le texte. La largeur du réglage est mesurée à chaque image pour le caler au bord droit.
 pub(crate) fn row<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui) -> R) -> R {
@@ -127,8 +182,7 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str
     let ctrl_w = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(inner_w * 0.4);
     let left_w = inner_w - ctrl_w - 24.0;
     let side = left_w >= 200.0_f32.min(inner_w * 0.45);
-    let res = egui::Frame::none().inner_margin(egui::Margin::symmetric(18.0, 14.0)).show(ui, |ui| {
-        ui.set_width(inner_w);
+    let (rect, inner) = line(ui, egui::Margin::symmetric(18.0, 14.0), |ui| {
         let (inner, w) = if side {
             ui.horizontal(|ui| {
                 ui.allocate_ui_with_layout(vec2(left_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -152,30 +206,26 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str
         }
         inner
     });
-    rows.bgs.push((bg, res.response.rect, flash_of(ui, title, res.response.rect)));
-    res.inner
+    rows.bgs.push((bg, rect, flash_of(ui, title, rect)));
+    inner
 }
 
 /// Une ligne dont le réglage prend toute la largeur, sous le texte (champs, listes de vignettes…).
 pub(crate) fn row_below<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let bg = ui.painter().add(egui::Shape::Noop);
-    let inner_w = (ui.available_width() - 36.0).max(80.0);
-    let res = egui::Frame::none().inner_margin(egui::Margin::symmetric(18.0, 14.0)).show(ui, |ui| {
-        ui.set_width(inner_w);
+    let (rect, inner) = line(ui, egui::Margin::symmetric(18.0, 14.0), |ui| {
         ui.scope(|ui| texts(ui, title, desc));
         ui.add_space(4.0);
         content(ui)
     });
-    rows.bgs.push((bg, res.response.rect, flash_of(ui, title, res.response.rect)));
-    res.inner
+    rows.bgs.push((bg, rect, flash_of(ui, title, rect)));
+    inner
 }
 
 /// Ligne d'information : une icône et un texte (aide des raccourcis, par exemple).
 pub(crate) fn row_info(ui: &mut egui::Ui, rows: &mut Rows, icon: &str, text: &str) {
     let bg = ui.painter().add(egui::Shape::Noop);
-    let inner_w = (ui.available_width() - 32.0).max(80.0);
-    let res = egui::Frame::none().inner_margin(egui::Margin::symmetric(16.0, 11.0)).show(ui, |ui| {
-        ui.set_width(inner_w);
+    let (rect, _) = line(ui, egui::Margin::symmetric(16.0, 11.0), |ui| {
         ui.horizontal(|ui| {
             let acc = accent_of(ui.visuals());
             ui.label(egui::RichText::new(icon).size(16.0).color(acc));
@@ -183,7 +233,7 @@ pub(crate) fn row_info(ui: &mut egui::Ui, rows: &mut Rows, icon: &str, text: &st
             ui.add(egui::Label::new(egui::RichText::new(text).size(13.5)).wrap());
         });
     });
-    rows.bgs.push((bg, res.response.rect, 0.0));
+    rows.bgs.push((bg, rect, 0.0));
 }
 
 /// Interrupteur : une piste qui se remplit de la couleur d'accent, avec une pastille qui glisse.
@@ -251,8 +301,12 @@ pub(crate) fn segmented<T: PartialEq + Clone>(ui: &mut egui::Ui, value: &mut T, 
     let font = FontId::new(13.5, egui::FontFamily::Name("bold".into()));
     let h = 32.0;
     let galleys: Vec<_> = options.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), Color32::PLACEHOLDER)).collect();
-    let widths: Vec<f32> = galleys.iter().map(|g| g.size().x + 30.0).collect();
-    let total = widths.iter().sum::<f32>() + 2.0 * (options.len().saturating_sub(1)) as f32 + 8.0;
+    let total = |pad: f32| galleys.iter().map(|g| g.size().x + pad).sum::<f32>() + 2.0 * (options.len().saturating_sub(1)) as f32 + 8.0;
+    // petite fenêtre : les options se serrent pour tenir dans la ligne
+    let room = ui.data(|d| d.get_temp::<f32>(room_id())).unwrap_or(f32::INFINITY);
+    let pad = (30.0 - (total(30.0) - room).max(0.0) / options.len().max(1) as f32).max(8.0);
+    let widths: Vec<f32> = galleys.iter().map(|g| g.size().x + pad).collect();
+    let total = total(pad);
     let (rect, resp) = ui.allocate_exact_size(vec2(total, h + 8.0), Sense::hover());
     let id = resp.id;
     let v = ui.visuals().clone();
