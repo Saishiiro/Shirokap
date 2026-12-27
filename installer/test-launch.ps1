@@ -22,6 +22,10 @@ function Launch($open, $arg) {
         if (Get-CimInstance Win32_Process -Filter "Name='shirokap.exe'" | Where-Object CommandLine -like '*--gui --centered*') { $window = $true }
         if ((Test-Path $log) -and (Select-String -Quiet 'daemon ready' $log)) { $ready = $true; $after++ }
     }
+    # en cas d'échec, de quoi comprendre
+    "  tray prêt : $ready · fenêtre : $window" | Out-Host
+    if (Test-Path $log) { Get-Content $log | Out-Host }
+    Get-CimInstance Win32_Process -Filter "Name='shirokap.exe'" | ForEach-Object CommandLine | Out-Host
     Get-Process shirokap -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Milliseconds 500
     @{ ready = $ready; window = $window }
