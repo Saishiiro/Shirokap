@@ -230,10 +230,11 @@ impl App {
         // pilule de sélection : elle monte du bas de la page quand on sélectionne, et redescend ensuite
         if !self.sel.is_empty() {
             self.sel_shown = self.sel.len();
+            self.sel_size = self.items.iter().filter(|i| self.sel.contains(&i.path)).map(|i| i.size).sum();
         }
         let sel_k = ctx.animate_bool_with_time_and_easing(egui::Id::new("selbar"), !self.sel.is_empty(), crate::motion::t(anim::ENTER), egui::emath::easing::cubic_out);
         if sel_k > 0.01 && self.sheet_rect != Rect::NOTHING {
-            let n_sel = self.sel_shown;
+            let picked = format!("{} · {}", trf("{0} sélectionné(s)", &[&self.sel_shown]), human(self.sel_size));
             let acc = self.shown_acc;
             let fg = on_accent(acc);
             let sheet = self.sheet_rect;
@@ -258,7 +259,7 @@ impl App {
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
-                                ui.label(egui::RichText::new(trf("{0} sélectionné(s)", &[&n_sel])).color(fg).family(egui::FontFamily::Name("bold".into())));
+                                ui.label(egui::RichText::new(picked).color(fg).family(egui::FontFamily::Name("bold".into())));
                                 ui.add_space(6.0);
                                 let btn = |ui: &mut egui::Ui, icon: &str, label: &str| {
                                     let text = if short { icon.to_string() } else { ic(icon, label) };

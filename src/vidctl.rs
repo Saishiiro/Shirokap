@@ -61,6 +61,8 @@ pub struct VideoCtl {
     fails: u32,
     retry_at: Option<Instant>,
     failed_sig: String,
+    /// compte à rebours avant un enregistrement : quand il finit
+    go_at: Option<Instant>,
     /// « Réessayer » : à relancer, dès qu'aucun enregistrement n'est en cours
     again: bool,
 }
@@ -162,24 +164,47 @@ impl VideoCtl {
         self.buffer_on() && self.send(&format!("clip\t{}\t{}", one_line(title), one_line(app)))
     }
 
+    /// L'enregistreur tourne ou démarre : il peut recevoir « rec ».
+    fn ensure(&mut self, cfg: &Config) -> bool {
+        if !cfg.video || !obsrt::installed() {
+            return false;
+        }
+        if self.proc.as_ref().is_none_or(|p| p.quitting) {
+            if let Some(mut p) = self.proc.take() {
+                let _ = p.child.wait(); // l'ancien finit de s'arrêter
+            }
+            return self.spawn(cfg, want_buffer(cfg));
+        }
+        true
+    }
+
+    /// Lance le compte à rebours ; l'enregistreur démarre pendant ce temps, s'il ne tournait pas.
+    pub fn count_down(&mut self, cfg: &Config, wait: Duration) -> bool {
+        let ok = self.ensure(cfg);
+        self.go_at = ok.then(|| Instant::now() + wait);
+        ok
+    }
+
+    pub fn counting(&self) -> bool {
+        self.go_at.is_some()
+    }
+
+    pub fn cancel_count(&mut self) {
+        self.go_at = None;
+    }
+
+    /// Le compte à rebours vient de finir (vrai une seule fois).
+    pub fn count_over(&mut self) -> bool {
+        self.go_at.take_if(|t| Instant::now() >= *t).is_some()
+    }
+
     /// Démarre ou arrête l'enregistrement.
     pub fn toggle_rec(&mut self, cfg: &Config, title: &str, app: &str) {
         if self.recording() {
             self.send("stop");
             return;
         }
-        if !cfg.video || !obsrt::installed() {
-            return;
-        }
-        if self.proc.as_ref().is_none_or(|p| p.quitting) {
-            if let Some(mut p) = self.proc.take() {
-                let _ = p.child.wait(); // l'ancien finit de s'arrêter
-            }
-            if !self.spawn(cfg, want_buffer(cfg)) {
-                return;
-            }
-        }
-        if self.send(&format!("rec\t{}\t{}", one_line(title), one_line(app))) {
+        if self.ensure(cfg) && self.send(&format!("rec\t{}\t{}", one_line(title), one_line(app))) {
             self.rec_asked = true;
         }
     }
@@ -222,6 +247,7 @@ impl VideoCtl {
             }
         }
         if exited {
+            self.go_at = None;
             if let Some(mut p) = self.proc.take() {
                 let code = p.child.wait().ok().and_then(|s| s.code());
                 if !p.quitting {
@@ -249,7 +275,7 @@ impl VideoCtl {
             self.fails = 0; // réglages changés : on retente
         }
         let want = want_buffer(cfg);
-        let busy = self.recording();
+        let busy = self.recording() || self.counting();
         if let Some(p) = self.proc.as_mut() {
             // plus utile (replay coupé, enregistrement fini), ou réglages changés : il s'arrête (pas
             // pendant un enregistrement, sauf si la vidéo est coupée)

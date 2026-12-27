@@ -996,8 +996,22 @@ fn video_clip(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     }
 }
 
-/// Raccourci ou menu « Enregistrer » : démarre ou arrête l'enregistrement. Le bip de début passe avant :
-/// joué une fois l'enregistrement lancé, il finissait au début de la vidéo (le son du PC est enregistré).
+/// Raccourci ou menu « Enregistrer » : démarre ou arrête l'enregistrement, après un compte à rebours si
+/// l'option est activée (un deuxième appui l'annule).
+fn ask_rec(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
+    if video.counting() {
+        video.cancel_count();
+        toast("info", tr("Enregistrement annulé"), "");
+    } else if !video.recording() && cfg.video_countdown && video.count_down(cfg, Duration::from_millis(3200)) {
+        let sub = if cfg.hotkey_record.is_empty() { String::new() } else { trf("{0} pour annuler", &[&cfg.hotkey_record]) };
+        toast("count", tr("L'enregistrement va commencer"), &sub);
+    } else {
+        toggle_rec(video, cfg);
+    }
+}
+
+/// Démarre ou arrête l'enregistrement. Le bip de début passe avant : joué une fois l'enregistrement
+/// lancé, il finissait au début de la vidéo (le son du PC est enregistré).
 fn toggle_rec(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     let (title, app) = video_name(cfg);
     if !video.recording() && cfg.sound && cfg.video && crate::obsrt::installed() {
@@ -1448,7 +1462,7 @@ pub fn run() {
                 Some(7) => open_region(&cfg, &mut region, "--region-text"),
                 Some(8) => zone_gif(&cfg, &mut region),
                 Some(9) => video_clip(&mut video, &cfg),
-                Some(10) => toggle_rec(&mut video, &cfg),
+                Some(10) => ask_rec(&mut video, &cfg),
                 // pipette : la couleur est copiée par `do_pick`, l'icône clignote en vert si elle a marché
                 Some(6) if do_pick(&it) && cfg.flash => {
                     let _ = tray.set_icon(Some(icon(GREEN, vdot)));
@@ -1546,7 +1560,7 @@ pub fn run() {
                 Cmd::Clip => video_clip(&mut video, &cfg),
                 Cmd::Record => {
                     std::thread::sleep(Duration::from_millis(300)); // laisse le menu se fermer
-                    toggle_rec(&mut video, &cfg);
+                    ask_rec(&mut video, &cfg);
                 }
                 Cmd::VideoRetry => video.retry(),
                 Cmd::TogBuffer => {
@@ -1847,6 +1861,9 @@ pub fn run() {
             }
         }
         // vidéo : ce que l'enregistreur annonce, puis l'état (menu, infobulle, pastille de l'icône)
+        if video.count_over() {
+            toggle_rec(&mut video, &cfg);
+        }
         for ev in video.tick(&cfg) {
             if video_event(ev, &cfg) && cfg.flash && !paused {
                 let _ = tray.set_icon(Some(icon(GREEN, vdot)));

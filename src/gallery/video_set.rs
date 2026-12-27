@@ -219,6 +219,7 @@ impl App {
             self.video_quality(ui);
             self.video_capture(ui);
             self.video_sound(ui);
+            self.video_rec(ui);
             self.video_after(ui);
             self.video_troubleshoot(ui);
         });
@@ -605,6 +606,17 @@ impl App {
                 tr("En plus du mélange (piste 1, lue partout) : le son du PC sur la piste 2 et le micro sur la piste 3, pour les régler à part au montage. Relance le replay."),
                 &mut c.video_tracks,
             );
+        });
+    }
+
+    fn video_rec(&mut self, ui: &mut egui::Ui) {
+        let c = &mut self.cfg;
+        group(ui, tr("Enregistrement vidéo"), |ui, rows| {
+            toggle_row(ui, rows, tr("Compte à rebours"), tr("3, 2, 1 en haut de l'écran avant de commencer. Appuie encore sur le raccourci pour annuler."), &mut c.video_countdown);
+            row(ui, rows, tr("Arrêt automatique"), tr("L'enregistrement s'arrête et se sauvegarde tout seul après ce temps, si tu l'oublies. 0 = désactivé. Compte à partir du prochain enregistrement."), |ui| {
+                stepper(ui, "rec_max", &mut c.video_rec_max, 0..=1440, 5, "min");
+            });
+            toggle_row(ui, rows, tr("Garder le PC éveillé"), tr("L'écran ne s'éteint pas et le PC ne se met pas en veille tout seul pendant un enregistrement. Le replay, lui, laisse le PC dormir."), &mut c.video_awake);
         });
     }
 

@@ -10,6 +10,8 @@
 - Clips now show their real length. When the replay memory is full, a clip is shorter than the chosen length: the notification says it.
 - New option, off by default: *Copy file* after a clip or a recording, ready to paste into a message (*Settings > Video*).
 - A notification warns when less than 5 GB are left on the disk at the start of a recording; after a clip or a recording, it is added to the usual one. *Settings > Files* shows the free space and the size of the disk of the chosen folder.
+- Three settings for recordings (*Settings > Video*): a 3, 2, 1 countdown and an automatic stop after a chosen time, both off by default; and the PC and its screen stay awake during a recording, on by default.
+- The gallery shows the total size of the selected items.
 
 ### 1.6.1 — December 2026
 
@@ -416,6 +418,8 @@ First stable release.
 - Les clips affichent maintenant leur vraie durée. Quand la mémoire du replay est pleine, un clip est plus court que la durée choisie : la notification le dit.
 - Nouvelle option, désactivée par défaut : *Copier le fichier* après un clip ou un enregistrement, prêt à coller dans un message (*Paramètres > Vidéo*).
 - Une notification prévient s'il reste moins de 5 Go sur le disque au début d'un enregistrement ; après un clip ou un enregistrement, c'est ajouté à la notification habituelle. *Paramètres > Fichiers* montre la place libre et la taille du disque du dossier choisi.
+- Trois réglages pour les enregistrements (*Paramètres > Vidéo*) : un compte à rebours 3, 2, 1 et un arrêt automatique après un temps choisi, désactivés par défaut ; et le PC et son écran restent éveillés pendant un enregistrement, activé par défaut.
+- La galerie montre le poids total des éléments sélectionnés.
 
 ### 1.6.1 — décembre 2026
 

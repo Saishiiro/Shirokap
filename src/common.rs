@@ -125,6 +125,9 @@ pub struct Config {
     pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
     #[serde(default = "before::yes")]
     pub video_notify: bool,       // petite notification après un clip ou un enregistrement
+    pub video_countdown: bool,    // compte à rebours de 3 secondes avant un enregistrement
+    pub video_rec_max: u32,       // un enregistrement s'arrête tout seul après ce temps (minutes, 0 = jamais)
+    pub video_awake: bool,        // ni veille ni écran éteint pendant un enregistrement
     pub video_copy: bool,         // le fichier du clip ou de l'enregistrement va dans le presse-papiers
     pub video_preview: bool,      // aperçu flottant après un clip ou un enregistrement (à part de celui des captures)
     pub video_audio: bool,        // son du PC dans les vidéos
@@ -292,6 +295,9 @@ impl Default for Config {
             video_cursor: true,
             video_game: false,
             video_notify: false,
+            video_countdown: false,
+            video_rec_max: 0,
+            video_awake: true,
             video_copy: false,
             video_preview: false,
             video_audio: true,

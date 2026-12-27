@@ -170,6 +170,9 @@ impl App {
                 c.video_cursor = d.video_cursor;
                 c.video_game = d.video_game;
                 c.video_notify = d.video_notify;
+                c.video_countdown = d.video_countdown;
+                c.video_rec_max = d.video_rec_max;
+                c.video_awake = d.video_awake;
                 c.video_copy = d.video_copy;
             }
             SetCat::Files => {

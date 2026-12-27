@@ -258,8 +258,17 @@ struct Rec {
     _own: Option<Arc<ObsVideoEncoder>>,
     tmp: PathBuf,
     since: Instant,
+    /// arrêt automatique après ce temps
+    max: Option<Duration>,
     title: String,
     app: String,
+}
+
+/// Ni veille ni écran éteint tout seuls (vrai), ou comme d'habitude (faux). Vaut pour ce fil seulement, et
+/// Windows l'oublie si l'enregistreur s'arrête.
+fn keep_awake(on: bool) {
+    use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
+    unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS }) };
 }
 
 struct Recorder {
@@ -765,7 +774,11 @@ impl Recorder {
             },
             None => (self.mp4_output(&name, &tmp, self.venc.clone())?, None),
         };
-        self.rec = Some(Rec { out, _own: own, tmp, since, title: title.to_string(), app: app.to_string() });
+        if cfg.video_awake {
+            keep_awake(true);
+        }
+        let max = (cfg.video_rec_max > 0).then(|| Duration::from_secs(cfg.video_rec_max as u64 * 60));
+        self.rec = Some(Rec { out, _own: own, tmp, since, max, title: title.to_string(), app: app.to_string() });
         Ok(())
     }
 
@@ -794,6 +807,7 @@ impl Recorder {
         }
         let secs = rec.since.elapsed().as_secs();
         let _ = rec.out.stop();
+        keep_awake(false);
         drop(rec.out);
         drop(rec._own); // (OBS ne le détruit qu'une fois arrêté)
         let cfg = Config::load();
@@ -808,6 +822,11 @@ impl Recorder {
             }
             Ok((dst, secs))
         }))
+    }
+
+    /// L'arrêt automatique (Paramètres › Vidéo) est-il atteint ?
+    fn rec_over(&self) -> bool {
+        self.rec.as_ref().is_some_and(|r| r.max.is_some_and(|m| r.since.elapsed() >= m))
     }
 
     /// L'enregistrement s'est-il arrêté tout seul (disque plein, encodeur perdu) ?
@@ -974,9 +993,10 @@ pub fn run_recorder(args: Vec<String>) {
                     g.tick(r.privacy.as_ref().is_some_and(|p| p.hidden())); // jeu au premier plan ou non ; un jeu en 4:3 vient peut-être d'être accroché
                 }
                 r.sound_tick();
-                if r.rec_died() {
+                let over = r.rec_over();
+                if over || r.rec_died() {
                     if let Some(res) = r.stop_rec() {
-                        log("video: the recording stopped by itself");
+                        log(if over { "video: the recording reached the time limit set" } else { "video: the recording stopped by itself" });
                         report_rec(res);
                     }
                 }

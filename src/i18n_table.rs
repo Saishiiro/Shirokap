@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 922] = [
+pub static TABLE: [[&str; 5]; 931] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -925,4 +925,13 @@ pub static TABLE: [[&str; 5]; 922] = [
     ["Le clip ou la vidéo est prêt à coller (Ctrl+V) dans un message ou un dossier. Il remplace ce que tu avais copié.", "The clip or video is ready to paste (Ctrl+V) into a message or a folder. It replaces what you had copied.", "El clip o el vídeo queda listo para pegar (Ctrl+V) en un mensaje o una carpeta. Sustituye lo que habías copiado.", "Der Clip oder das Video kann direkt in eine Nachricht oder einen Ordner eingefügt werden (Strg+V). Ersetzt, was du kopiert hattest.", "片段或视频可直接粘贴（Ctrl+V）到消息或文件夹中，并会替换你之前复制的内容。"],
     ["Disque presque plein : il reste {0}", "Disk almost full: {0} left", "Disco casi lleno: quedan {0}", "Datenträger fast voll: noch {0} frei", "磁盘空间不足：剩余 {0}"],
     ["Disque {0} · {1} libres sur {2}", "Disk {0} · {1} free of {2}", "Disco {0} · {1} libres de {2}", "Datenträger {0} · {1} frei von {2}", "磁盘 {0} · 可用 {1}，共 {2}"],
+    ["Enregistrement vidéo", "Video recording", "Grabación de vídeo", "Videoaufnahme", "视频录制"],
+    ["3, 2, 1 en haut de l'écran avant de commencer. Appuie encore sur le raccourci pour annuler.", "3, 2, 1 at the top of the screen before starting. Press the shortcut again to cancel.", "3, 2, 1 en la parte superior de la pantalla antes de empezar. Pulsa otra vez el atajo para cancelar.", "3, 2, 1 oben auf dem Bildschirm vor dem Start. Zum Abbrechen das Tastenkürzel noch einmal drücken.", "开始前在屏幕顶部倒数 3、2、1。再次按下快捷键可取消。"],
+    ["Arrêt automatique", "Automatic stop", "Parada automática", "Automatischer Stopp", "自动停止"],
+    ["L'enregistrement s'arrête et se sauvegarde tout seul après ce temps, si tu l'oublies. 0 = désactivé. Compte à partir du prochain enregistrement.", "The recording stops and is saved by itself after this time, in case you forget it. 0 = off. Applies from the next recording.", "La grabación se detiene y se guarda sola tras este tiempo, por si la olvidas. 0 = desactivado. Se aplica a partir de la próxima grabación.", "Die Aufnahme stoppt nach dieser Zeit von selbst und wird gespeichert, falls du sie vergisst. 0 = aus. Gilt ab der nächsten Aufnahme.", "录制会在此时间后自动停止并保存，以防忘记。0 = 关闭。从下一次录制开始生效。"],
+    ["Garder le PC éveillé", "Keep the PC awake", "Mantener el PC activo", "PC wach halten", "保持电脑唤醒"],
+    ["L'écran ne s'éteint pas et le PC ne se met pas en veille tout seul pendant un enregistrement. Le replay, lui, laisse le PC dormir.", "The screen does not turn off and the PC does not go to sleep by itself during a recording. Replay still lets the PC sleep.", "La pantalla no se apaga y el PC no se suspende solo durante una grabación. El replay sí deja que el PC se suspenda.", "Während einer Aufnahme schaltet sich der Bildschirm nicht aus und der PC geht nicht von selbst in den Ruhezustand. Das Replay lässt den PC weiterhin schlafen.", "录制期间屏幕不会熄灭，电脑也不会自动进入睡眠。回放缓冲不会阻止电脑睡眠。"],
+    ["Enregistrement annulé", "Recording cancelled", "Grabación cancelada", "Aufnahme abgebrochen", "录制已取消"],
+    ["L'enregistrement va commencer", "The recording is about to start", "La grabación va a empezar", "Die Aufnahme beginnt gleich", "即将开始录制"],
+    ["{0} pour annuler", "{0} to cancel", "{0} para cancelar", "{0} zum Abbrechen", "按 {0} 取消"],
 ];

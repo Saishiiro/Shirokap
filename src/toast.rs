@@ -41,7 +41,7 @@ fn pill_w(title: &str, sub: &str) -> f32 {
     (14.0 + 32.0 + 12.0 + t.max(s) + 22.0).clamp(220.0, 460.0)
 }
 
-/// `kind` : « ok », « rec », « err » ou « info ».
+/// `kind` : « ok », « rec », « err », « info » ou « count » (3, 2, 1 à la place de l'icône).
 pub fn run(kind: String, title: String, sub: String) {
     let pid = std::process::id().to_string();
     let _ = std::fs::write(pid_path(), &pid);
@@ -175,7 +175,8 @@ impl eframe::App for Toast {
         let (k_in, k_out) = if off { (1.0, 1.0) } else { (crate::gallery::ease_out((t / IN).min(1.0)), ((SHOW - t) / OUT).clamp(0.0, 1.0)) };
         let alpha = k_in.min(k_out);
         let dy = -12.0 * (1.0 - k_in) - 8.0 * (1.0 - k_out);
-        let (kind, title, sub, pal, acc) = (self.kind.clone(), self.title.clone(), self.sub.clone(), self.pal, self.acc);
+        let kind = if self.kind == "count" { 3u32.saturating_sub(t as u32).max(1).to_string() } else { self.kind.clone() };
+        let (title, sub, pal, acc) = (self.title.clone(), self.sub.clone(), self.pal, self.acc);
         egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| {
             let r = ui.max_rect().shrink(MARGIN).translate(vec2(0.0, dy));
             paint(ui.painter(), r, &kind, &title, &sub, &pal, acc, if off { 0.0 } else { t }, alpha);
@@ -193,6 +194,7 @@ pub fn paint(p: &egui::Painter, r: egui::Rect, kind: &str, title: &str, sub: &st
         "ok" => (Color32::from_rgb(34, 197, 94), icons::CHECK),
         "rec" => (Color32::from_rgb(239, 68, 68), icons::RECORD),
         "err" => (crate::gallery::ui_kit::warn_col(true), icons::ALERT),
+        "3" | "2" | "1" => (Color32::from_rgb(239, 68, 68), kind),
         _ => (acc, icons::INFO),
     };
     let shadow = egui::epaint::Shadow { offset: vec2(0.0, 5.0), blur: 18.0, spread: 0.0, color: Color32::from_black_alpha(if pal.dark { 110 } else { 50 }) };

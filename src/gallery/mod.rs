@@ -216,6 +216,7 @@ struct App {
     view_dir: f32,       // -1 : précédente, 1 : suivante, 0 : ouverture depuis la grille
     shown_cat: SetCat,   // rubrique des paramètres affichée à l'image précédente
     cat_at: Instant,     // changement de rubrique des paramètres
+    sel_size: u64,       // poids total de la sélection (gardé lui aussi)
     sel_shown: usize,    // nombre affiché dans la barre de sélection (gardé pendant qu'elle se replie)
     sheet_rect: Rect,    // feuille de contenu (pour placer les éléments flottants)
     narrow: bool,                // fenêtre étroite : le menu latéral se replie tout seul
@@ -391,6 +392,7 @@ impl App {
             view_dir: 0.0,
             shown_cat: SetCat::Quick,
             cat_at: Instant::now() - Duration::from_secs(1),
+            sel_size: 0,
             sel_shown: 0,
             sheet_rect: Rect::NOTHING,
             narrow: false,
