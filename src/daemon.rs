@@ -1440,7 +1440,9 @@ pub fn run() {
         let what = std::fs::read_to_string(&reopen).unwrap_or_default();
         let _ = std::fs::remove_file(&reopen);
         if t.elapsed().map(|d| d.as_secs() < 30).unwrap_or(false) {
-            allow_foreground();
+            if what.trim() == "launch" {
+                log("launched by the user: opening the window too");
+            }
             gallery = spawn_self(match what.trim() {
                 "launch" => &["--gui", "--centered"],
                 "gallery" => &["--gui"],
