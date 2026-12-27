@@ -332,6 +332,15 @@ impl App {
         let c = &mut self.cfg;
         group(ui, tr("Moteur"), |ui, rows| {
             toggle_row(ui, rows, tr("Vidéo activée"), &status, &mut c.video);
+            // les réglages montrent ce qui est choisi : si autre chose encode en ce moment, on le dit ici
+            if !st.instead.is_empty() {
+                let desc = trf("En ce moment, la vidéo est encodée par {0}. Tes réglages sont gardés : réessayer relance la vidéo, sans quitter Shirokap.", &[&vidcfg::card_name(st.used)]);
+                row(ui, rows, &trf("La carte {0} ne répond pas", &[&vidcfg::card_name(st.instead)]), &desc, |ui| {
+                    if pill(ui, icons::REFRESH, tr("Réessayer")).clicked() {
+                        send_to_daemon("video_retry");
+                    }
+                });
+            }
             let desc = match &v.test {
                 Some((t0, _)) => trf("Test en cours… {0} s", &[&t0.elapsed().as_secs().min(10)]),
                 None if v.removing.is_some() => tr("Suppression… (le replay s'arrête d'abord)").to_string(),
@@ -423,14 +432,7 @@ impl App {
             // GPU : la carte graphique trouvée sur ce PC (NVIDIA, AMD ou Intel), sinon le CPU prend le relais ;
             // une carte précise compte comme GPU
             let mut gpu = c.video_encoder != "x264";
-            // les boutons montrent ce qui est choisi : si autre chose encode en ce moment, on le dit
-            let st = vidcfg::state();
-            let desc = if st.instead.is_empty() {
-                tr("GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode.").to_string()
-            } else {
-                trf("La carte {0} n'a pas répondu : en ce moment, la vidéo est encodée par {1}. Relance Shirokap pour réessayer.", &[&vidcfg::card_name(st.instead), &vidcfg::card_name(st.used)])
-            };
-            row(ui, rows, tr("Encodeur"), &desc, |ui| {
+            row(ui, rows, tr("Encodeur"), tr("GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode."), |ui| {
                 segmented(ui, &mut gpu, &[(true, "GPU"), (false, "CPU")]);
             });
             if gpu != (c.video_encoder != "x264") {
@@ -623,6 +625,7 @@ impl App {
                 tr("Une petite pilule en haut de l'écran confirme un clip ou un enregistrement, sans gêner le jeu. Les problèmes sont toujours signalés ; le bip suit « Bip sonore » (Capture)."),
                 &mut c.video_notify,
             );
+            toggle_row(ui, rows, tr("Copier le fichier"), tr("Le clip ou la vidéo est prêt à coller (Ctrl+V) dans un message ou un dossier. Il remplace ce que tu avais copié."), &mut c.video_copy);
             let k = |s: &str| if s.is_empty() { tr("aucun").to_string() } else { s.to_string() };
             row_info(ui, rows, icons::KEYBOARD, &trf("{0} : garder un clip  ·  {1} : démarrer / arrêter l'enregistrement  ·  à changer dans Raccourcis", &[&k(&c.hotkey_clip), &k(&c.hotkey_record)]));
         });

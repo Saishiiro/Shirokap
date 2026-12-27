@@ -61,6 +61,8 @@ pub struct VideoCtl {
     fails: u32,
     retry_at: Option<Instant>,
     failed_sig: String,
+    /// « Réessayer » : à relancer, dès qu'aucun enregistrement n'est en cours
+    again: bool,
 }
 
 /// Le replay doit-il tourner ?
@@ -85,6 +87,12 @@ impl VideoCtl {
     /// Le replay est-il en train de démarrer (OBS se charge) ?
     pub fn buffer_starting(&self) -> bool {
         self.proc.as_ref().is_some_and(|p| p.buffer && !p.ready && !p.quitting)
+    }
+
+    /// Relance l'enregistreur (une autre carte graphique encode à la place de celle attendue).
+    pub fn retry(&mut self) {
+        self.again = true;
+        self.fails = 0;
     }
 
     /// Ce que fait l'enregistreur en ce moment, pour le menu et les réglages.
@@ -245,9 +253,10 @@ impl VideoCtl {
         if let Some(p) = self.proc.as_mut() {
             // plus utile (replay coupé, enregistrement fini), ou réglages changés : il s'arrête (pas
             // pendant un enregistrement, sauf si la vidéo est coupée)
-            let stale = (p.buffer != want || p.sig != sig || !p.buffer) && !busy;
+            let stale = (p.buffer != want || p.sig != sig || !p.buffer || self.again) && !busy;
             if !p.quitting && (stale || !cfg.video || !obsrt::installed()) {
                 p.quitting = true;
+                self.again = false;
                 if let Some(s) = p.stdin.as_mut() {
                     let _ = writeln!(s, "quit");
                     let _ = s.flush();
@@ -256,6 +265,7 @@ impl VideoCtl {
             }
         } else if want && self.fails < 3 && self.retry_at.is_none_or(|t| Instant::now() >= t) {
             self.retry_at = None;
+            self.again = false;
             self.spawn(cfg, true);
         }
         out

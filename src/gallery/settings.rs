@@ -1,6 +1,34 @@
 // Page des paramètres (par rubriques) et réinitialisations.
 use super::*;
 
+/// Place sur le disque du dossier choisi : (dossier, heure de lecture, texte, lecture en cours).
+struct Disk(String, Option<std::time::Instant>, String, bool);
+static DISK: std::sync::Mutex<Disk> = std::sync::Mutex::new(Disk(String::new(), None, String::new(), false));
+
+/// « Disque C: · 412 Go libres sur 931 Go ». Lu à part, toutes les 5 s au plus : un disque réseau absent
+/// peut mettre des secondes à répondre, la fenêtre ne doit pas l'attendre.
+fn disk_text(ctx: &egui::Context, dir: &str) -> String {
+    let lock = || DISK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut d = lock();
+    if !d.3 && (d.0 != dir || d.1.is_none_or(|t| t.elapsed().as_secs() >= 5)) {
+        d.0 = dir.to_string();
+        d.3 = true;
+        let (dir, ctx) = (PathBuf::from(dir), ctx.clone());
+        std::thread::spawn(move || {
+            let text = match (dir.components().next(), disk_space(&dir)) {
+                (Some(std::path::Component::Prefix(p)), Some((free, total))) => {
+                    trf("Disque {0} · {1} libres sur {2}", &[&p.as_os_str().to_string_lossy(), &disk_size(free), &disk_size(total)])
+                }
+                _ => String::new(),
+            };
+            let mut d = lock();
+            (d.1, d.2, d.3) = (Some(std::time::Instant::now()), text, false);
+            ctx.request_repaint();
+        });
+    }
+    d.2.clone()
+}
+
 impl App {
     // ----- paramètres -----
     pub(super) fn settings_ui(&mut self, ui: &mut egui::Ui) {
@@ -142,6 +170,7 @@ impl App {
                 c.video_cursor = d.video_cursor;
                 c.video_game = d.video_game;
                 c.video_notify = d.video_notify;
+                c.video_copy = d.video_copy;
             }
             SetCat::Files => {
                 c.save_dir = d.save_dir;
@@ -326,6 +355,14 @@ impl App {
                     field(ui, &mut c.save_dir, "", ui.available_width());
                 });
                 });
+                let disk = disk_text(ui.ctx(), &c.save_dir);
+                if !disk.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        let weak = ui.visuals().weak_text_color();
+                        ui.label(egui::RichText::new(icons::HARD_DRIVE).color(weak));
+                        ui.label(egui::RichText::new(disk).size(13.0).color(weak));
+                    });
+                }
             });
             row_below(ui, rows, tr("Nom des fichiers"), tr("Clique sur une variable pour l'ajouter au nom."), |ui| {
                 field(ui, &mut c.name_template, "{app}_{date}", ui.available_width());

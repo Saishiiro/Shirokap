@@ -104,6 +104,7 @@ enum Cmd {
     Quit,
     RestartAdmin(bool), // relancer Shirokap en administrateur (tâche planifiée) ; vrai : rouvrir la galerie (sinon Paramètres > Système)
     TogAdmin,     // démarrer en administrateur (tâche planifiée), oui / non
+    VideoRetry,   // la vidéo tourne sur une autre carte que celle attendue : la relancer
     AdminUpdate,  // la tâche lance un autre exe (celui-ci déplacé) : la faire pointer ici, puis redémarrer
     TogClip,
     TogSound,
@@ -937,6 +938,7 @@ fn parse_cmd(t: &str) -> Option<Cmd> {
         "restart_admin:gallery" => Cmd::RestartAdmin(true),
         "tog_admin" => Cmd::TogAdmin,
         "admin_update" => Cmd::AdminUpdate,
+        "video_retry" => Cmd::VideoRetry,
         "tog_clip" => Cmd::TogClip,
         "tog_sound" => Cmd::TogSound,
         "tog_flash" => Cmd::TogFlash,
@@ -1005,6 +1007,12 @@ fn toggle_rec(video: &mut crate::vidctl::VideoCtl, cfg: &Config) {
     video.toggle_rec(cfg, &title, &app);
 }
 
+/// « Disque presque plein : il reste 3,2 Go », s'il reste moins de 5 Go là où vont les vidéos.
+fn low_disk(path: &std::path::Path) -> Option<String> {
+    let (free, _) = disk_space(path).filter(|d| disk_low(d.0))?;
+    Some(trf("Disque presque plein : il reste {0}", &[&disk_size(free)]))
+}
+
 /// Ce que l'enregistreur annonce : bip, notification, clignotement de l'icône.
 fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
     use crate::vidctl::Event;
@@ -1019,16 +1027,22 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
         // un problème : toujours signalé
         Event::Instead(wanted, used) => {
             let name = crate::vidcfg::card_name;
-            toast("info", &trf("La carte {0} ne répond pas", &[&name(&wanted)]), &trf("Vidéo encodée par : {0}. Relance Shirokap pour réessayer.", &[&name(&used)]));
+            toast("info", &trf("La carte {0} ne répond pas", &[&name(&wanted)]), &trf("Vidéo encodée par : {0}. Pour réessayer : Paramètres › Vidéo.", &[&name(&used)]));
             false
         }
         Event::Clip(path, secs, size, full) => {
             beep_now(VideoSound::Clip);
             show_preview(cfg, &path); // si l'aperçu des vidéos est activé
+            if cfg.video_copy {
+                copy_files(std::slice::from_ref(&path));
+            }
             if cfg.video_notify {
                 let mut sub = format!("{} · {}", crate::vidcfg::clock(secs), human(size));
                 if full {
                     sub = format!("{sub} · {}", tr("mémoire du replay pleine"));
+                }
+                if let Some(low) = low_disk(&path) {
+                    sub = format!("{sub} · {low}");
                 }
                 toast("ok", tr("Clip enregistré"), &sub);
             }
@@ -1036,7 +1050,9 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
         }
         Event::Recording => {
             // le bip de début a déjà sonné, avant le lancement (voir `toggle_rec`)
-            if cfg.video_notify {
+            if let Some(low) = low_disk(std::path::Path::new(&cfg.save_dir)) {
+                toast("info", tr("Enregistrement en cours"), &low); // un problème : toujours signalé
+            } else if cfg.video_notify {
                 let sub = if cfg.hotkey_record.is_empty() { String::new() } else { trf("{0} pour arrêter", &[&cfg.hotkey_record]) };
                 toast("rec", tr("Enregistrement en cours"), &sub);
             }
@@ -1045,8 +1061,15 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
         Event::Saved(path, secs, size) => {
             beep_now(VideoSound::RecStop);
             show_preview(cfg, &path);
+            if cfg.video_copy {
+                copy_files(std::slice::from_ref(&path));
+            }
             if cfg.video_notify {
-                toast("ok", tr("Vidéo enregistrée"), &format!("{} · {}", crate::vidcfg::clock(secs), human(size)));
+                let mut sub = format!("{} · {}", crate::vidcfg::clock(secs), human(size));
+                if let Some(low) = low_disk(&path) {
+                    sub = format!("{sub} · {low}");
+                }
+                toast("ok", tr("Vidéo enregistrée"), &sub);
             }
             true
         }
@@ -1525,6 +1548,7 @@ pub fn run() {
                     std::thread::sleep(Duration::from_millis(300)); // laisse le menu se fermer
                     toggle_rec(&mut video, &cfg);
                 }
+                Cmd::VideoRetry => video.retry(),
                 Cmd::TogBuffer => {
                     cfg.video_buffer = !cfg.video_buffer;
                     persist(&cfg, &mut mtime);

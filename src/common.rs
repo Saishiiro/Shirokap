@@ -125,6 +125,7 @@ pub struct Config {
     pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
     #[serde(default = "before::yes")]
     pub video_notify: bool,       // petite notification après un clip ou un enregistrement
+    pub video_copy: bool,         // le fichier du clip ou de l'enregistrement va dans le presse-papiers
     pub video_preview: bool,      // aperçu flottant après un clip ou un enregistrement (à part de celui des captures)
     pub video_audio: bool,        // son du PC dans les vidéos
     pub video_audio_game: bool,   // seulement le son du jeu en plein écran (sinon tout le PC)
@@ -291,6 +292,7 @@ impl Default for Config {
             video_cursor: true,
             video_game: false,
             video_notify: false,
+            video_copy: false,
             video_preview: false,
             video_audio: true,
             video_audio_game: false,
@@ -1645,6 +1647,46 @@ pub fn cleanup_old(cfg: &Config) {
 }
 
 // ---------- fichiers dans le presse-papiers, état de la galerie ----------
+/// Place sur le disque d'un dossier ou d'un fichier, en octets : (libre, totale). S'il n'existe pas
+/// encore, c'est le premier dossier existant au-dessus qui répond.
+pub fn disk_space(path: &Path) -> Option<(u64, u64)> {
+    use std::os::windows::ffi::OsStrExt;
+    let dir = path.ancestors().find(|p| p.is_dir())?;
+    let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+    let (mut free, mut total) = (0u64, 0u64);
+    let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(w.as_ptr(), &mut free, &mut total, std::ptr::null_mut()) };
+    (ok != 0 && total > 0).then_some((free, total))
+}
+
+/// Moins de 5 Go libres : le disque est presque plein.
+pub fn disk_low(free: u64) -> bool {
+    free < 5 << 30
+}
+
+/// Taille d'un disque, comptée comme l'explorateur de Windows (« 931 Go », « 1,81 To »).
+pub fn disk_size(b: u64) -> String {
+    let [_, mo, go] = crate::i18n::size_units();
+    let to = if go == "Go" { "To" } else { "TB" };
+    let mut v = b as f64 / (1u64 << 20) as f64;
+    let mut unit = mo;
+    for next in [go, to] {
+        if v < 1000.0 {
+            break;
+        }
+        v /= 1024.0;
+        unit = next;
+    }
+    // trois chiffres, sans arrondir au-dessus
+    let dec = if v >= 100.0 { 0 } else if v >= 10.0 { 1 } else { 2 };
+    let p = 10f64.powi(dec);
+    let s = format!("{:.*} {unit}", dec as usize, (v * p).floor() / p);
+    if crate::i18n::decimal_comma() {
+        s.replacen('.', ",", 1)
+    } else {
+        s
+    }
+}
+
 /// Place des FICHIERS dans le presse-papiers (Ctrl+V dans l'Explorateur, un mail…).
 pub fn copy_files(paths: &[PathBuf]) {
     if let Ok(mut cb) = arboard::Clipboard::new() {
@@ -1688,6 +1730,17 @@ pub fn save_ui(u: &UiState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disks_read_like_in_windows() {
+        let digits = |b: u64| disk_size(b).replace(',', ".").split(' ').next().unwrap().to_string();
+        assert_eq!(digits(1_000_204_886_016), "931");
+        assert_eq!(digits(2_000_398_934_016), "1.81");
+        assert_eq!(digits(53_800_000_000), "50.1");
+        assert_eq!(digits(4_000_000_000), "3.72");
+        assert_eq!(digits(300 << 20), "300");
+        assert!(disk_low(4_000_000_000) && !disk_low(6_000_000_000));
+    }
 
     #[test]
     fn work_files_are_ours() {

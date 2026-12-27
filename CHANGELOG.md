@@ -6,8 +6,10 @@
 
 ### 1.6.2 — in progress
 
-- **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so. *Settings > Video* now shows what is really encoding, not only what was chosen.
+- **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so. *Settings > Video* now shows what is really encoding, not only what was chosen, with a *Try again* button.
 - Clips now show their real length. When the replay memory is full, a clip is shorter than the chosen length: the notification says it.
+- New option, off by default: *Copy file* after a clip or a recording, ready to paste into a message (*Settings > Video*).
+- A notification warns when less than 5 GB are left on the disk at the start of a recording; after a clip or a recording, it is added to the usual one. *Settings > Files* shows the free space and the size of the disk of the chosen folder.
 
 ### 1.6.1 — December 2026
 
@@ -410,8 +412,10 @@ First stable release.
 
 ### 1.6.2 — en cours
 
-- **Correction : la vidéo pouvait tourner sur une autre carte graphique que celle choisie**, sans rien dire et jusqu'au prochain lancement, quand la carte NVIDIA n'était pas encore prête au démarrage du PC. Shirokap l'attend maintenant, une minute au plus. S'il doit quand même passer par une autre carte ou par le CPU, une notification le dit. *Paramètres > Vidéo* montre maintenant ce qui encode vraiment, pas seulement ce qui est choisi.
+- **Correction : la vidéo pouvait tourner sur une autre carte graphique que celle choisie**, sans rien dire et jusqu'au prochain lancement, quand la carte NVIDIA n'était pas encore prête au démarrage du PC. Shirokap l'attend maintenant, une minute au plus. S'il doit quand même passer par une autre carte ou par le CPU, une notification le dit. *Paramètres > Vidéo* montre maintenant ce qui encode vraiment, pas seulement ce qui est choisi, avec un bouton *Réessayer*.
 - Les clips affichent maintenant leur vraie durée. Quand la mémoire du replay est pleine, un clip est plus court que la durée choisie : la notification le dit.
+- Nouvelle option, désactivée par défaut : *Copier le fichier* après un clip ou un enregistrement, prêt à coller dans un message (*Paramètres > Vidéo*).
+- Une notification prévient s'il reste moins de 5 Go sur le disque au début d'un enregistrement ; après un clip ou un enregistrement, c'est ajouté à la notification habituelle. *Paramètres > Fichiers* montre la place libre et la taille du disque du dossier choisi.
 
 ### 1.6.1 — décembre 2026
 
