@@ -1015,7 +1015,7 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
         }
     };
     match ev {
-        Event::Ready => false,
+        Event::Ready(_) => false,
         // un problème : toujours signalé
         Event::Instead(wanted, used) => {
             let name = crate::vidcfg::card_name;
@@ -1829,7 +1829,7 @@ pub fn run() {
                 flash_until = Some(now + Duration::from_millis(600));
             }
         }
-        let st = crate::vidcfg::State { buffer: video.buffer_on(), rec_since: video.rec_since() };
+        let st = video.state();
         if st != vstate {
             vstate = st;
             crate::vidcfg::set_state(st);

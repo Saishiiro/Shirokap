@@ -275,6 +275,12 @@ fn wgc(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, hmon: HMONITOR, start: i64
     result
 }
 
+/// Y a-t-il une carte graphique NVIDIA dans ce PC ?
+pub fn has_nvidia() -> bool {
+    let Ok(fac) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return false };
+    (0..).map_while(|i| unsafe { fac.EnumAdapters1(i) }.ok()).any(|a| unsafe { a.GetDesc() }.is_ok_and(|d| d.VendorId == 0x10DE))
+}
+
 /// Duplication du bureau (DXGI) : renvoie l'image et son âge (100 ns). `quick` : seulement si l'écran bouge ;
 /// la première image, qui peut être une ancienne resservie, est écartée, et on n'attend pas plus de 0,1 s.
 fn dda(hmon: HMONITOR, start: i64, quick: bool) -> R<(RgbaImage, i64)> {

@@ -177,6 +177,14 @@ fn note_encoders(list: &[EncoderTypeInfo]) {
         .collect();
     out.sort();
     out.dedup();
+    // la carte NVIDIA est là mais n'a pas répondu : on garde ce qu'on sait d'elle, pour l'attendre et prévenir
+    // la prochaine fois aussi
+    if !out.iter().any(|(f, _)| f == "nvenc") {
+        let old: Vec<_> = vidcfg::caps().into_iter().filter(|(f, _)| f == "nvenc").collect();
+        if !old.is_empty() && crate::capture::has_nvidia() {
+            out.extend(old);
+        }
+    }
     vidcfg::save_caps(&out);
 }
 
@@ -699,7 +707,7 @@ impl Recorder {
         move_file(&ready, &dst)?;
         crate::vdec::make_thumb(&dst); // vignette prête pour la galerie
         // la vraie durée, notée avec la vignette : le replay peut avoir oublié ses secondes les plus anciennes
-        let secs = crate::vdec::duration(&dst).map_or(asked, |d| d.round() as u64);
+        let secs = crate::vdec::duration(&dst).map_or(asked, vidcfg::whole);
         if self.reset {
             // le replay repart de zéro : le prochain clip ne reprendra pas celui-ci
             let _ = replay.stop();

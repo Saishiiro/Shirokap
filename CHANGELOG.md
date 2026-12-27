@@ -6,7 +6,7 @@
 
 ### 1.6.2 — in progress
 
-- **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so, and so does *Settings > Video*.
+- **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so. *Settings > Video* now shows what is really encoding, not only what was chosen.
 - Clips now show their real length. When the replay memory is full, a clip is shorter than the chosen length: the notification says it.
 
 ### 1.6.1 — December 2026
@@ -410,7 +410,7 @@ First stable release.
 
 ### 1.6.2 — en cours
 
-- **Correction : la vidéo pouvait tourner sur une autre carte graphique que celle choisie**, sans rien dire et jusqu'au prochain lancement, quand la carte NVIDIA n'était pas encore prête au démarrage du PC. Shirokap l'attend maintenant, une minute au plus. S'il doit quand même passer par une autre carte ou par le CPU, une notification le dit, et *Paramètres > Vidéo* aussi.
+- **Correction : la vidéo pouvait tourner sur une autre carte graphique que celle choisie**, sans rien dire et jusqu'au prochain lancement, quand la carte NVIDIA n'était pas encore prête au démarrage du PC. Shirokap l'attend maintenant, une minute au plus. S'il doit quand même passer par une autre carte ou par le CPU, une notification le dit. *Paramètres > Vidéo* montre maintenant ce qui encode vraiment, pas seulement ce qui est choisi.
 - Les clips affichent maintenant leur vraie durée. Quand la mémoire du replay est pleine, un clip est plus court que la durée choisie : la notification le dit.
 
 ### 1.6.1 — décembre 2026

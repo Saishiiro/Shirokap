@@ -166,6 +166,15 @@ pub struct State {
     pub buffer: bool,
     /// début de l'enregistrement en cours
     pub rec_since: Option<SystemTime>,
+    /// ce qui encode vraiment (famille d'encodeurs ; vide si rien ne tourne)
+    pub used: &'static str,
+    /// la carte attendue, quand une autre encode à sa place (vide sinon)
+    pub instead: &'static str,
+}
+
+/// Une famille d'encodeurs, d'après son nom écrit (vide si on ne la connaît pas).
+pub fn known(f: Option<&str>) -> &'static str {
+    ["nvenc", "amf", "qsv", "x264"].into_iter().find(|k| Some(*k) == f).unwrap_or("")
 }
 
 pub fn state() -> State {
@@ -176,6 +185,8 @@ pub fn state() -> State {
         match w {
             "buffer" => st.buffer = true,
             "rec" => st.rec_since = words.next().and_then(|t| t.parse::<u64>().ok()).map(|ms| UNIX_EPOCH + Duration::from_millis(ms)),
+            "used" => st.used = known(words.next()),
+            "instead" => st.instead = known(words.next()),
             _ => {}
         }
     }
@@ -194,6 +205,11 @@ pub fn set_state(st: State) {
     if let Some(t) = st.rec_since {
         parts.push(format!("rec {}", t.duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)));
     }
+    for (k, f) in [("used", st.used), ("instead", st.instead)] {
+        if !f.is_empty() {
+            parts.push(format!("{k} {f}"));
+        }
+    }
     crate::common::write_shared(&state_path(), &parts.join(" "));
 }
 
@@ -201,7 +217,12 @@ pub fn set_state(st: State) {
 /// Durée d'une vidéo, comme l'affiche Windows : les secondes entamées ne comptent pas (2:00 pour 120,8 s).
 /// (Un cheveu sous la seconde compte : 119,99 s, c'est 2:00.)
 pub fn length(secs: f64) -> String {
-    clock((secs.max(0.0) + 0.02).floor() as u64)
+    clock(whole(secs))
+}
+
+/// Les secondes entières d'une durée, comptées comme dans `length`.
+pub fn whole(secs: f64) -> u64 {
+    (secs.max(0.0) + 0.02).floor() as u64
 }
 
 pub fn clock(secs: u64) -> String {

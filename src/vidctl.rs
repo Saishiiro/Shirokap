@@ -14,8 +14,8 @@ use std::{
 
 /// Ce que l'enregistreur annonce.
 pub enum Event {
-    /// prêt (encodeur choisi)
-    Ready,
+    /// prêt (famille de l'encodeur utilisé)
+    Ready(String),
     /// une autre carte que celle attendue encode : attendue, utilisée (familles d'encodeurs)
     Instead(String, String),
     /// clip gardé : fichier, durée (s), poids, raccourci parce que la mémoire du replay était pleine
@@ -40,6 +40,9 @@ struct Proc {
     /// lancé avec le replay
     buffer: bool,
     ready: bool,
+    /// ce qui encode, et la carte attendue quand ce n'est pas elle (familles d'encodeurs)
+    used: String,
+    instead: String,
     /// réglages avec lesquels il a été lancé
     sig: String,
     /// « quit » déjà envoyé : il s'arrête
@@ -82,6 +85,13 @@ impl VideoCtl {
     /// Le replay est-il en train de démarrer (OBS se charge) ?
     pub fn buffer_starting(&self) -> bool {
         self.proc.as_ref().is_some_and(|p| p.buffer && !p.ready && !p.quitting)
+    }
+
+    /// Ce que fait l'enregistreur en ce moment, pour le menu et les réglages.
+    pub fn state(&self) -> vidcfg::State {
+        let p = self.proc.as_ref().filter(|p| p.ready && !p.quitting);
+        let card = |f: Option<&String>| vidcfg::known(f.map(|s| s.as_str()));
+        vidcfg::State { buffer: self.buffer_on(), rec_since: self.rec_since(), used: card(p.map(|p| &p.used)), instead: card(p.map(|p| &p.instead)) }
     }
 
     fn send(&mut self, line: &str) -> bool {
@@ -135,7 +145,7 @@ impl VideoCtl {
             let _ = tx.send(Line::Exited);
         });
         log(&format!("video: recorder started (replay {})", if buffer { "on" } else { "off" }));
-        self.proc = Some(Proc { child, stdin, rx, buffer, ready: false, sig: vidcfg::signature(cfg), quitting: false, start_failed: false });
+        self.proc = Some(Proc { child, stdin, rx, buffer, ready: false, used: String::new(), instead: String::new(), sig: vidcfg::signature(cfg), quitting: false, start_failed: false });
         true
     }
 
@@ -177,10 +187,12 @@ impl VideoCtl {
                     Line::Exited => exited = true,
                     Line::Ev(ev) => {
                         match &ev {
-                            Event::Ready => {
+                            Event::Ready(used) => {
                                 p.ready = true;
+                                p.used = used.clone();
                                 self.fails = 0;
                             }
+                            Event::Instead(wanted, _) => p.instead = wanted.clone(),
                             Event::Recording => {
                                 self.rec_asked = false;
                                 self.rec_since = Some(SystemTime::now());
@@ -274,7 +286,7 @@ fn parse(line: &str) -> Option<Event> {
     let f: Vec<&str> = rest.split('\t').collect();
     let num = |i: usize| f.get(i).and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
     Some(match f[0] {
-        "ready" => Event::Ready,
+        "ready" => Event::Ready(vidcfg::family(f.get(1).unwrap_or(&"")).to_string()),
         "recording" => Event::Recording,
         "instead" => Event::Instead(f.get(1)?.to_string(), f.get(2)?.to_string()),
         "clip" => Event::Clip(PathBuf::from(f.get(1)?), num(2), num(3), num(4) == 1),

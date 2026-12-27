@@ -319,7 +319,7 @@ impl App {
             let secs = std::time::SystemTime::now().duration_since(since).map(|d| d.as_secs()).unwrap_or(0);
             trf("Enregistrement en cours · {0}", &[&vidcfg::clock(secs)])
         } else if st.buffer {
-            trf("Replay actif : les {0} dernières secondes sont gardées.", &[&self.cfg.video_buffer_secs])
+            trf("Replay actif : les {0} dernières secondes sont gardées. Encodeur : {1}.", &[&self.cfg.video_buffer_secs, &vidcfg::card_name(st.used)])
         } else if self.cfg.video_buffer {
             tr("Le replay démarre dès que les réglages sont enregistrés.").to_string()
         } else {
@@ -381,7 +381,7 @@ impl App {
             row(ui, rows, tr("Durée gardée"), tr("La longueur d'un clip."), |ui| {
                 segmented(ui, &mut c.video_buffer_secs, &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min")]);
             });
-            row(ui, rows, tr("Mémoire maximale"), tr("La mémoire que le replay buffer peut prendre au plus : s'il la remplit, il oublie les secondes les plus anciennes et le clip est plus court."), |ui| {
+            row(ui, rows, tr("Mémoire maximale"), tr("La mémoire que le replay buffer peut prendre au plus : s'il la remplit, il oublie les secondes les plus anciennes et le clip est plus court. Shirokap en utilise un peu plus en tout, pour filmer et encoder."), |ui| {
                 stepper(ui, "vbuf_mb", &mut c.video_buffer_mb, 100..=8000, 50, tr("Mo"));
             });
             toggle_row(ui, rows, tr("Repartir de zéro après un clip"), tr("Un nouveau clip ne reprend pas les secondes déjà gardées dans le précédent."), &mut c.video_buffer_reset);
@@ -423,7 +423,14 @@ impl App {
             // GPU : la carte graphique trouvée sur ce PC (NVIDIA, AMD ou Intel), sinon le CPU prend le relais ;
             // une carte précise compte comme GPU
             let mut gpu = c.video_encoder != "x264";
-            row(ui, rows, tr("Encodeur"), tr("GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode."), |ui| {
+            // les boutons montrent ce qui est choisi : si autre chose encode en ce moment, on le dit
+            let st = vidcfg::state();
+            let desc = if st.instead.is_empty() {
+                tr("GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode.").to_string()
+            } else {
+                trf("La carte {0} n'a pas répondu : en ce moment, la vidéo est encodée par {1}. Relance Shirokap pour réessayer.", &[&vidcfg::card_name(st.instead), &vidcfg::card_name(st.used)])
+            };
+            row(ui, rows, tr("Encodeur"), &desc, |ui| {
                 segmented(ui, &mut gpu, &[(true, "GPU"), (false, "CPU")]);
             });
             if gpu != (c.video_encoder != "x264") {
@@ -438,14 +445,7 @@ impl App {
                         cards.push((f.into(), label));
                     }
                 }
-                // la carte choisie reste affichée même si OBS ne l'a pas trouvée : on le dit
-                let missing = c.video_encoder != "auto" && !caps.is_empty() && !found.contains(&c.video_encoder.as_str());
-                let desc = if missing {
-                    trf("La carte {0} n'a pas répondu au dernier démarrage de la vidéo : ce n'est pas elle qui encode en ce moment. Relance Shirokap pour réessayer.", &[&vidcfg::card_name(&c.video_encoder)])
-                } else {
-                    tr("Ce PC a plusieurs cartes graphiques. Auto prend la plus adaptée (NVIDIA, puis AMD, puis Intel). Si celle choisie ne démarre pas, Shirokap passe à une autre, puis au CPU, et te prévient.").to_string()
-                };
-                row(ui, rows, tr("Carte graphique"), &desc, |ui| {
+                row(ui, rows, tr("Carte graphique"), tr("Ce PC a plusieurs cartes graphiques. Auto prend la plus adaptée (NVIDIA, puis AMD, puis Intel). Si celle choisie ne démarre pas, Shirokap passe à une autre, puis au CPU, et te prévient."), |ui| {
                     segmented(ui, &mut c.video_encoder, &cards);
                 });
             }
