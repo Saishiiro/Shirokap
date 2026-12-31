@@ -40,22 +40,38 @@ use std::{
     io::{BufRead, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc, Arc, Mutex,
     },
     time::{Duration, Instant},
 };
 
+/// Images de suite qu'OBS n'a pas pu lire à l'écran (voir `Reopen`).
+static SCREEN_LOST: AtomicU32 = AtomicU32::new(0);
+
 /// Messages d'OBS : tous dans obs.log (pour comprendre un souci), les erreurs aussi dans le journal de
-/// Shirokap.
-#[derive(Debug)]
-struct Logger;
+/// Shirokap. Une ligne qui revient sans cesse (OBS en écrit parfois une à chaque image) est comptée, pas
+/// réécrite.
+#[derive(Debug, Default)]
+struct Logger {
+    last: String,
+    again: u32,
+}
 
 impl ObsLogger for Logger {
     fn log(&mut self, level: ObsLogLevel, msg: String) {
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log_dir().join("obs.log")) {
-            let _ = writeln!(f, "[{level}] {}", hide_user(&msg, &user_name()));
+        if msg.contains("gs_duplicator_update_frame: Failed") {
+            SCREEN_LOST.fetch_add(1, Ordering::AcqRel);
         }
+        if msg == self.last {
+            self.again += 1;
+            return;
+        }
+        if self.again > 0 {
+            append_log("obs", &format!("[Info] (the line above came back {} more times)", self.again));
+        }
+        (self.last, self.again) = (msg.clone(), 0);
+        append_log("obs", &format!("[{level}] {msg}"));
         // sans gravité : OBS se passe alors de la file temps réel de Windows pour le son (déjà dans obs.log)
         if matches!(level, ObsLogLevel::Error) && !msg.contains("RTWQ setup failed") {
             log(&format!("OBS: {msg}"));
@@ -90,7 +106,9 @@ struct Started {
 /// Démarre OBS : image de l'écran choisi, à la taille et la cadence demandées.
 fn start_obs(p: &Params, monitor: &str) -> Result<Started, String> {
     let _ = fs::create_dir_all(log_dir());
-    let _ = fs::remove_file(log_dir().join("obs.log"));
+    for f in ["obs.log", "obs.old.log"] {
+        let _ = fs::remove_file(log_dir().join(f));
+    }
     let monitors = MonitorCaptureSourceBuilder::get_monitors().map_err(err("monitors"))?;
     let primary = monitors.iter().find(|m| m.is_primary).or(monitors.first()).ok_or("no monitor")?;
     let mon = match monitor {
@@ -118,7 +136,7 @@ fn start_obs(p: &Params, monitor: &str) -> Result<Started, String> {
     let ctx = StartupInfo::new()
         .set_video_info(video)
         .set_module_config_path(ObsPath::new(&cfg_dir.to_string_lossy()))
-        .set_logger(Box::new(Logger))
+        .set_logger(Box::<Logger>::default())
         .start()
         .map_err(err("OBS start"))?;
     Ok(Started { ctx, mon, base, out })
@@ -341,6 +359,34 @@ impl Drop for Privacy {
     }
 }
 
+/// Quand Windows retire l'écran à OBS d'une certaine façon (vu en entrant dans un jeu en plein écran), OBS
+/// écrit une erreur à chaque image et ne rouvre jamais l'écran : la vidéo reste figée jusqu'au prochain
+/// démarrage. Retirer l'écran de la scène un instant l'oblige à le rouvrir. Si ça ne tient pas, les essais
+/// s'espacent.
+#[derive(Default)]
+struct Reopen {
+    at: Option<Instant>,
+    tries: u32,
+}
+
+impl Reopen {
+    /// `lost` : images perdues depuis la dernière fois. Faut-il rouvrir l'écran maintenant ?
+    fn due(&mut self, lost: u32, now: Instant) -> bool {
+        if lost < 10 {
+            return false; // une image ou deux : OBS s'en remet seul
+        }
+        let since = self.at.map(|t| now.duration_since(t).as_secs());
+        if since.is_none_or(|s| s >= 120) {
+            self.tries = 0; // un nouvel incident
+        } else if since < Some([0, 2, 5, 15, 30][self.tries.min(4) as usize]) {
+            return false;
+        }
+        self.tries += 1;
+        self.at = Some(now);
+        true
+    }
+}
+
 /// Windows prévient dès qu'une autre fenêtre passe au premier plan : le fil se réveille aussitôt.
 unsafe extern "system" fn front_changed(_: *mut std::ffi::c_void, _: u32, _: *mut std::ffi::c_void, _: i32, _: i32, _: u32, _: u32) {}
 
@@ -354,6 +400,7 @@ fn watch_windows(words: &Mutex<(String, bool)>, hidden: &AtomicBool, stop: &Atom
     let hook = unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, std::ptr::null_mut(), Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT) };
     let mut watched = crate::watched::Watched::default();
     let (mut off, mut muted, mut since) = (false, false, Instant::now());
+    let mut reopen = Reopen::default();
     while !stop.load(Ordering::Acquire) {
         let (list, mute) = words.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let want = watched.active(&list);
@@ -366,6 +413,13 @@ fn watch_windows(words: &Mutex<(String, bool)>, hidden: &AtomicBool, stop: &Atom
             } else {
                 log(&format!("video: picture back after {:.1} s", since.elapsed().as_secs_f32()));
             }
+        }
+        if !off && reopen.due(SCREEN_LOST.load(Ordering::Acquire), Instant::now()) && screen(false) {
+            log(&format!("video: Windows took the screen back from OBS, opening it again (try {})", reopen.tries));
+            std::thread::sleep(Duration::from_millis(150)); // le temps qu'OBS le ferme (au moins une image)
+            SCREEN_LOST.store(0, Ordering::Release);
+            (off, since) = (true, Instant::now());
+            continue; // remontré au tour suivant, sauf si une fenêtre à ne jamais filmer est arrivée
         }
         let quiet = want && mute;
         if quiet != muted && mute_all(rt, quiet) {
@@ -1097,5 +1151,24 @@ pub fn run_test(path: String, secs: u64) {
             log(&format!("video test failed: {e}"));
             std::process::exit(2);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lost_screen_is_opened_again() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut r = Reopen::default();
+        assert!(!r.due(3, t0)); // une image ou deux : rien à faire
+        assert!(r.due(10, t0)); // figé : tout de suite
+        // si ça ne tient pas, de moins en moins souvent
+        let tries: Vec<u64> = (1..=100).filter(|s| r.due(500, at(*s))).collect();
+        assert_eq!(tries, [2, 7, 22, 52, 82]);
+        // bien plus tard, un nouvel incident : de nouveau tout de suite
+        assert!(r.due(10, at(1000)) && r.tries == 1);
     }
 }

@@ -647,7 +647,7 @@ impl App {
     /// Dépannage : le journal d'OBS (comme celui de Shirokap dans Système) et la vidéo du test.
     fn video_troubleshoot(&mut self, ui: &mut egui::Ui) {
         // le journal d'OBS, et le compte rendu du dernier test
-        let files = [log_dir().join("obs.log"), log_dir().join("video-test.txt")];
+        let files = [log_dir().join("obs.log"), log_dir().join("obs.old.log"), log_dir().join("video-test.txt")];
         let size: u64 = files.iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
         let test = obsrt::test_file();
         let test_size = std::fs::metadata(&test).map(|m| m.len()).ok();
@@ -668,7 +668,7 @@ impl App {
                         tr("Ouvrir le journal d'OBS"),
                         &clear_label,
                         has,
-                        tr("Efface le journal d'OBS. Il repart de toute façon de zéro à chaque démarrage du moteur vidéo."),
+                        tr("Efface le journal d'OBS. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version. Il est aussi vidé à chaque démarrage du moteur vidéo."),
                         tr("Range le journal d'OBS actuel dans une copie datée (obs-backup-date.log), dans le même dossier, puis repart d'un journal vide. Une seule sauvegarde est gardée : la précédente est remplacée. Ton nom d'utilisateur Windows y est masqué."),
                     );
                 },
@@ -779,7 +779,7 @@ impl App {
 
 /// Vide le journal d'OBS et le compte rendu du dernier test.
 fn clear_obs_log() {
-    for f in ["obs.log", "video-test.txt"] {
+    for f in ["obs.log", "obs.old.log", "video-test.txt"] {
         let p = log_dir().join(f);
         // encore ouvert par l'enregistreur : on le vide au lieu de le supprimer
         if std::fs::remove_file(&p).is_err() {
@@ -793,7 +793,7 @@ fn clear_obs_log() {
 /// Windows y est masqué. Renvoie son nom.
 fn backup_obs_log() -> Option<String> {
     let mut all = Vec::new();
-    for f in ["video-test.txt", "obs.log"] {
+    for f in ["video-test.txt", "obs.old.log", "obs.log"] {
         if let Ok(b) = std::fs::read(log_dir().join(f)) {
             all.extend_from_slice(&b);
         }

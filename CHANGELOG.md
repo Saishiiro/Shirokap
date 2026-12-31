@@ -4,6 +4,14 @@
 
 ## English
 
+### 1.6.3 — in progress
+
+**Important update, strongly recommended if you use video** (replay buffer or recordings).
+
+- **Major fix: the picture could stay frozen in clips and videos**, until the next start of the replay buffer or the recording. It could happen after entering or leaving a fullscreen game: Windows took the screen back from the video engine, which never opened it again. Shirokap now notices it and opens the screen again by itself, in less than a second.
+- **Major fix: the logs could grow without end.** In that same case, the video engine wrote an error for every image: tens of MB in a few hours, and the useful lines of Shirokap's log were lost. A line that keeps coming back is now counted instead of written again.
+- The OBS log now has a size limit, like Shirokap's: past 512 KB it starts over, and a single older version is kept.
+
 ### 1.6.2 — December 2026
 
 - **Fix: video could run on another graphics card than the chosen one**, without a word and until the next restart, when the NVIDIA card was not ready yet at PC startup. Shirokap now waits for it, one minute at most. If another card or the CPU has to be used anyway, a notification says so. *Settings > Video* now shows what is really encoding, not only what was chosen, with a *Try again* button (also in the tray menu, only when it is needed).
@@ -413,6 +421,14 @@ First stable release.
 ---
 
 ## Français
+
+### 1.6.3 — en cours
+
+**Mise à jour importante, fortement conseillée si tu te sers de la vidéo** (replay buffer ou enregistrements).
+
+- **Correction majeure : l'image pouvait rester figée dans les clips et les vidéos**, jusqu'au prochain démarrage du replay buffer ou de l'enregistrement. Ça pouvait arriver en entrant dans un jeu en plein écran ou en le quittant : Windows retirait l'écran au moteur vidéo, qui ne le rouvrait jamais. Shirokap le remarque maintenant et rouvre l'écran tout seul, en moins d'une seconde.
+- **Correction majeure : les journaux pouvaient grossir sans fin.** Dans ce même cas, le moteur vidéo écrivait une erreur à chaque image : des dizaines de Mo en quelques heures, et les lignes utiles du journal de Shirokap étaient perdues. Une ligne qui revient sans cesse est maintenant comptée au lieu d'être réécrite.
+- Le journal d'OBS a maintenant une taille limite, comme celui de Shirokap : au-delà de 512 Ko il repart de zéro, et une seule ancienne version est gardée.
 
 ### 1.6.2 — décembre 2026
 

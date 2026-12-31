@@ -722,19 +722,63 @@ pub fn hide_user(text: &str, user: &str) -> String {
     out + rest
 }
 
-/// Ajoute une ligne au journal (%LOCALAPPDATA%\Shirokap\data\logs), sans le nom d'utilisateur Windows. Ne
-/// bloque jamais : toute erreur d'écriture est ignorée.
+/// Garde-fou du journal : des lignes écrites sans fin (à chaque image, par exemple) le rempliraient, et
+/// effaceraient ce qui est utile.
+struct Flood {
+    since: Option<std::time::Instant>,
+    lines: u32,
+}
+
+impl Flood {
+    /// Lignes par minute, au plus, pour chaque partie de Shirokap (tray, galerie, enregistreur).
+    const MAX: u32 = 200;
+
+    /// Cette ligne peut-elle être écrite ? `Some(true)` : oui, mais c'est la dernière de cette minute.
+    fn allow(&mut self, now: std::time::Instant) -> Option<bool> {
+        if self.since.is_none_or(|t| now.duration_since(t).as_secs() >= 60) {
+            (self.since, self.lines) = (Some(now), 0);
+        }
+        self.lines = self.lines.saturating_add(1);
+        (self.lines <= Self::MAX).then_some(self.lines == Self::MAX)
+    }
+}
+
+/// Ajoute une ligne au journal, sauf s'il y en a déjà eu beaucoup trop dans la minute.
 pub fn log(msg: &str) {
+    static FLOOD: std::sync::Mutex<Flood> = std::sync::Mutex::new(Flood { since: None, lines: 0 });
+    // (sans attendre : si un autre fil écrit au même moment, la ligne passe)
+    let last = match FLOOD.try_lock() {
+        Ok(mut f) => match f.allow(std::time::Instant::now()) {
+            Some(last) => last,
+            None => return,
+        },
+        Err(_) => false,
+    };
+    write_log(msg);
+    if last {
+        write_log("too many lines: nothing more is written for the rest of this minute");
+    }
+}
+
+/// Écrit une ligne dans le journal, avec l'heure et le programme.
+fn write_log(msg: &str) {
+    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+    append_log("shirokap", &format!("[{now}] [pid {}] {msg}", std::process::id()));
+}
+
+/// Ajoute une ligne au journal `name`.log (%LOCALAPPDATA%\Shirokap\data\logs), sans le nom d'utilisateur
+/// Windows. Au-delà de 512 Ko, il repart de zéro ; une seule ancienne partie est gardée (`name`.old.log). Ne
+/// bloque jamais : toute erreur d'écriture est ignorée.
+pub fn append_log(name: &str, line: &str) {
     use std::io::Write;
     let dir = log_dir();
     let _ = fs::create_dir_all(&dir);
-    let path = log_path();
+    let path = dir.join(format!("{name}.log"));
     if fs::metadata(&path).map(|m| m.len() > 512 * 1024).unwrap_or(false) {
-        let _ = fs::rename(&path, dir.join("shirokap.old.log")); // rotation : on garde l'ancien journal
+        let _ = fs::rename(&path, dir.join(format!("{name}.old.log")));
     }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
-        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
-        let _ = writeln!(f, "[{now}] [pid {}] {}", std::process::id(), hide_user(msg, &user_name()));
+        let _ = writeln!(f, "{}", hide_user(line, &user_name()));
     }
 }
 
@@ -742,7 +786,7 @@ pub fn log(msg: &str) {
 /// (accès mémoire interdit dans un pilote, un décodeur…) aussi, avec le module en cause et la pile.
 pub fn install_panic_hook(mode: &'static str) {
     std::panic::set_hook(Box::new(move |info| {
-        log(&format!("CRASH ({mode}, v{}): {info}", env!("CARGO_PKG_VERSION")));
+        write_log(&format!("CRASH ({mode}, v{}): {info}", env!("CARGO_PKG_VERSION"))); // toujours écrit
     }));
     let _ = CRASH_MODE.set(mode);
     // tout ce dont l'écriture du plantage a besoin est prêt d'avance : au moment du plantage, rien n'est
@@ -1746,6 +1790,19 @@ pub fn save_ui(u: &UiState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_never_floods() {
+        let t0 = std::time::Instant::now();
+        let mut f = Flood { since: None, lines: 0 };
+        let written = (0..5000).filter(|_| f.allow(t0).is_some()).count();
+        assert_eq!(written, Flood::MAX as usize);
+        // la minute suivante, ça repart
+        assert_eq!(f.allow(t0 + std::time::Duration::from_secs(61)), Some(false));
+        // la dernière ligne permise est annoncée une seule fois
+        let mut f = Flood { since: None, lines: 0 };
+        assert_eq!((0..5000).filter(|_| f.allow(t0) == Some(true)).count(), 1);
+    }
 
     #[test]
     fn disks_read_like_in_windows() {
