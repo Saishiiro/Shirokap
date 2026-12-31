@@ -453,7 +453,7 @@ impl App {
                     ui.label(egui::RichText::new(tr("Nouveau nom :")).color(ui.visuals().weak_text_color()));
                     let r = field(ui, buf, "", 320.0);
                     if focus {
-                        r.request_focus();
+                        focus_all(ui, &r, buf);
                     }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                     if accent_pill(ui, icons::RENAME, tr("Renommer")).clicked() || enter {

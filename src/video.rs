@@ -652,6 +652,9 @@ impl Recorder {
             .map_err(err("screen"))?
             .set_monitor(&mon)
             .set_capture_cursor(cfg.video_cursor)
+            // écran en HDR : les couleurs comme on les voit. Sinon OBS assombrit tout pour garder de la place aux
+            // lumières très fortes (le blanc devenait gris). Sans HDR, ça ne change rien.
+            .set_force_sdr(true)
             // « Auto » comme dans OBS : DXGI, sauf sur un portable à deux cartes graphiques. Sans ça, la
             // bibliothèque garde Windows Graphics Capture, qui cache le curseur dans certains jeux en
             // plein écran (pas seulement dans la vidéo : à l'écran aussi)

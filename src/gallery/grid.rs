@@ -662,6 +662,7 @@ impl App {
                 Act::Rename(p) => {
                     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                     self.rename_dlg = Some((p, stem));
+                    self.rename_focus = true;
                 }
                 Act::Pin(p) => {
                     let s = p.display().to_string();

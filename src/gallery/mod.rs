@@ -186,7 +186,7 @@ struct App {
     status: String,
     stat: (usize, u64),
     rename: Option<(PathBuf, String)>,
-    rename_focus: bool, // donner le focus au champ « Nouveau nom » à son ouverture
+    rename_focus: bool, // le champ « Nouveau nom » vient de s'ouvrir : lui donner la main, texte sélectionné
     slideshow: bool,
     slide_at: Instant,
     slide_new_first: bool,
@@ -1128,6 +1128,7 @@ impl App {
         // fenêtre « Renommer » (depuis le menu clic droit de la galerie)
         let (mut do_rename, mut close) = (None::<(PathBuf, String)>, false);
         if let Some((path, buf)) = &mut self.rename_dlg {
+            let opened = std::mem::take(&mut self.rename_focus);
             egui::Window::new(tr("Renommer le fichier"))
                 .collapsible(false)
                 .resizable(false)
@@ -1138,7 +1139,9 @@ impl App {
                     // Entrée valide (le champ garde la main tant que la fenêtre est ouverte : il la
                     // reprenait avant qu'on regarde si Entrée l'avait fait sortir)
                     let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                    if !enter {
+                    if opened {
+                        focus_all(ui, &r, buf);
+                    } else if !enter {
                         r.request_focus();
                     }
                     ui.horizontal(|ui| {

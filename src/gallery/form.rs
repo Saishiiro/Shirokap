@@ -419,6 +419,15 @@ pub(crate) fn field(ui: &mut egui::Ui, text: &mut String, hint: &str, width: f32
     ui.add(egui::TextEdit::singleline(text).desired_width(width).margin(vec2(12.0, 10.0)).hint_text(hint))
 }
 
+/// Donne la main à un champ avec tout son texte sélectionné : taper le remplace, comme dans l'explorateur.
+pub(crate) fn focus_all(ui: &egui::Ui, r: &egui::Response, text: &str) {
+    use egui::text::{CCursor, CCursorRange};
+    r.request_focus();
+    let mut state = egui::TextEdit::load_state(ui.ctx(), r.id).unwrap_or_default();
+    state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(text.chars().count()))));
+    state.store(ui.ctx(), r.id);
+}
+
 /// Bouton secondaire en pilule (teinte des boutons), avec une icône.
 pub(crate) fn pill(ui: &mut egui::Ui, icon: &str, label: &str) -> egui::Response {
     let text = if icon.is_empty() { label.to_string() } else { ic(icon, label) };
