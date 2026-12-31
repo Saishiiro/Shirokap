@@ -452,9 +452,8 @@ impl App {
                     segmented(ui, &mut c.video_encoder, &cards);
                 });
             }
-            if c.video_encoder == "x264" {
-                c.video_codec = "h264".into();
-            } else {
+            // le CPU ne fait que du H.264 (voir `params`) : le format choisi pour la carte graphique est gardé
+            if c.video_encoder != "x264" {
                 let enc = c.video_encoder.clone();
                 let codec_ok = |codec: &str| caps.is_empty() || caps.iter().any(|(f, cd)| cd == codec && ((enc == "auto" && f != "x264") || *f == enc));
                 let mut codecs: Vec<(String, &str)> = vec![("h264".into(), "H.264")];
