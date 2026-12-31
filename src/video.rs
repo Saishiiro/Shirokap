@@ -48,6 +48,9 @@ use std::{
 
 /// Images de suite qu'OBS n'a pas pu lire à l'écran (voir `Reopen`).
 static SCREEN_LOST: AtomicU32 = AtomicU32::new(0);
+/// La capture de jeu couvre toute la vidéo : l'écran, derrière, ne se voit pas. Le rouvrir ferait perdre
+/// quelques images au jeu pour rien, ça attend la sortie du jeu.
+static SCREEN_COVERED: AtomicBool = AtomicBool::new(false);
 
 /// Messages d'OBS : tous dans obs.log (pour comprendre un souci), les erreurs aussi dans le journal de
 /// Shirokap. Une ligne qui revient sans cesse (OBS en écrit parfois une à chaque image) est comptée, pas
@@ -372,10 +375,15 @@ struct Reopen {
 impl Reopen {
     /// `lost` : images perdues depuis la dernière fois. Faut-il rouvrir l'écran maintenant ?
     fn due(&mut self, lost: u32, now: Instant) -> bool {
-        if lost < 10 {
-            return false; // une image ou deux : OBS s'en remet seul
-        }
         let since = self.at.map(|t| now.duration_since(t).as_secs());
+        if lost < 10 {
+            // une image ou deux : OBS s'en remet seul. Et si l'écran tient depuis 5 s, la dernière réouverture
+            // a marché : la prochaine panne sera réparée tout de suite
+            if since.is_some_and(|s| s >= 5) {
+                self.tries = 0;
+            }
+            return false;
+        }
         if since.is_none_or(|s| s >= 120) {
             self.tries = 0; // un nouvel incident
         } else if since < Some([0, 2, 5, 15, 30][self.tries.min(4) as usize]) {
@@ -411,14 +419,14 @@ fn watch_windows(words: &Mutex<(String, bool)>, hidden: &AtomicBool, stop: &Atom
                 since = Instant::now();
                 log("video: picture hidden (a window never to record is active)");
             } else {
+                SCREEN_LOST.store(0, Ordering::Release); // remontré : OBS vient de le rouvrir
                 log(&format!("video: picture back after {:.1} s", since.elapsed().as_secs_f32()));
             }
         }
-        if !off && reopen.due(SCREEN_LOST.load(Ordering::Acquire), Instant::now()) && screen(false) {
+        if !off && !SCREEN_COVERED.load(Ordering::Acquire) && reopen.due(SCREEN_LOST.load(Ordering::Acquire), Instant::now()) && screen(false) {
+            (off, since) = (true, Instant::now());
             log(&format!("video: Windows took the screen back from OBS, opening it again (try {})", reopen.tries));
             std::thread::sleep(Duration::from_millis(150)); // le temps qu'OBS le ferme (au moins une image)
-            SCREEN_LOST.store(0, Ordering::Release);
-            (off, since) = (true, Instant::now());
             continue; // remontré au tour suivant, sauf si une fenêtre à ne jamais filmer est arrivée
         }
         let quiet = want && mute;
@@ -575,6 +583,13 @@ impl Game {
         if show {
             self.fit();
         }
+        SCREEN_COVERED.store(self.shown && self.covers(), Ordering::Release);
+    }
+
+    /// Le jeu est-il accroché, et son image remplit-elle toute la vidéo (pas de bandes sur les côtés) ?
+    fn covers(&self) -> bool {
+        let (w, h) = self.size();
+        h > 0 && (self.stretched || (w as f64 / h as f64 - self.base.0 as f64 / self.base.1 as f64).abs() < 0.01)
     }
 
     /// Vise ce programme. La capture de jeu ne s'accroche ainsi qu'au jeu choisi ici : en « tout plein
@@ -1168,7 +1183,10 @@ mod tests {
         // si ça ne tient pas, de moins en moins souvent
         let tries: Vec<u64> = (1..=100).filter(|s| r.due(500, at(*s))).collect();
         assert_eq!(tries, [2, 7, 22, 52, 82]);
-        // bien plus tard, un nouvel incident : de nouveau tout de suite
+        // réparé, l'écran tient, puis se reperd quelques secondes après : de nouveau tout de suite
+        let mut r = Reopen::default();
+        assert!(r.due(10, t0) && !r.due(0, at(6)) && r.due(10, at(7)) && !r.due(1, at(13)) && r.due(10, at(14)));
+        // bien plus tard, un nouvel incident : pareil
         assert!(r.due(10, at(1000)) && r.tries == 1);
     }
 }
