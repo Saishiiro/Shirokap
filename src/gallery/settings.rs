@@ -168,6 +168,7 @@ impl App {
                 c.video_mic_noise = d.video_mic_noise;
                 c.video_tracks = d.video_tracks;
                 c.video_cursor = d.video_cursor;
+                c.video_true_colors = d.video_true_colors;
                 c.video_game = d.video_game;
                 c.video_notify = d.video_notify;
                 c.video_countdown = d.video_countdown;

@@ -226,6 +226,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::Video, "Qualité", "Définition", "4k 1440p 1080p 720p"),
     (SetCat::Video, "Capture", "Écran", "monitor"),
     (SetCat::Video, "Capture", "Montrer la souris", ""),
+    (SetCat::Video, "Capture", "Couleurs normales en HDR", "hdr sdr colors"),
     (SetCat::Video, "Capture", "Capture de jeu", "game"),
     (SetCat::Video, "Capture", "Étirer le 4:3 en 16:9", ""),
     (SetCat::Video, "Son", "Son du PC", "audio"),

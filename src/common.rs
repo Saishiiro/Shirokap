@@ -123,6 +123,7 @@ pub struct Config {
     pub video_monitor: String,    // "primary" | "cursor" (écran sous la souris au démarrage) | nom d'un écran (« \\.\DISPLAY2 »)
     pub video_stretch: bool,      // capture de jeu : un jeu en 4:3 est étiré en 16:9 (pas de bandes noires)
     pub video_cursor: bool,       // la souris apparaît dans les vidéos
+    pub video_true_colors: bool,  // écran en HDR : les couleurs comme on les voit (sinon OBS assombrit tout)
     pub video_game: bool,         // capture de jeu par injection (avertissement à l'activation)
     #[serde(default = "before::yes")]
     pub video_notify: bool,       // petite notification après un clip ou un enregistrement
@@ -295,6 +296,7 @@ impl Default for Config {
             video_monitor: "primary".into(),
             video_stretch: true,
             video_cursor: true,
+            video_true_colors: true,
             video_game: false,
             video_notify: false,
             video_countdown: false,

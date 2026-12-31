@@ -12,7 +12,7 @@
 - **Major fix: the logs could grow without end.** In that same case, the video engine wrote an error for every image, in both logs: more than 100 MB in two hours, and the useful lines of Shirokap's log were lost. A line that keeps coming back is now counted instead of written again.
 - The OBS log now has a size limit, like Shirokap's: past 512 KB it starts over, and a single older version is kept.
 - Fix: choosing the CPU, then going back to the GPU (*Settings > Video*), no longer changes the HEVC or AV1 format to H.264.
-- Fix: on a screen with HDR turned on, clips and videos no longer look darker than the screen.
+- Fix: on a screen with HDR turned on, clips and videos no longer look darker than the screen. The *Normal colors in HDR* option (*Settings > Video*, on by default) can be turned off to keep the details of very bright lights instead.
 - Renaming a file now selects its whole name: just type the new one.
 
 ### 1.6.2 — December 2026
@@ -433,7 +433,7 @@ First stable release.
 - **Correction majeure : les journaux pouvaient grossir sans fin.** Dans ce même cas, le moteur vidéo écrivait une erreur à chaque image, dans les deux journaux : plus de 100 Mo en deux heures, et les lignes utiles du journal de Shirokap étaient perdues. Une ligne qui revient sans cesse est maintenant comptée au lieu d'être réécrite.
 - Le journal d'OBS a maintenant une taille limite, comme celui de Shirokap : au-delà de 512 Ko il repart de zéro, et une seule ancienne version est gardée.
 - Correction : choisir le CPU, puis revenir au GPU (*Paramètres > Vidéo*), ne fait plus passer le format HEVC ou AV1 en H.264.
-- Correction : sur un écran avec le HDR activé, les clips et les vidéos ne sortent plus assombris.
+- Correction : sur un écran avec le HDR activé, les clips et les vidéos ne sortent plus assombris. L'option *Couleurs normales en HDR* (*Paramètres > Vidéo*, activée par défaut) peut être coupée pour garder plutôt les détails des lumières très fortes.
 - Renommer un fichier sélectionne maintenant tout son nom : il suffit de taper le nouveau.
 
 ### 1.6.2 — décembre 2026
