@@ -516,7 +516,7 @@ impl App {
                 });
             });
             toggle_row(ui, rows, tr("Montrer la souris"), tr("Le pointeur apparaît dans les vidéos."), &mut c.video_cursor);
-            toggle_row(ui, rows, tr("Couleurs normales en HDR"), tr("Sur un écran en HDR, les vidéos gardent les couleurs que tu vois. Désactivé : les lumières très fortes gardent leurs détails, mais tout le reste est plus sombre. Sans HDR, ça ne change rien."), &mut c.video_true_colors);
+            toggle_row(ui, rows, tr("Couleurs normales en HDR (forcer le SDR)"), tr("Sur un écran en HDR, les vidéos gardent les couleurs que tu vois. Désactivé : les lumières très fortes gardent leurs détails, mais tout le reste est plus sombre. Sans HDR, ça ne change rien."), &mut c.video_true_colors);
             let mut game = c.video_game;
             if toggle_row(
                 ui,
