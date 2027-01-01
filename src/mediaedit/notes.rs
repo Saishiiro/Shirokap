@@ -3,7 +3,7 @@
 //! retoucher ou supprimer, avec le passage où on la voit (une barre sous la frise).
 
 use super::*;
-use crate::annot::{line_h, op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, Op, SHAPES};
+use crate::annot::{line_h, op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, tool_btn_shape, tools_width, Op, SHAPES};
 use crate::picker::{color_button, on_accent};
 
 /// Lignes de barres d'annotations sous la frise, leur place toujours prévue (au-delà, une barre de
@@ -244,20 +244,25 @@ impl MediaEdit {
         }
     }
 
-    /// Barre du haut en mode « Annoter » : Terminé, les outils (le choisi avec son nom, les autres en
-    /// icône), la couleur et la taille (celles de l'annotation choisie, sinon de l'outil), Supprimer.
+    /// Barre du haut en mode « Annoter » : Terminé, les outils (avec leur nom s'il y a la place, sinon le
+    /// choisi seulement), la couleur et la taille (celles de l'annotation choisie, sinon de l'outil),
+    /// Supprimer.
     pub(super) fn annot_tools(&mut self, ui: &mut egui::Ui) {
         if accent_pill(ui, icons::CHECK, tr("Terminé")).on_hover_text(tr("Revenir au montage (Échap)")).clicked() {
             self.leave_annot();
             return;
         }
+        let (names, long_speed) = self.annot_room(ui);
         let inset = ui.visuals().extreme_bg_color;
         egui::Frame::none().fill(inset).rounding(21.0).inner_margin(egui::Margin::same(4.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                 let mut tool = |ui: &mut egui::Ui, t: ATool, icon: &str, name: &str, tip: &str| {
                     let on = self.tool == t;
-                    if tool_btn(ui, on, icon, if on { name } else { "" }, false).on_hover_text(tip).clicked() {
+                    let r = tool_btn(ui, on, icon, if on || names { name } else { "" }, false);
+                    // l'info-bulle seulement si elle dit plus que le nom déjà affiché
+                    let r = if names && tip == name { r } else { r.on_hover_text(tip) };
+                    if r.clicked() {
                         self.tool = t;
                         if t != ATool::Select {
                             self.nsel = None;
@@ -269,7 +274,8 @@ impl MediaEdit {
                 // formes : une liste, comme l'éditeur d'annotations
                 let on = self.tool == ATool::Shape;
                 let cur = SHAPES.iter().find(|s| s.0 == self.shape).map(|s| tr(s.1)).unwrap_or(tr("Flèche"));
-                let sr = tool_btn(ui, on, icons::SHAPES, if on { cur } else { "" }, true).on_hover_text(tr("Formes"));
+                let sr = tool_btn_shape(ui, on, icons::SHAPES, if on || names { tr("Formes") } else { "" }, true, on.then_some(self.shape));
+                let sr = if on { sr.on_hover_text(trf("Formes : {0}", &[&cur])) } else if names { sr } else { sr.on_hover_text(tr("Formes")) };
                 let pop = ui.make_persistent_id("gif_shapes_popup");
                 if sr.clicked() {
                     ui.memory_mut(|m| m.toggle_popup(pop));
@@ -289,7 +295,9 @@ impl MediaEdit {
                 });
                 let mut tool = |ui: &mut egui::Ui, t: ATool, icon: &str, name: &str| {
                     let on = self.tool == t;
-                    if tool_btn(ui, on, icon, if on { name } else { "" }, false).on_hover_text(name).clicked() {
+                    let r = tool_btn(ui, on, icon, if on || names { name } else { "" }, false);
+                    let r = if names { r } else { r.on_hover_text(name) };
+                    if r.clicked() {
                         self.tool = t;
                         self.nsel = None;
                     }
@@ -353,7 +361,7 @@ impl MediaEdit {
         if self.video && fades {
             let on = self.nsel.and_then(|i| self.edit.notes.get(i)).map_or(self.fade, |n| n.fade);
             let tip = if on { tr("Fondu activé : l'annotation apparaît et disparaît en douceur") } else { tr("Fondu : faire apparaître et disparaître l'annotation en douceur") };
-            if tool_btn(ui, on, icons::FADE, if on { tr("Fondu") } else { "" }, false).on_hover_text(tip).clicked() {
+            if tool_btn(ui, on, icons::FADE, if names { tr("Fondu") } else { "" }, false).on_hover_text(tip).clicked() {
                 self.fade = !on;
                 if let Some(i) = self.nsel {
                     let mut e = self.edit.clone();
@@ -367,18 +375,48 @@ impl MediaEdit {
         }
         // la vitesse du fichier enregistré, à part des outils
         ui.separator();
-        self.out_speed(ui);
+        self.out_speed(ui, long_speed);
+    }
+
+    /// La place dans la barre du mode « Annoter » : les outils avec leur nom ? la vitesse finale en toutes
+    /// lettres ? Calculé pour la barre la plus longue (couleur, taille, fondu et corbeille affichés) : rien
+    /// ne change quand on passe d'un outil à l'autre.
+    fn annot_room(&self, ui: &egui::Ui) -> (bool, bool) {
+        let tools = [
+            (icons::SELECT, tr("Choisir"), false),
+            (icons::PEN, tr("Stylo"), false),
+            (icons::SHAPES, tr("Formes"), true),
+            (icons::HIGHLIGHT, tr("Surligneur"), false),
+            (icons::BLUR, tr("Flou"), false),
+            (icons::TEXT, tr("Texte"), false),
+            (icons::STEP, tr("Étape n°"), false),
+        ];
+        // couleur (46), curseur (80), corbeille (44), séparateur et espaces (48), côté droit (340)
+        const REST: f32 = 46.0 + 80.0 + 44.0 + 48.0 + 340.0;
+        let need = |names: bool, long: bool| {
+            let fade = if self.video { tools_width(ui, &[(icons::FADE, tr("Fondu"), false)], names) } else { 0.0 };
+            // sans les noms, celui de l'outil choisi reste affiché : la place du plus long
+            let one = |t: &(&str, &str, bool)| tools_width(ui, &[*t], true) - tools_width(ui, &[*t], false);
+            let picked = if names { 0.0 } else { tools.iter().map(one).fold(0.0, f32::max) };
+            tools_width(ui, &tools, names) + picked + fade + self.speed_label(ui, long).1 + REST
+        };
+        let free = ui.available_width();
+        let names = need(true, false) <= free;
+        (names, need(names, true) <= free)
+    }
+
+    /// Le texte du bouton de la vitesse finale et sa largeur, en entier ou en abrégé (l'icône et la valeur).
+    fn speed_label(&self, ui: &egui::Ui, long: bool) -> (String, f32) {
+        let n = trim_num(self.edit.speed);
+        let t = if long { format!("{}  {} ×{n}", icons::SPEED, tr("Vitesse finale")) } else { format!("{}  ×{n}", icons::SPEED) };
+        let w = ui.painter().layout_no_wrap(t.clone(), egui::TextStyle::Button.resolve(ui.style()), Color32::PLACEHOLDER).size().x + 64.0;
+        (t, w)
     }
 
     /// La vitesse du fichier enregistré (mode « Annoter ») : curseur et valeur précise. Celle de la lecture dans l'éditeur est à part (le bouton ×1 à
     /// côté du temps) et ne change pas le fichier.
-    pub(super) fn out_speed(&mut self, ui: &mut egui::Ui) {
-        // en entier s'il reste la place sur la ligne (Enregistrer et les autres boutons à droite), sinon
-        // l'icône et la valeur
-        let n = trim_num(self.edit.speed);
-        let full = format!("{}  {} ×{n}", icons::SPEED, tr("Vitesse finale"));
-        let w = ui.painter().layout_no_wrap(full.clone(), egui::TextStyle::Button.resolve(ui.style()), Color32::PLACEHOLDER).size().x + 64.0;
-        let sp = if ui.available_width() - w > 340.0 { full } else { format!("{}  ×{n}", icons::SPEED) };
+    fn out_speed(&mut self, ui: &mut egui::Ui, long: bool) {
+        let sp = self.speed_label(ui, long).0;
         let tip = tr("Vitesse finale : celle du fichier enregistré");
         let r = dropdown(ui, &sp, self.edit.speed != 1.0, |ui| {
             ui.set_min_width(280.0);
@@ -395,7 +433,7 @@ impl MediaEdit {
             ui.add_space(4.0);
             // (aligné à gauche : dans la liste, le texte serait étiré sur toute la largeur)
             ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(tr("Change la durée du fichier enregistré, et l'aperçu passe à cette vitesse. La vitesse de lecture, en bas à côté du temps, change seulement l'aperçu : la dernière réglée des deux compte.")).size(12.0).color(ui.visuals().weak_text_color())).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(tr("Change la durée du fichier enregistré, et l'aperçu passe à cette vitesse. La vitesse de lecture, en bas à côté du temps, change seulement l'aperçu : il suit la dernière des deux que tu as réglée.")).size(12.0).color(ui.visuals().weak_text_color())).wrap());
                 // vidéo : le son garde sa hauteur, mais devient haché aux vitesses fortes
                 if self.video {
                     ui.add_space(4.0);

@@ -115,7 +115,7 @@ impl App {
             });
         });
         ui.add_space(14.0);
-        ui.horizontal(|ui| {
+        even_row(ui, |ui| {
             ui.label(egui::RichText::new(ic(icons::LANGUAGE, tr("Langue"))).color(weak));
             let name = lang_label;
             egui::ComboBox::new("welcome_lang", "").width(260.0).selected_text(name(&self.cfg.language)).show_ui(ui, |ui| {

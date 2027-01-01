@@ -133,7 +133,7 @@ fn other_instance_notice(other: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
     let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let text = trf(
-        "Un autre Shirokap tourne déjà en administrateur, lancé depuis cet emplacement :\n{0}\n\nPour utiliser celui-ci, quitte l'autre depuis son icône du tray, relance celui-ci, puis mets à jour le démarrage en administrateur dans Paramètres › Système.",
+        "Un autre Shirokap tourne déjà en tant qu'administrateur, lancé depuis cet emplacement :\n{0}\n\nPour utiliser celui-ci, quitte l'autre depuis son icône du tray, relance celui-ci, puis mets à jour le démarrage en tant qu'administrateur dans Paramètres › Système.",
         &[&other],
     );
     unsafe { MessageBoxW(std::ptr::null_mut(), w(&text).as_ptr(), w("Shirokap").as_ptr(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST) };
@@ -789,13 +789,13 @@ fn open_gallery(child: &mut Option<Child>, settings: bool) {
     *child = spawn_self(args);
 }
 
-/// « Démarrer en administrateur » du menu système : coché s'il est actif pour cet exe ; si la tâche
+/// « Démarrer en tant qu'administrateur » du menu système : coché s'il est actif pour cet exe ; si la tâche
 /// lance un autre exe (celui-ci a été déplacé), décoché et libellé « à mettre à jour » (le cocher la
 /// met à jour, puis Shirokap redémarre en administrateur).
 fn sync_admin(it: &Items) {
     let (on, moved) = admin_start_state();
     it.admin.set_checked(on);
-    it.admin.set_text(if moved { tr("Démarrer en administrateur : à mettre à jour (exe déplacé)") } else { tr("Démarrer en administrateur") });
+    it.admin.set_text(if moved { tr("Démarrer en tant qu'administrateur : à mettre à jour (exe déplacé)") } else { tr("Démarrer en tant qu'administrateur") });
 }
 
 /// Zone → GIF : choisir une zone à enregistrer ; si un enregistrement est en cours, l'arrêter (le GIF
@@ -1111,12 +1111,12 @@ fn video_event(ev: crate::vidctl::Event, cfg: &Config) -> bool {
         }
         Event::Error(what) => {
             let title = match what.as_str() {
-                "clip" => tr("Clip impossible"),
+                "clip" => tr("Impossible de garder le clip"),
                 "rec" => tr("Enregistrement impossible"),
                 "start" => tr("La vidéo n'a pas pu démarrer"),
                 _ => tr("La vidéo s'est arrêtée"),
             };
-            toast("err", title, tr("Le détail est dans le journal (Paramètres › Système)."));
+            toast("err", title, tr("Les détails sont dans le journal (Paramètres › Système)."));
             false
         }
     }
@@ -1153,7 +1153,7 @@ pub fn run() {
         allow_foreground();
         let _ = std::fs::write(reopen_settings_path(), "launch");
     }
-    // « En administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
+    // « En tant qu'administrateur » activé, mais Shirokap lancé normalement (menu Démarrer, installateur) :
     // la tâche planifiée le relance en administrateur, sans confirmation. Si elle lance un autre exe,
     // on reste ici sans droits administrateur, dans le tray seulement : le tray permet de la mettre à
     // jour, et la galerie le signale quand on l'ouvre.
@@ -1224,7 +1224,7 @@ pub fn run() {
         every: EVERY.iter().map(|(i, l)| (*i, ck(&mut cmds, l, false, Cmd::Every(*i)))).collect(),
         style: vec![(false, ck(&mut cmds, tr("Moderne"), false, Cmd::Native(false))), (true, ck(&mut cmds, tr("Système"), false, Cmd::Native(true)))],
         autostart: ck(&mut cmds, tr("Lancer avec Windows"), false, Cmd::TogAutostart),
-        admin: ck(&mut cmds, tr("Démarrer en administrateur"), false, Cmd::TogAdmin),
+        admin: ck(&mut cmds, tr("Démarrer en tant qu'administrateur"), false, Cmd::TogAdmin),
         setdir: mi(&mut cmds, "", Cmd::SetDir),
         keys: (0..HOTKEYS).map(|i| mi(&mut cmds, "", Cmd::Hotkey(i))).collect(),
         lang: LANGUAGES.iter().enumerate().map(|(i, (code, _, _))| (*code, ck(&mut cmds, "", false, Cmd::Lang(i)))).collect(),
@@ -1357,7 +1357,7 @@ pub fn run() {
         (Lbl::S(quick.clone()), "Réglages"),
         (Lbl::S(shortcuts.clone()), "Raccourcis"),
         (Lbl::C(it.autostart.clone()), "Lancer avec Windows"),
-        (Lbl::C(it.admin.clone()), "Démarrer en administrateur"),
+        (Lbl::C(it.admin.clone()), "Démarrer en tant qu'administrateur"),
         (Lbl::C(it.style[0].1.clone()), "Moderne"),
         (Lbl::C(it.style[1].1.clone()), "Système"),
         (Lbl::M(settings.clone()), "Paramètres…"),
@@ -1514,7 +1514,7 @@ pub fn run() {
                 }
                 last_shot = last_capture(&cfg);
                 let _ = tray.set_tooltip(Some(tooltip(&cfg, &keys, paused, auto_on, last_shot)));
-                // menu système : « Démarrer en administrateur » (l'exe a pu être déplacé depuis)
+                // menu système : « Démarrer en tant qu'administrateur » (l'exe a pu être déplacé depuis)
                 if cfg.tray_menu == "native" {
                     sync_admin(&it);
                 }

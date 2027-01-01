@@ -302,7 +302,7 @@ pub struct MediaEdit {
     gif_width: u32,
     gif_fps: u32,
     gif_weight: togif::Weight,
-    /// « Garder l'image affichée » : demandé (l'image est celle où la lecture s'arrête), en cours
+    /// « Enregistrer l'image affichée » : demandé (l'image est celle où la lecture s'arrête), en cours
     pic_ask: bool,
     pic_rx: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     // son de la lecture d'une vidéo : volume (0 à 100) et muet, ceux de la visionneuse
@@ -417,7 +417,7 @@ impl MediaEdit {
         self.vol_out.take()
     }
 
-    /// Réglage « Poids estimé automatique », donné par la galerie à chaque image (il peut changer
+    /// Réglage « Estimer le poids automatiquement », donné par la galerie à chaque image (il peut changer
     /// pendant que l'éditeur est ouvert).
     pub fn set_auto_estimate(&mut self, on: bool) {
         self.auto_est = on;
@@ -710,7 +710,7 @@ impl MediaEdit {
             let what = if piece.is_some() { trf("Le morceau choisi sur la frise ({0}).", &[&fmt(ms)]) } else { trf("Tout le montage ({0}).", &[&fmt(ms)]) };
             ui.label(egui::RichText::new(what).color(weak));
             if ms > togif::MAX_MS {
-                ui.label(egui::RichText::new(tr("Un GIF dure au plus 60 secondes : seul le début y sera.")).color(weak));
+                ui.label(egui::RichText::new(tr("Un GIF dure 60 secondes au maximum : seul le début sera gardé.")).color(weak));
             }
             ui.add_space(12.0);
             ui.label(crate::gallery::ui_kit::bold_text(tr("Largeur"), 14.0));
@@ -752,7 +752,7 @@ impl MediaEdit {
                 };
             });
             ui.add_space(8.0);
-            ui.label(egui::RichText::new(tr("Plus large, plus fluide ou plus long : un fichier plus lourd. Un GIF n'a pas de son.")).size(13.0).color(weak));
+            ui.label(egui::RichText::new(tr("Plus le GIF est large, fluide ou long, plus le fichier est lourd. Un GIF n'a pas de son.")).size(13.0).color(weak));
             ui.add_space(14.0);
             let mut answer = None;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1467,7 +1467,7 @@ impl MediaEdit {
                         // « Plus » en icône seule : la barre tient sur une ligne avec « Annoter »
                         dropdown(ui, icons::MORE, false, |ui| {
                             if is_video {
-                                if menu_item(ui, icons::CAMERA, tr("Garder l'image affichée"), false, "").on_hover_text(tr("Enregistre l'image qu'on voit comme une capture, avec le recadrage et les annotations")).clicked() {
+                                if menu_item(ui, icons::CAMERA, tr("Enregistrer l'image affichée"), false, "").on_hover_text(tr("Enregistre l'image affichée sous forme de capture, avec le recadrage et les annotations")).clicked() {
                                     do_picture = true;
                                     close_dropdown(ui);
                                 }
@@ -1498,7 +1498,7 @@ impl MediaEdit {
             self.gif_ask = Some(self.sel.filter(|_| self.edit.pieces.len() > 1));
         }
         if self.close_ask {
-            let lines = [tr("Les modifications pas encore enregistrées seront perdues."), tr("Pour les garder, utilise d'abord « Enregistrer ».")];
+            let lines = [tr("Les modifications non enregistrées seront perdues."), tr("Pour les garder, clique d'abord sur « Enregistrer ».")];
             match confirm_dialog(&ctx, "gifedit_close", icons::ALERT, tr("Fermer sans enregistrer ?"), &lines, tr("Fermer sans enregistrer"), false) {
                 Some(true) => {
                     self.close_ask = false;
@@ -1677,7 +1677,7 @@ impl MediaEdit {
             // image d'un passage enlevé : assombrie, pour voir ce qu'on récupérerait
             if self.pos_of(self.cur).is_none() {
                 ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(150));
-                let g = ui.painter().layout_no_wrap(tr("Passage enlevé").to_string(), FontId::proportional(14.0), Color32::WHITE);
+                let g = ui.painter().layout_no_wrap(tr("Passage supprimé").to_string(), FontId::proportional(14.0), Color32::WHITE);
                 let tag = Rect::from_center_size(r.center(), g.size() + vec2(24.0, 12.0));
                 ui.painter().rect_filled(tag, 14.0, Color32::from_black_alpha(190));
                 ui.painter().galley(tag.center() - g.size() / 2.0, g, Color32::WHITE);

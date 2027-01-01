@@ -210,7 +210,7 @@ fn model(cfg: &Config, paused: bool, auto: bool) -> Vec<It> {
         chk("tog_autostart", icons::POWER, tr("Lancer avec Windows"), autostart_enabled()),
         // ferme le menu : Windows demande une confirmation, puis Shirokap redémarre en administrateur.
         // Décoché si la tâche lance un autre exe (celui-ci a été déplacé) : la cocher la met à jour.
-        chk("tog_admin", icons::SHIELD, tr("Démarrer en administrateur"), admin_on),
+        chk("tog_admin", icons::SHIELD, tr("Démarrer en tant qu'administrateur"), admin_on),
         // langue : codes courts (« 中文 » demanderait la police chinoise, chargée seulement si besoin)
         choice(
             icons::LANGUAGE,
@@ -376,7 +376,7 @@ fn video_texts(items: &mut [It], cfg: &Config) -> bool {
                     *label = if st.rec_since.is_some() { tr("Arrêter l'enregistrement") } else { tr("Démarrer l'enregistrement") }.to_string();
                 }
                 It::Act { id, hint, .. } if id == "clip" => {
-                    *hint = if st.buffer { cfg.hotkey_clip.clone() } else { tr("replay coupé").to_string() };
+                    *hint = if st.buffer { cfg.hotkey_clip.clone() } else { tr("replay désactivé").to_string() };
                 }
                 _ => {}
             }

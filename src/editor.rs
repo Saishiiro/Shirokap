@@ -444,7 +444,7 @@ impl Editor {
         }
 
         if self.close_ask {
-            let lines = [tr("Les modifications pas encore enregistrées seront perdues."), tr("Pour les garder, utilise d'abord « Enregistrer ».")];
+            let lines = [tr("Les modifications non enregistrées seront perdues."), tr("Pour les garder, clique d'abord sur « Enregistrer ».")];
             match crate::gallery::ui_kit::confirm_dialog(ui.ctx(), "close_unsaved", icons::ALERT, tr("Fermer sans enregistrer ?"), &lines, tr("Fermer sans enregistrer"), false) {
                 Some(true) => {
                     self.close_ask = false;

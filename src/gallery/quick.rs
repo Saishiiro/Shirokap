@@ -192,7 +192,7 @@ impl App {
             ui,
             icons::SLIDERS,
             tr("Réglages rapides"),
-            tr("Les réglages qu'on change le plus souvent, en un clic, et toutes les rubriques. Comme ailleurs, « Enregistrer » en bas applique les changements."),
+            tr("Les réglages les plus utilisés, en un clic, et toutes les rubriques. Comme sur les autres pages, « Enregistrer », en bas, applique les changements."),
         );
         let c = &mut self.cfg;
         // toutes les tuiles sur les mêmes colonnes, d'un groupe à l'autre
@@ -250,7 +250,7 @@ impl App {
             let r = grid_rects(ui, 1, cols, TILE_H);
             let r = Rect::from_min_size(r[0].min, vec2(r[0].width() * 2.0 + GAP, TILE_H).min(vec2(ui.available_width(), TILE_H)));
             let t = tip(tr("Capture vidéo"), tr("Vidéo activée"), tr("Vidéo"), tr("Moteur"));
-            open_video = tile(ui, r, "video_off", icons::VIDEO, &t, tr("Désactivée : l'activer dans la rubrique Vidéo"), &Kind::Link).0.clicked();
+            open_video = tile(ui, r, "video_off", icons::VIDEO, &t, tr("Désactivée : active-la dans la rubrique Vidéo"), &Kind::Link).0.clicked();
         }
         ui.add_space(18.0);
         // ----- affichage -----
@@ -275,7 +275,7 @@ impl App {
         heading(ui, tr("Toutes les rubriques"));
         let cats = [
             (SetCat::Shortcuts, icons::KEYBOARD, tr("Raccourcis"), tr("Les touches pour capturer, enregistrer et ouvrir la galerie")),
-            (SetCat::Capture, icons::CAMERA, tr("Capture"), tr("Écran, résolution, délai, loupe, GIF, ce qui suit une capture")),
+            (SetCat::Capture, icons::CAMERA, tr("Capture"), tr("Écran, résolution, délai, loupe, GIF, actions après une capture")),
             (SetCat::Video, icons::VIDEO, tr("Vidéo"), tr("Replay, qualité, son et micro, moteur vidéo")),
             (SetCat::Files, icons::FOLDER, tr("Fichiers"), tr("Dossier, noms des fichiers, format, rangement")),
             (SetCat::Look, icons::PALETTE, tr("Apparence"), tr("Thème, couleur d'accent, visionneuse, menu du tray")),

@@ -260,7 +260,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(icons::SHIELD).color(ui.visuals().weak_text_color()));
-                ui.label(egui::RichText::new(tr("Les raccourcis ne fonctionnent pas quand une application lancée en administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou active « En administrateur » dans Système › Démarrage.")).size(13.0).color(ui.visuals().weak_text_color()));
+                ui.label(egui::RichText::new(tr("Les raccourcis ne fonctionnent pas quand une application lancée en tant qu'administrateur est au premier plan (Gestionnaire des tâches, certains jeux) : c'est une protection de Windows. Utilise alors le menu du tray, ou active « En tant qu'administrateur » dans Système › Démarrage.")).size(13.0).color(ui.visuals().weak_text_color()));
             });
         }
         ui.add_space(18.0);
@@ -272,7 +272,7 @@ impl App {
                 (icons::ZOOM_IN, tr("Zoom : molette  ·  + et − par paliers  ·  0 ajuster  ·  1 taille réelle  ·  double-clic (visionneuse) : ajuster / taille réelle")),
                 (icons::PEN, tr("Éditeur : Ctrl+Z annuler  ·  Ctrl+Y rétablir  ·  clic molette ou Espace + glisser : déplacer l'image")),
                 (icons::PIN, tr("Capture épinglée : glisser pour déplacer  ·  bords, coins ou molette pour la taille  ·  Ctrl + molette : opacité  ·  double-clic : taille réelle  ·  + et − par paliers  ·  Ctrl+C : copier  ·  clic droit ou Échap pour fermer")),
-                (icons::GIF, tr("Zone → GIF : choisis la zone, puis une barre montre la durée ; pause, Arrêter (ou le même raccourci) enregistre le GIF, ✕ annule. Pour couper, accélérer, recadrer ou redimensionner : « Modifier » dans la galerie")),
+                (icons::GIF, tr("Zone → GIF : choisis la zone, puis une barre affiche la durée. Tu peux mettre en pause, arrêter (ou refaire le raccourci) pour enregistrer le GIF, ou annuler avec ✕. Pour le couper, l'accélérer, le recadrer ou le redimensionner : « Modifier » dans la galerie")),
                 (icons::MENU, tr("Icône du tray : clic gauche = galerie  ·  clic molette = capture  ·  clic droit = menu")),
             ] {
                 row_info(ui, rows, icon, l);
@@ -322,12 +322,12 @@ impl App {
             toggle_row(ui, rows, tr("Loupe pendant la sélection"), tr("Agrandit les pixels autour de la souris quand tu sélectionnes une zone, avec la position et la couleur. Les flèches du clavier déplacent la souris d'un pixel (Maj : 10)."), &mut c.loupe);
         });
         group(ui, tr("GIF animé"), |ui, rows| {
-            row(ui, rows, tr("Images par seconde"), tr("Plus d'images : plus fluide, mais un fichier plus lourd. Un enregistrement dure au plus 60 secondes."), |ui| {
+            row(ui, rows, tr("Images par seconde"), tr("Plus il y en a, plus c'est fluide, mais plus le fichier est lourd. Un enregistrement dure 60 secondes au maximum."), |ui| {
                 segmented(ui, &mut c.gif_fps, &[(10, "10"), (15, "15"), (20, "20"), (25, "25")]);
             });
             toggle_row(ui, rows, tr("Montrer la souris"), tr("Le pointeur de la souris apparaît dans le GIF : pratique pour un tuto."), &mut c.gif_cursor);
             toggle_row(ui, rows, tr("Compte à rebours"), tr("3 secondes avant le début de l'enregistrement, le temps de se préparer."), &mut c.gif_countdown);
-            toggle_row(ui, rows, tr("Poids estimé automatique"), tr("Dans l'éditeur de GIF et la fenêtre « Exporter en GIF », le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan."), &mut c.gif_estimate);
+            toggle_row(ui, rows, tr("Estimer le poids automatiquement"), tr("Dans l'éditeur de GIF et la fenêtre « Exporter en GIF », le poids du résultat est recalculé après chaque changement. Désactivé : un bouton « Calculer » le fait à la demande, sans calcul en arrière-plan."), &mut c.gif_estimate);
         });
         group(ui, "Timelapse", |ui, rows| {
             row(ui, rows, tr("Intervalle"), tr("Une capture toutes les N secondes quand le timelapse est activé depuis le menu de l'icône du tray."), |ui| {
@@ -423,7 +423,7 @@ impl App {
                 segmented(ui, &mut c.format, &[("png".to_string(), "PNG"), ("jpg".to_string(), "JPEG")]);
             });
             if c.format == "jpg" {
-                row(ui, rows, tr("Qualité JPEG"), tr("Plus elle est haute, plus l'image est fidèle (et lourde)."), |ui| {
+                row(ui, rows, tr("Qualité JPEG"), tr("Plus elle est élevée, plus l'image est fidèle, mais plus le fichier est lourd."), |ui| {
                     slider(ui, &mut c.jpg_quality, 50..=100, "");
                 });
             } else {
@@ -447,11 +447,11 @@ impl App {
                 }
             });
         });
-        group(ui, tr("Rangement automatique"), |ui, rows| {
+        group(ui, tr("Nettoyage automatique"), |ui, rows| {
             row(
                 ui,
                 rows,
-                tr("Vider les vieux éléments"),
+                tr("Supprimer les anciens éléments"),
                 tr("Met à la corbeille les captures, GIF, vidéos et clips plus anciens que ce délai. 0 = désactivé. Les favoris sont toujours conservés, et la corbeille Windows permet de tout récupérer."),
                 |ui| {
                     stepper(ui, "cleanup", &mut c.cleanup_days, 0..=9999, 1, tr(" jours").trim());
@@ -502,7 +502,7 @@ impl App {
                     }
                 });
             });
-            row_below(ui, rows, tr("Couleur d'accent"), tr("Boutons principaux, sélection, barres et liseré du menu. Choisis une couleur rapide ou une couleur libre. « Auto » prend la couleur propre à chaque thème."), |ui| {
+            row_below(ui, rows, tr("Couleur d'accent"), tr("Boutons principaux, sélection, barres et liseré du menu. Choisis une couleur proposée ou la tienne. « Auto » suit la couleur de chaque thème."), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let ctx = ui.ctx().clone();
                     let now = ctx.input(|i| i.time);
@@ -634,14 +634,14 @@ impl App {
                     stepper(ui, "slide", &mut c.slide_secs, 1..=60, 1, "s");
                 },
             );
-            toggle_row(ui, rows, tr("Laisser les GIF se finir"), tr("Dans le diaporama, un GIF reste affiché jusqu'à la fin de son animation, même s'il dure plus longtemps."), &mut c.slide_gif_full);
+            toggle_row(ui, rows, tr("Laisser les GIF aller jusqu'au bout"), tr("Dans le diaporama, un GIF reste affiché jusqu'à la fin de son animation, même s'il dure plus longtemps."), &mut c.slide_gif_full);
         });
         group(ui, tr("Galerie"), |ui, rows| {
             row(
                 ui,
                 rows,
                 tr("Page « Galerie »"),
-                tr("En cliquant sur « Galerie » dans le menu : le logo de Shirokap, qui respire doucement ou reste fixe, et un bouton pour chaque onglet. L'animation s'arrête quand la fenêtre n'est pas au premier plan."),
+                tr("Ce qui s'affiche quand tu cliques sur « Galerie » dans le menu : le logo de Shirokap, animé en douceur ou fixe, et un bouton pour chaque onglet. L'animation s'arrête quand la fenêtre n'est pas au premier plan."),
                 |ui| {
                     segmented(ui, &mut c.gallery_home, &[("still".to_string(), tr("Logo fixe")), ("breathe".to_string(), tr("Logo animé"))]);
                 },
@@ -650,7 +650,7 @@ impl App {
                 ui,
                 rows,
                 tr("Commandes récentes dans la palette"),
-                tr("La palette de commandes (Ctrl+K) montre d'abord les dernières commandes lancées. Désactivé : elles ne sont plus montrées ni retenues, et la liste est effacée en enregistrant."),
+                tr("La palette de commandes (Ctrl+K) affiche d'abord les dernières commandes utilisées. Désactivé : elles ne sont plus affichées ni retenues, et la liste est effacée quand tu enregistres."),
                 &mut c.palette_recent,
             );
         });
@@ -676,7 +676,7 @@ impl App {
                 ui,
                 rows,
                 tr("Mots à surveiller"),
-                tr("Pour les captures d'écran, les textes, le timelapse et les GIF. Si le titre de la fenêtre active contient l'un de ces mots (séparés par des virgules), la capture est ignorée ; pendant un GIF, l'image reste figée tant que cette fenêtre est active."),
+                tr("Pour les captures d'écran, la copie de texte, le timelapse et les GIF. Si le titre de la fenêtre active contient l'un de ces mots (séparés par des virgules), la capture est ignorée ; pendant un GIF, l'image reste figée tant que cette fenêtre est active."),
                 |ui| {
                     ui.push_id("words", |ui| field(ui, &mut c.blocklist, tr("ex : keepass, bitwarden, banque"), ui.available_width()));
                 },
@@ -687,7 +687,7 @@ impl App {
                 ui,
                 rows,
                 tr("Mots à surveiller dans les vidéos"),
-                tr("Pour les enregistrements et les clips. Tant que le titre de la fenêtre active contient l'un de ces mots (séparés par des virgules), l'image de la vidéo est noire ; elle revient dès que tu changes de fenêtre. Le replay buffer la cache aussi : un clip gardé plus tard ne la montre pas."),
+                tr("Pour les enregistrements et les clips. Tant que le titre de la fenêtre active contient l'un de ces mots (séparés par des virgules), l'image de la vidéo est noire ; elle revient dès que tu changes de fenêtre. Le replay buffer cache aussi cette fenêtre : un clip gardé plus tard ne la montre pas."),
                 |ui| {
                     ui.push_id("words-video", |ui| field(ui, &mut c.blocklist_video, tr("ex : keepass, bitwarden, banque"), ui.available_width()));
                 },
@@ -727,8 +727,8 @@ impl App {
                 self.admin_other = if self.admin_start { admin_task_other() } else { None };
                 self.autostart = autostart_enabled();
                 self.status = match r {
-                    Ok(()) if target => ic(icons::CHECK, tr("Démarrage en administrateur activé")),
-                    Ok(()) => ic(icons::CHECK, tr("Démarrage en administrateur désactivé")),
+                    Ok(()) if target => ic(icons::CHECK, tr("Démarrage en tant qu'administrateur activé")),
+                    Ok(()) => ic(icons::CHECK, tr("Démarrage en tant qu'administrateur désactivé")),
                     Err(e) => {
                         log(&format!("administrator start: {e}"));
                         ic(icons::ALERT, tr("Annulé : Windows n'a pas confirmé le changement"))
@@ -756,8 +756,8 @@ impl App {
             if self.autostart {
                 let mut admin = self.admin_start;
                 let busy = self.admin_job.is_some();
-                let desc = tr("Les raccourcis marchent aussi au-dessus des applications lancées en administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu l'actives, mais pas à chaque démarrage. N'active cette option que si tu en as besoin.");
-                let changed = ui.add_enabled_ui(!busy, |ui| toggle_row(ui, rows, tr("En administrateur"), desc, &mut admin)).inner;
+                let desc = tr("Les raccourcis marchent aussi dans les applications lancées en tant qu'administrateur (Gestionnaire des tâches, certains jeux). Windows demande une confirmation quand tu actives l'option, mais pas à chaque démarrage. Active-la seulement si tu en as besoin.");
+                let changed = ui.add_enabled_ui(!busy, |ui| toggle_row(ui, rows, tr("En tant qu'administrateur"), desc, &mut admin)).inner;
                 if changed && !busy {
                     let (tx, rx) = std::sync::mpsc::channel();
                     std::thread::spawn(move || {
@@ -780,12 +780,12 @@ impl App {
                         }
                     });
                 } else if self.elevated {
-                    row(ui, rows, tr("Shirokap tourne en administrateur"), tr("Les raccourcis fonctionnent au-dessus de toutes les applications."), |_| {});
+                    row(ui, rows, tr("Shirokap tourne en tant qu'administrateur"), tr("Les raccourcis fonctionnent dans toutes les applications."), |_| {});
                 } else if self.admin_start && !busy {
-                    row(ui, rows, tr("Pas encore en administrateur"), tr("L'option s'applique au prochain démarrage de Windows, ou tout de suite en redémarrant Shirokap."), |ui| {
-                        if pill(ui, icons::SHIELD, tr("Redémarrer en administrateur")).clicked() {
+                    row(ui, rows, tr("Shirokap ne tourne pas encore en tant qu'administrateur"), tr("L'option s'applique au prochain démarrage de Windows, ou tout de suite en redémarrant Shirokap."), |ui| {
+                        if pill(ui, icons::SHIELD, tr("Redémarrer en tant qu'administrateur")).clicked() {
                             send_to_daemon("restart_admin");
-                            self.status = ic(icons::SHIELD, tr("Shirokap redémarre en administrateur…"));
+                            self.status = ic(icons::SHIELD, tr("Shirokap redémarre en tant qu'administrateur…"));
                         }
                     });
                 }
@@ -830,7 +830,7 @@ impl App {
                         &clear_label,
                         has,
                         tr("Efface le journal. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version."),
-                        tr("Range le journal actuel dans une copie datée (shirokap-backup-date.log), dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée. Ton nom d'utilisateur Windows y est masqué."),
+                        tr("Garde une copie datée du journal actuel (shirokap-backup-date.log) dans le même dossier, puis repart d'un journal vide. Pratique pour garder les lignes d'un bug précis et les joindre à un signalement. Une seule sauvegarde est gardée : la précédente est remplacée. Ton nom d'utilisateur Windows y est masqué."),
                     );
                     match act {
                         Some(0) => {
@@ -889,7 +889,7 @@ impl App {
             );
         });
         group(ui, tr("Désinstallation"), |ui, rows| {
-            row(ui, rows, tr("Désinstaller Shirokap"), tr("Ouvre une fenêtre où tu choisis ce que tu supprimes. Rien n'est enlevé avant ta confirmation."), |ui| {
+            row(ui, rows, tr("Désinstaller Shirokap"), tr("Ouvre une fenêtre où tu choisis ce que tu supprimes. Rien n'est supprimé avant ta confirmation."), |ui| {
                 if tinted_pill(ui, icons::TRASH, tr("Désinstaller…"), danger(ui)).clicked() {
                     self.confirm_uninstall = true;
                 }

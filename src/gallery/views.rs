@@ -113,7 +113,7 @@ impl App {
                 let name = match i.path.parent() {
                     _ if !i.folder.is_empty() => i.folder.clone(),
                     Some(d) if d != Path::new(&self.cfg.save_dir) => file_name(d),
-                    _ => tr("(racine)").to_string(),
+                    _ => tr("(dossier principal)").to_string(),
                 };
                 let e = by.entry(name).or_default();
                 e.0 += 1;
@@ -324,9 +324,9 @@ impl App {
                     },
                     |ui| {
                         let copy_tip = if video {
-                            tr("Copier la vidéo (en fichier, à coller dans une discussion, un mail…)")
+                            tr("Copier le fichier vidéo (à coller dans une discussion, un mail…)")
                         } else if gif {
-                            tr("Copier le GIF (en fichier, il reste animé une fois collé)")
+                            tr("Copier le fichier GIF (il reste animé une fois collé)")
                         } else {
                             tr("Copier l'image dans le presse-papiers")
                         };
@@ -338,7 +338,7 @@ impl App {
                         let (ai, al, at) = if gif {
                             (icons::GIF, tr("Modifier"), tr("Couper, accélérer, recadrer ou redimensionner le GIF"))
                         } else if video {
-                            (icons::CUT, tr("Modifier"), tr("Couper la vidéo et en enlever des passages"))
+                            (icons::CUT, tr("Modifier"), tr("Couper la vidéo et supprimer des passages"))
                         } else {
                             (icons::ANNOTATE, tr("Annoter"), tr("Ouvrir l'éditeur d'annotations"))
                         };
@@ -448,7 +448,7 @@ impl App {
         let focus = std::mem::take(&mut self.rename_focus);
         if let Some((_, buf)) = self.rename.as_mut() {
             contained(ui, |ui| {
-                ui.horizontal(|ui| {
+                even_row(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     ui.label(egui::RichText::new(tr("Nouveau nom :")).color(ui.visuals().weak_text_color()));
                     let r = field(ui, buf, "", 320.0);

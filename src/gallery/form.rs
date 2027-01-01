@@ -201,35 +201,58 @@ pub(crate) fn slider<N: egui::emath::Numeric + std::fmt::Display>(ui: &mut egui:
     number(ui, egui::DragValue::new(v).range(range).suffix(unit), &widest);
 }
 
+/// Comme `ui.horizontal`, avec tous les éléments centrés sur le même axe. egui centre chacun dans la
+/// hauteur que la ligne a au moment où il le pose : un élément plus haut, posé ensuite, laissait les
+/// premiers quelques pixels trop haut. La hauteur de la ligne est donc retenue d'une image à l'autre.
+pub(crate) fn even_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let id = ui.next_auto_id().with("even_row");
+    let low = ui.spacing().interact_size.y;
+    let h = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(low);
+    let r = row_of(ui, h, false, add);
+    let now = r.response.rect.height().max(low);
+    if (now - h).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, now));
+        ui.ctx().request_repaint();
+    }
+    r
+}
+
+/// Ligne dont la hauteur `h` est connue d'avance (voir `even_row`).
+fn row_of<R>(ui: &mut egui::Ui, h: f32, wrap: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let w = ui.available_size_before_wrap().x;
+    ui.allocate_ui_with_layout(vec2(w, h), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(wrap), add)
+}
+
 /// Une ligne : titre et explication à gauche, réglage calé à droite. Si la place manque, le réglage
 /// passe sous le texte. La largeur du réglage est mesurée à chaque image pour le caler au bord droit.
 pub(crate) fn row<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let bg = ui.painter().add(egui::Shape::Noop);
     let inner_w = (ui.available_width() - 36.0).max(80.0);
     let id = ui.id().with(("row_ctrl", title));
-    let ctrl_w = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(inner_w * 0.4);
+    // (et la hauteur du texte, pour le centrer face au réglage)
+    let (ctrl_w, text_h) = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(id)).unwrap_or((inner_w * 0.4, 0.0));
     let left_w = inner_w - ctrl_w - 24.0;
     let side = left_w >= 200.0_f32.min(inner_w * 0.45);
     let (rect, inner) = line(ui, egui::Margin::symmetric(18.0, 14.0), |ui| {
-        let (inner, w) = if side {
-            ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(vec2(left_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+        let (inner, w, th) = if side {
+            even_row(ui, |ui| {
+                let t = ui.allocate_ui_with_layout(vec2(left_w, text_h), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_width(left_w);
                     texts(ui, title, desc);
                 });
                 ui.add_space(24.0 - ui.spacing().item_spacing.x);
-                let r = ui.horizontal(control);
-                (r.inner, r.response.rect.width())
+                let r = even_row(ui, control);
+                (r.inner, r.response.rect.width(), t.response.rect.height())
             })
             .inner
         } else {
             ui.scope(|ui| texts(ui, title, desc));
             ui.add_space(6.0);
-            let r = ui.horizontal(control);
-            (r.inner, r.response.rect.width())
+            let r = even_row(ui, control);
+            (r.inner, r.response.rect.width(), text_h)
         };
-        if (w - ctrl_w).abs() > 0.5 {
-            ui.ctx().data_mut(|d| d.insert_temp(id, w));
+        if (w - ctrl_w).abs() > 0.5 || (th - text_h).abs() > 0.5 {
+            ui.ctx().data_mut(|d| d.insert_temp(id, (w, th)));
             ui.ctx().request_repaint();
         }
         inner
@@ -390,7 +413,7 @@ pub(crate) fn stepper(ui: &mut egui::Ui, salt: &str, value: &mut u32, range: std
     let (lo, hi) = (*range.start(), *range.end());
     let mut changed = false;
     let id = ui.id().with(("stepper", salt));
-    ui.horizontal(|ui| {
+    even_row(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let big = if ui.input(|i| i.modifiers.shift) { 10 } else { 1 };
         if round_button(ui, icons::MINUS, *value > lo).clicked() {
@@ -406,7 +429,7 @@ pub(crate) fn stepper(ui: &mut egui::Ui, salt: &str, value: &mut u32, range: std
             .rounding(12.0)
             .inner_margin(egui::Margin { left: 6.0, right: 12.0, top: 0.0, bottom: 0.0 })
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                even_row(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let w = ui.painter().layout_no_wrap(hi.to_string(), FontId::new(15.0, egui::FontFamily::Name("bold".into())), Color32::WHITE).size().x + 14.0;
                     let te = egui::TextEdit::singleline(&mut buf)
@@ -637,7 +660,7 @@ pub(crate) fn search_field(ui: &mut egui::Ui, text: &mut String, hint: &str, wid
         .inner_margin(egui::Margin { left: 14.0, right: 6.0, top: 0.0, bottom: 0.0 })
         .show(ui, |ui| {
             ui.set_width(width);
-            ui.horizontal(|ui| {
+            even_row(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(egui::RichText::new(icons::SEARCH).size(15.0).color(weak));
                 // la croix (26), l'espace avant elle (6) et les marges du texte (4) : le champ garde la même largeur
@@ -693,28 +716,29 @@ pub(crate) fn fav_chip(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Respon
 /// Renvoie la place des deux groupes quand ils tiennent sur une seule ligne.
 pub(crate) fn split_row(ui: &mut egui::Ui, salt: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) -> Option<(Rect, Rect)> {
     let id = ui.id().with(("split_row", salt));
-    let (lw, rw) = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(id)).unwrap_or((0.0, 0.0));
+    let (lw, rw, h) = ui.ctx().data(|d| d.get_temp::<(f32, f32, f32)>(id)).unwrap_or((0.0, 0.0, ui.spacing().interact_size.y));
     let avail = ui.available_width();
     let gap = 16.0;
     if lw + rw + gap <= avail {
-        let (l, r) = ui
-            .horizontal(|ui| {
-                let l = ui.horizontal(left).response.rect;
-                let sp = ui.spacing().item_spacing.x;
-                ui.add_space((avail - l.width() - rw - 2.0 * sp).max(gap - sp));
-                let r = ui.horizontal(right).response.rect;
-                (l, r)
-            })
-            .inner;
-        if (l.width() - lw).abs() > 0.5 || (r.width() - rw).abs() > 0.5 {
-            ui.ctx().data_mut(|d| d.insert_temp(id, (l.width(), r.width())));
+        // (les deux côtés à la hauteur du plus haut des deux : tout est centré sur le même axe)
+        let (l, r) = row_of(ui, h, false, |ui| {
+            let l = row_of(ui, h, false, left).response.rect;
+            let sp = ui.spacing().item_spacing.x;
+            ui.add_space((avail - l.width() - rw - 2.0 * sp).max(gap - sp));
+            let r = row_of(ui, h, false, right).response.rect;
+            (l, r)
+        })
+        .inner;
+        let tall = l.height().max(r.height()).max(ui.spacing().interact_size.y);
+        if (l.width() - lw).abs() > 0.5 || (r.width() - rw).abs() > 0.5 || (tall - h).abs() > 0.5 {
+            ui.ctx().data_mut(|d| d.insert_temp(id, (l.width(), r.width(), tall)));
             ui.ctx().request_repaint();
         }
         Some((l, r))
     } else {
         // deux lignes (les largeurs mémorisées restent celles de la ligne unique)
-        ui.horizontal_wrapped(left);
-        ui.horizontal_wrapped(right);
+        row_of(ui, h, true, left);
+        row_of(ui, h, true, right);
         None
     }
 }

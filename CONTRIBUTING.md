@@ -254,7 +254,7 @@ src/
     palette.rs   palette de commandes (Ctrl+K) : dernières commandes, chaque réglage cherchable
     pace.rs      note dans le journal quand la fenêtre saccade, et pourquoi
     importer.rs  bouton « Importer… », fichiers déposés sur la fenêtre, avancement
-    dropfiles.rs fichiers déposés sur la fenêtre quand Shirokap tourne en administrateur
+    dropfiles.rs fichiers déposés sur la fenêtre quand Shirokap tourne en tant qu'administrateur
     hotkeys.rs   enregistreur de raccourcis
     form.rs      lignes des paramètres, interrupteurs, champs, boutons
     welcome.rs   écran d'accueil

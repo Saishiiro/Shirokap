@@ -670,7 +670,7 @@ impl App {
                     .shadow(egui::epaint::Shadow { offset: vec2(0.0, 12.0), blur: 32.0, spread: 0.0, color: Color32::from_black_alpha(if dark { 150 } else { 50 }) })
                     .inner_margin(egui::Margin { left: 18.0, right: 6.0, top: 6.0, bottom: 6.0 })
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
+                        even_row(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             let (dot, msg) = if ok {
                                 (col(251, 191, 36), tr("Modifications non enregistrées"))
@@ -865,10 +865,10 @@ impl App {
                     self.admin_start = admin_task_exists();
                     self.admin_other = if self.admin_start { admin_task_other() } else { None };
                     if self.elevated {
-                        self.status = ic(icons::CHECK, tr("Démarrage en administrateur mis à jour"));
+                        self.status = ic(icons::CHECK, tr("Démarrage en tant qu'administrateur mis à jour"));
                     } else {
                         send_to_daemon("restart_admin:gallery");
-                        self.status = ic(icons::SHIELD, tr("Shirokap redémarre en administrateur…"));
+                        self.status = ic(icons::SHIELD, tr("Shirokap redémarre en tant qu'administrateur…"));
                     }
                     return;
                 }
@@ -892,7 +892,7 @@ impl App {
                     let (text, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(icons::SHIELD).size(18.0).color(warn(ui)));
-                        ui.label(bold_text(tr("Démarrage en administrateur"), 15.0).color(text));
+                        ui.label(bold_text(tr("Démarrage en tant qu'administrateur"), 15.0).color(text));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             // croix : rouge plein au survol, croix blanche (lisible sur tous les thèmes)
                             let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
@@ -909,13 +909,13 @@ impl App {
                         });
                     });
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new(tr("Au démarrage de Windows, la tâche en administrateur lance un autre Shirokap :")).color(text));
+                    ui.label(egui::RichText::new(tr("Au démarrage de Windows, la tâche planifiée lance un autre Shirokap :")).color(text));
                     ui.label(egui::RichText::new(&old).monospace().size(12.0).color(weak));
                     ui.add_space(2.0);
                     let how = if self.elevated {
                         tr("Mets-la à jour pour qu'elle lance celui-ci (Windows demande une confirmation).")
                     } else {
-                        tr("Mets-la à jour pour qu'elle lance celui-ci : Windows demande une confirmation, puis Shirokap redémarre en administrateur.")
+                        tr("Mets-la à jour pour qu'elle lance celui-ci : Windows demande une confirmation, puis Shirokap redémarre en tant qu'administrateur.")
                     };
                     ui.label(egui::RichText::new(how).color(text));
                     if busy {
@@ -931,7 +931,7 @@ impl App {
                         }
                     });
                     ui.add_space(2.0);
-                    ui.label(egui::RichText::new(tr("Sinon, c'est aussi dans Paramètres › Système › Démarrage.")).size(12.5).color(weak));
+                    ui.label(egui::RichText::new(tr("Tu peux aussi le faire dans Paramètres › Système › Démarrage.")).size(12.5).color(weak));
                 });
             });
         if close {
@@ -1084,7 +1084,7 @@ impl App {
                     .show(ctx, |ui| {
                         ui.multiply_opacity(enter.min(leave));
                         egui::Frame::popup(ui.style()).inner_margin(if has_undo { egui::Margin { left: 16.0, right: 6.0, top: 6.0, bottom: 6.0 } } else { egui::Margin::symmetric(16.0, 10.0) }).show(ui, |ui| {
-                          ui.horizontal(|ui| {
+                          even_row(ui, |ui| {
                             // un message qui commence par une icône : l'icône est mise en couleur (réussite, erreur…)
                             let mut chars = msg.chars();
                             match chars.next() {
@@ -1172,7 +1172,7 @@ impl App {
         }
         // vieux journal d'OBS, d'une version où il grossissait sans limite : proposé une fois
         if let Some(size) = self.old_log.filter(|_| !self.show_welcome) {
-            let text = trf("Un ancien journal d'OBS prend {0} sur ton disque. Il vient d'un défaut corrigé depuis, et ne sert plus à rien.", &[&human(size)]);
+            let text = trf("Un ancien journal d'OBS prend {0} sur ton disque, à cause d'un bug maintenant corrigé. Tu peux le supprimer sans risque.", &[&human(size)]);
             let (answer, later) = dialog(ctx, "old_log", icons::HARD_DRIVE, accent_of(&ctx.style().visuals), tr("Ancien journal vidéo"), true, |ui| {
                 ui.label(egui::RichText::new(text).color(ui.visuals().weak_text_color()));
                 ui.add_space(14.0);
@@ -1202,8 +1202,8 @@ impl App {
         // (Entrée confirme, Échap annule)
         if let Some(list) = &self.confirm_trash {
             let what = match list.as_slice() {
-                [one] => trf("« {0} » va partir dans la corbeille.", &[&file_name(one)]),
-                _ => trf("{0} éléments sélectionnés vont partir dans la corbeille.", &[&list.len()]),
+                [one] => trf("« {0} » va être mis à la corbeille.", &[&file_name(one)]),
+                _ => trf("{0} éléments sélectionnés vont être mis à la corbeille.", &[&list.len()]),
             };
             let lines = [what.as_str(), tr("Tu pourras les récupérer depuis la corbeille de Windows, ou avec « Annuler » dans la notification.")];
             match confirm_dialog(ctx, "trash", icons::TRASH, tr("Mettre à la corbeille ?"), &lines, tr("Mettre à la corbeille"), true) {
@@ -1238,7 +1238,7 @@ impl App {
         }
         // « Désinstaller… » : on prévient avant d'ouvrir la fenêtre où l'on choisit
         if self.confirm_uninstall {
-            let lines = [tr("Une fenêtre va s'ouvrir pour choisir ce que tu supprimes en plus du programme."), tr("Tes captures, GIF, vidéos et clips ne sont pas touchés.")];
+            let lines = [tr("Une fenêtre va s'ouvrir : tu y choisiras ce que tu veux supprimer en plus du programme."), tr("Tes captures, GIF, vidéos et clips ne sont pas touchés.")];
             if let Some(yes) = confirm_dialog(ctx, "uninstall", icons::TRASH, tr("Désinstaller Shirokap ?"), &lines, tr("Continuer"), true) {
                 self.confirm_uninstall = false;
                 if yes {
@@ -1578,7 +1578,7 @@ impl App {
             // (pas dans la visionneuse, l'éditeur ni le comparateur, qui ont leur propre barre)
             let busy = self.tab == Tab::Gallery && (self.view.is_some() || self.editor.is_some() || self.compare.is_some());
             if !busy {
-                ui.horizontal(|ui| {
+                even_row(ui, |ui| {
                     let title = match self.tab {
                         Tab::Gallery => tr("Galerie"),
                         Tab::Stats => tr("Statistiques"),

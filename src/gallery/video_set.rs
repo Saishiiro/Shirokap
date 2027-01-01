@@ -198,7 +198,7 @@ impl App {
                 }
                 Err(e) => {
                     log(&format!("video test: {e}"));
-                    (false, tr("Le test a échoué. Le détail est dans le journal (obs.log et shirokap.log).").to_string())
+                    (false, tr("Le test a échoué. Les détails sont dans le journal (obs.log et shirokap.log).").to_string())
                 }
             });
         }
@@ -242,18 +242,18 @@ impl App {
                 ui.vertical(|ui| {
                     ui.add_space(4.0);
                     ui.label(bold_text(tr("Active la vidéo"), 18.0));
-                    ui.label(egui::RichText::new(tr("Garde un clip des dernières secondes d'un simple raccourci, ou enregistre ton écran.")).color(v.weak_text_color()));
+                    ui.label(egui::RichText::new(tr("Garde un clip des dernières secondes avec un simple raccourci, ou enregistre ton écran.")).color(v.weak_text_color()));
                 });
             });
             ui.add_space(14.0);
             for (icon, text) in [
-                (icons::EXPORT, trf("Le moteur d'OBS Studio (logiciel libre) se télécharge une seule fois depuis ses versions officielles : environ {0}, vérifié par son empreinte.", &[&human(obsrt::OBS_SIZE)])),
-                (icons::FOLDER, trf("Environ {0} restent sur le disque. Tu peux le supprimer à tout moment.", &[&human(56_000_000)])),
+                (icons::EXPORT, trf("Le moteur d'OBS Studio (logiciel libre) se télécharge une seule fois depuis ses versions officielles : environ {0}, vérifié grâce à son empreinte.", &[&human(obsrt::OBS_SIZE)])),
+                (icons::FOLDER, trf("Une fois installé, il prend environ {0} sur le disque. Tu peux le supprimer à tout moment.", &[&human(56_000_000)])),
                 (icons::MEMORY, tr("Il ne tourne que pendant le replay ou un enregistrement : le reste du temps, Shirokap reste aussi léger qu'avant.").to_string()),
             ]
             .into_iter()
             // le micro est activé au départ : on le dit avant d'activer la vidéo
-            .chain(self.cfg.video_mic.then(|| (icons::MIC, tr("Le son du PC et le micro sont enregistrés avec l'image. Le micro se coupe quand tu veux, dans les réglages de la vidéo ou les réglages rapides.").to_string())))
+            .chain(self.cfg.video_mic.then(|| (icons::MIC, tr("Le son du PC et le micro sont enregistrés avec l'image. Tu peux couper le micro quand tu veux, dans les réglages de la vidéo ou les réglages rapides.").to_string())))
             {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(icon).size(15.0).color(acc));
@@ -269,7 +269,7 @@ impl App {
                 } else if p.stage.load(Ordering::Acquire) == 0 {
                     trf("Téléchargement… {0} sur {1}", &[&human(p.done.load(Ordering::Acquire)), &human(obsrt::OBS_SIZE)])
                 } else {
-                    tr("Vérifié. Installation des fichiers utiles…").to_string()
+                    tr("Vérifié. Installation des fichiers nécessaires…").to_string()
                 };
                 ui.horizontal(|ui| {
                     progress(ui, p.frac());
@@ -315,7 +315,7 @@ impl App {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
         }
         let status = if !self.cfg.video {
-            tr("Coupée : aucun raccourci vidéo, rien ne tourne.").to_string()
+            tr("Désactivée : pas de raccourci vidéo, et rien ne tourne en arrière-plan.").to_string()
         } else if let Some(since) = st.rec_since {
             let secs = std::time::SystemTime::now().duration_since(since).map(|d| d.as_secs()).unwrap_or(0);
             trf("Enregistrement en cours · {0}", &[&vidcfg::clock(secs)])
@@ -324,7 +324,7 @@ impl App {
         } else if self.cfg.video_buffer {
             tr("Le replay démarre dès que les réglages sont enregistrés.").to_string()
         } else {
-            tr("Prête : le moteur démarre avec un enregistrement.").to_string()
+            tr("Prête : le moteur démarre dès que tu enregistres.").to_string()
         };
         let mut remove = false;
         let mut test = false;
@@ -388,10 +388,10 @@ impl App {
                 &trf("Les dernières secondes de l'écran restent en mémoire, jamais sur le disque : {0} les garde dans un clip.", &[&key]),
                 &mut c.video_buffer,
             );
-            row(ui, rows, tr("Durée gardée"), tr("La longueur d'un clip."), |ui| {
+            row(ui, rows, tr("Durée des clips"), tr("Le nombre de secondes gardées dans chaque clip."), |ui| {
                 segmented(ui, &mut c.video_buffer_secs, &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min")]);
             });
-            row(ui, rows, tr("Mémoire maximale"), tr("La mémoire que le replay buffer peut prendre au plus : s'il la remplit, il oublie les secondes les plus anciennes et le clip est plus court. Shirokap en utilise un peu plus en tout, pour filmer et encoder."), |ui| {
+            row(ui, rows, tr("Mémoire maximale"), tr("La mémoire que le replay buffer peut utiliser au maximum. Une fois qu'elle est pleine, il oublie les secondes les plus anciennes et le clip est plus court. En tout, Shirokap en utilise un peu plus, pour filmer et encoder."), |ui| {
                 stepper(ui, "vbuf_mb", &mut c.video_buffer_mb, 100..=8000, 50, tr("Mo"));
             });
             toggle_row(ui, rows, tr("Repartir de zéro après un clip"), tr("Un nouveau clip ne reprend pas les secondes déjà gardées dans le précédent."), &mut c.video_buffer_reset);
@@ -402,7 +402,7 @@ impl App {
         let caps = vidcfg::caps();
         let c = &mut self.cfg;
         group(ui, tr("Qualité"), |ui, rows| {
-            row_below(ui, rows, tr("Préréglage"), tr("Tous sont bien nets. Léger ménage un PC modeste, Qualité filme en plus grand (et fait des fichiers plus gros)."), |ui| {
+            row_below(ui, rows, tr("Préréglage"), tr("Tous donnent une image bien nette. « Léger » convient aux PC modestes, « Qualité » filme en plus grand (avec des fichiers plus lourds)."), |ui| {
                 ui.add_space(6.0);
                 let mut tiles: Vec<(&str, &str, String, String)> = vidcfg::PRESETS
                     .iter()
@@ -433,7 +433,7 @@ impl App {
             // GPU : la carte graphique trouvée sur ce PC (NVIDIA, AMD ou Intel), sinon le CPU prend le relais ;
             // une carte précise compte comme GPU
             let mut gpu = c.video_encoder != "x264";
-            row(ui, rows, tr("Encodeur"), tr("GPU : la carte graphique encode, bien plus léger pour le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode."), |ui| {
+            row(ui, rows, tr("Encodeur"), tr("GPU : la carte graphique encode, ce qui soulage beaucoup le processeur pendant un jeu (sans carte compatible, le CPU prend le relais). CPU : le processeur encode."), |ui| {
                 segmented(ui, &mut gpu, &[(true, "GPU"), (false, "CPU")]);
             });
             if gpu != (c.video_encoder != "x264") {
@@ -466,7 +466,7 @@ impl App {
                     segmented(ui, &mut c.video_codec, &codecs);
                 });
             }
-            row(ui, rows, tr("Netteté"), tr("Plus net : des fichiers plus lourds."), |ui| {
+            row(ui, rows, tr("Netteté"), tr("Plus c'est net, plus les fichiers sont lourds."), |ui| {
                 let opts = [(16u32, tr("Maximale")), (vidcfg::SHARP, tr("Haute")), (23, tr("Bonne")), (27, tr("Légère"))];
                 // valeur écrite à la main dans la config : on prend la plus proche
                 if !opts.iter().any(|o| o.0 == c.video_cq) {
@@ -477,7 +477,7 @@ impl App {
             row(ui, rows, tr("Images par seconde"), "", |ui| {
                 segmented(ui, &mut c.video_fps, &[(30, "30"), (60, "60"), (120, "120")]);
             });
-            row(ui, rows, tr("Définition"), tr("Jamais plus grande que l'écran filmé."), |ui| {
+            row(ui, rows, tr("Résolution"), tr("Jamais plus grande que l'écran filmé."), |ui| {
                 let opts: Vec<(u32, String)> = [720, 1080, 1440, 2160, 0].into_iter().map(|h| (h, res_label(h))).collect();
                 let refs: Vec<(u32, &str)> = opts.iter().map(|(h, s)| (*h, s.as_str())).collect();
                 segmented(ui, &mut c.video_height, &refs);
@@ -495,7 +495,7 @@ impl App {
         }
         let screens = self.video.screens.as_ref().map(|(_, s)| s.clone()).unwrap_or_default();
         group(ui, tr("Capture"), |ui, rows| {
-            row(ui, rows, tr("Écran"), tr("L'écran filmé : le principal, celui sous la souris au démarrage du replay ou de l'enregistrement, ou un écran précis."), |ui| {
+            row(ui, rows, tr("Écran"), tr("L'écran à filmer : le principal, celui sous la souris au démarrage du replay ou de l'enregistrement, ou un écran précis."), |ui| {
                 let label = |v: &str| -> String {
                     match v {
                         "primary" => tr("Principal").to_string(),
@@ -522,7 +522,7 @@ impl App {
                 ui,
                 rows,
                 tr("Capture de jeu"),
-                tr("Pour les jeux en plein écran (ou fenêtre sans bordure) qui sortent noirs ou figés dans les vidéos : Shirokap s'accroche au jeu (injection) pour le filmer directement. Désactivée : l'écran est filmé tel quel, ce qui suffit presque toujours."),
+                tr("Pour les jeux en plein écran (ou en fenêtre sans bordure) qui apparaissent noirs ou figés dans les vidéos : Shirokap s'accroche au jeu (injection) pour le filmer directement. Désactivée : l'écran est filmé tel quel, ce qui suffit presque toujours."),
                 &mut game,
             ) {
                 if game {
@@ -565,9 +565,9 @@ impl App {
                     tr("Quand un jeu est en plein écran sur l'écran filmé, on n'entend que lui (pas les appels, la musique ni les notifications). Sans jeu, c'est le son de tout le PC."),
                     &mut c.video_audio_game,
                 );
-                row(ui, rows, tr("Volume du PC"), tr("100 % : tel quel."), |ui| slider(ui, &mut c.video_audio_vol));
+                row(ui, rows, tr("Volume du PC"), tr("100 % : volume inchangé."), |ui| slider(ui, &mut c.video_audio_vol));
             });
-            toggle_row(ui, rows, tr("Micro"), tr("Ta voix dans les clips et les vidéos. Aussi dans le menu du tray."), &mut c.video_mic);
+            toggle_row(ui, rows, tr("Micro"), tr("Ta voix dans les clips et les vidéos. Se règle aussi dans le menu du tray."), &mut c.video_mic);
             ui.add_enabled_ui(c.video_mic, |ui| {
                 let label = |v: &str| -> String {
                     if v == "default" || v.is_empty() {
@@ -589,7 +589,7 @@ impl App {
                         }
                     });
                 });
-                row(ui, rows, tr("Volume du micro"), tr("100 % : tel quel."), |ui| slider(ui, &mut c.video_mic_vol));
+                row(ui, rows, tr("Volume du micro"), tr("100 % : volume inchangé."), |ui| slider(ui, &mut c.video_mic_vol));
                 let desc = if crate::obsrt::has_noise_filter() {
                     tr("Enlève le souffle et les bruits de fond du micro (clavier, ventilateur).")
                 } else {
@@ -601,7 +601,7 @@ impl App {
                 ui,
                 rows,
                 tr("Pistes séparées"),
-                tr("En plus du mélange (piste 1, lue partout) : le son du PC sur la piste 2 et le micro sur la piste 3, pour les régler à part au montage. Relance le replay."),
+                tr("En plus du mélange (piste 1, lue partout) : le son du PC sur la piste 2 et le micro sur la piste 3, pour les régler à part au montage. Changer cette option redémarre le replay."),
                 &mut c.video_tracks,
             );
         });
@@ -611,10 +611,10 @@ impl App {
         let c = &mut self.cfg;
         group(ui, tr("Enregistrement vidéo"), |ui, rows| {
             toggle_row(ui, rows, tr("Compte à rebours"), tr("3, 2, 1 en haut de l'écran avant de commencer. Appuie encore sur le raccourci pour annuler."), &mut c.video_countdown);
-            row(ui, rows, tr("Arrêt automatique"), tr("L'enregistrement s'arrête et se sauvegarde tout seul après ce temps, si tu l'oublies. 0 = désactivé. Compte à partir du prochain enregistrement."), |ui| {
+            row(ui, rows, tr("Arrêt automatique"), tr("L'enregistrement s'arrête et se sauvegarde tout seul après ce temps, au cas où tu l'oublies. 0 = désactivé. S'applique à partir du prochain enregistrement."), |ui| {
                 stepper(ui, "rec_max", &mut c.video_rec_max, 0..=1440, 5, "min");
             });
-            toggle_row(ui, rows, tr("Garder le PC éveillé"), tr("L'écran ne s'éteint pas et le PC ne se met pas en veille tout seul pendant un enregistrement. Le replay, lui, laisse le PC dormir."), &mut c.video_awake);
+            toggle_row(ui, rows, tr("Garder le PC éveillé"), tr("L'écran ne s'éteint pas et le PC ne se met pas en veille tout seul pendant un enregistrement. Le replay, lui, laisse le PC se mettre en veille."), &mut c.video_awake);
         });
     }
 
@@ -625,14 +625,14 @@ impl App {
                 ui,
                 rows,
                 tr("Aperçu flottant"),
-                tr("Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. Distinct de celui des captures et des GIF (Paramètres › Capture)."),
+                tr("Le clip ou la vidéo s'affiche quelques secondes dans le coin de l'écran : Copier, Lire, Dossier, Supprimer. Se règle à part de celui des captures et des GIF (Paramètres › Capture)."),
                 &mut c.video_preview,
             );
             toggle_row(
                 ui,
                 rows,
                 tr("Notification discrète"),
-                tr("Une petite pilule en haut de l'écran confirme un clip ou un enregistrement, sans gêner le jeu. Les problèmes sont toujours signalés ; le bip suit « Bip sonore » (Capture)."),
+                tr("Un petit message en haut de l'écran confirme un clip ou un enregistrement, sans gêner le jeu. Les problèmes sont toujours signalés. Le son dépend de l'option « Bip sonore » (Capture)."),
                 &mut c.video_notify,
             );
             toggle_row(ui, rows, tr("Copier le fichier"), tr("Le clip ou la vidéo est prêt à coller (Ctrl+V) dans un message ou un dossier. Il remplace ce que tu avais copié."), &mut c.video_copy);
@@ -666,12 +666,12 @@ impl App {
                         &clear_label,
                         has,
                         tr("Efface le journal d'OBS. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version. Il est aussi vidé à chaque démarrage du moteur vidéo."),
-                        tr("Range le journal d'OBS actuel dans une copie datée (obs-backup-date.log), dans le même dossier, puis repart d'un journal vide. Une seule sauvegarde est gardée : la précédente est remplacée. Ton nom d'utilisateur Windows y est masqué."),
+                        tr("Garde une copie datée du journal d'OBS actuel (obs-backup-date.log) dans le même dossier, puis repart d'un journal vide. Une seule sauvegarde est gardée : la précédente est remplacée. Ton nom d'utilisateur Windows y est masqué."),
                     );
                 },
             );
             let desc = match test_size {
-                Some(t) => trf("Enregistrée par « Tester » ({0}).", &[&human(t)]),
+                Some(t) => trf("Enregistrée avec « Tester » ({0}).", &[&human(t)]),
                 None => tr("Aucune pour l'instant : « Tester » en enregistre une.").to_string(),
             };
             row(ui, rows, tr("Vidéo du test"), &desc, |ui| {
@@ -714,8 +714,8 @@ impl App {
     fn video_dialogs(&mut self, ctx: &egui::Context) {
         if self.video.ask_game {
             let lines = [
-                tr("Shirokap s'accroche alors au jeu pour le filmer, comme OBS. Certains anti-triches peuvent la bloquer ou la signaler."),
-                tr("Tu l'actives sous ta responsabilité : Shirokap ne peut pas être tenu responsable des conséquences."),
+                tr("Shirokap s'accroche alors au jeu pour le filmer, comme OBS. Certains anti-triches peuvent bloquer cette capture ou la signaler."),
+                tr("Tu l'actives sous ta propre responsabilité : Shirokap ne peut pas être tenu responsable des conséquences."),
             ];
             match confirm_dialog(ctx, "video_game", icons::GAMEPAD, tr("Activer la capture de jeu par injection ?"), &lines, tr("Activer quand même"), false) {
                 Some(true) => {
@@ -727,7 +727,7 @@ impl App {
             }
         }
         if self.video.ask_logs {
-            let lines = [tr("Il sert seulement à comprendre un problème d'enregistrement : vide-le après l'avoir envoyé si on te l'a demandé."), tr("OBS en recommence un au prochain démarrage du moteur vidéo.")];
+            let lines = [tr("Il sert seulement à comprendre un problème d'enregistrement : si on te l'a demandé, envoie-le avant de le vider."), tr("Un nouveau journal commence au prochain démarrage du moteur vidéo.")];
             match confirm_dialog(ctx, "video_logs", icons::TRASH, tr("Vider le journal d'OBS ?"), &lines, tr("Vider"), true) {
                 Some(true) => {
                     self.video.ask_logs = false;
@@ -739,7 +739,7 @@ impl App {
             }
         }
         if self.video.ask_test {
-            let lines = [tr("Elle ne sert qu'à vérifier que l'enregistrement marche. Tu pourras refaire un test quand tu veux.")];
+            let lines = [tr("Elle sert seulement à vérifier que l'enregistrement marche. Tu pourras refaire un test quand tu voudras.")];
             match confirm_dialog(ctx, "video_test_del", icons::TRASH, tr("Supprimer la vidéo du test ?"), &lines, tr("Supprimer"), true) {
                 Some(true) => {
                     self.video.ask_test = false;
@@ -754,7 +754,7 @@ impl App {
             }
         }
         if self.video.ask_remove {
-            let lines = [tr("La vidéo sera coupée. Tes clips et tes vidéos restent dans ton dossier."), tr("Tu pourras le télécharger à nouveau plus tard.")];
+            let lines = [tr("La vidéo sera désactivée. Tes clips et tes vidéos restent dans ton dossier."), tr("Tu pourras le télécharger à nouveau plus tard.")];
             match confirm_dialog(ctx, "video_remove", icons::TRASH, tr("Supprimer le moteur vidéo ?"), &lines, tr("Supprimer"), true) {
                 Some(true) => {
                     self.video.ask_remove = false;

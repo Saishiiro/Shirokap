@@ -65,7 +65,7 @@ impl MediaEdit {
                 if Sound::rows(n).any(|k| s.gain(k) > 1.0) {
                     note(tr("Au-delà de 100 %, une protection évite que le son sature."), weak);
                 }
-                note(tr("On entend le résultat tout de suite. Le casque et le volume de la barre de lecture changent seulement l'écoute."), weak);
+                note(tr("Tu entends le résultat tout de suite. Le casque et le volume de la barre de lecture changent seulement ce que tu entends, pas le fichier."), weak);
             });
             if s != self.edit.sound {
                 let mut e = self.edit.clone();

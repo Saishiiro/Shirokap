@@ -41,8 +41,8 @@ french.ConfirmRemove=Désinstaller Shirokap ? Tes réglages et tes captures sont
 english.ConfirmRemove=Uninstall Shirokap? Your settings and captures are kept.
 french.Removed=Shirokap a été désinstallé.
 english.Removed=Shirokap has been uninstalled.
-french.SomeLeft=Quelques fichiers étaient encore utilisés et n'ont pas pu être supprimés. Tu peux le faire après un redémarrage, dans ces dossiers :%n%n%1
-english.SomeLeft=A few files were still in use and could not be deleted. You can do it after a restart, in these folders:%n%n%1
+french.SomeLeft=Certains fichiers étaient encore utilisés et n'ont pas pu être supprimés. Tu peux les supprimer après un redémarrage, dans ces dossiers :%n%n%1
+english.SomeLeft=Some files were still in use and could not be deleted. You can delete them after a restart, in these folders:%n%n%1
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked

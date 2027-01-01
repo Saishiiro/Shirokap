@@ -170,7 +170,7 @@ impl UninstallWin {
     }
 
     fn content(&mut self, ui: &mut egui::Ui, busy: bool) {
-        page_head(ui, icons::TRASH, tr("Désinstaller Shirokap"), tr("Le programme va être enlevé de ce PC. Coche ce que tu veux supprimer en plus."));
+        page_head(ui, icons::TRASH, tr("Désinstaller Shirokap"), tr("Le programme va être supprimé de ce PC. Coche ce que tu veux supprimer en plus."));
         if busy {
             ui.multiply_opacity(0.5); // on a répondu : plus rien ne change
         }
@@ -221,7 +221,7 @@ impl UninstallWin {
     /// Version portable : c'est fini. Dit ce qu'il reste, s'il reste quelque chose.
     fn goodbye(&self, ui: &mut egui::Ui) {
         let Some(left) = &self.left else { return };
-        page_head(ui, icons::CHECK, tr("Shirokap a été désinstallé"), tr("Il ne reste que le programme lui-même à supprimer."));
+        page_head(ui, icons::CHECK, tr("Shirokap a été désinstallé"), tr("Il ne reste plus qu'à supprimer le programme lui-même."));
         group(ui, "", |ui, rows| {
             if let Some(exe) = self_exe() {
                 let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -232,11 +232,11 @@ impl UninstallWin {
                 });
             }
             if left.task {
-                row(ui, rows, tr("Le démarrage en administrateur est toujours là"), tr("Windows n'a pas confirmé son retrait. Tu peux supprimer la tâche « Shirokap » dans le Planificateur de tâches."), |_| {});
+                row(ui, rows, tr("Le démarrage en tant qu'administrateur est toujours là"), tr("Windows n'a pas confirmé sa suppression. Tu peux supprimer la tâche « Shirokap » dans le Planificateur de tâches."), |_| {});
             }
             if left.files {
                 let desc = format!("{}\n%APPDATA%\\Shirokap\n%LOCALAPPDATA%\\Shirokap", tr("Tu peux les supprimer après un redémarrage, dans ces dossiers :"));
-                row(ui, rows, tr("Quelques fichiers étaient encore utilisés"), &desc, |_| {});
+                row(ui, rows, tr("Certains fichiers étaient encore utilisés"), &desc, |_| {});
             }
             self.captures_row(ui, rows, "");
         });
@@ -286,7 +286,7 @@ impl eframe::App for UninstallWin {
         if self.ask {
             let list: Vec<&str> = self.parts.iter().filter(|p| p.on).map(|p| tr(p.title)).collect();
             let also = trf("Supprimé aussi, sans passer par la corbeille : {0}", &[&list.join(" · ")]);
-            let mut lines = vec![tr("Shirokap va se fermer, puis être enlevé de ce PC."), tr("Tes captures, GIF, vidéos et clips ne sont pas touchés.")];
+            let mut lines = vec![tr("Shirokap va se fermer, puis être désinstallé de ce PC."), tr("Tes captures, GIF, vidéos et clips ne sont pas touchés.")];
             if !list.is_empty() {
                 lines.insert(1, &also);
             }

@@ -10,7 +10,10 @@
 - Fix: in the gallery, typing in the search field no longer pushes the buttons next to it, and the selection bar and the import window no longer change width with their numbers.
 - Fix: the progress bar of the video player no longer moves every second with the elapsed time.
 - Fix: in the video and GIF editor, the other buttons no longer shake while the size, sound or speed is adjusted from its menu, and the play buttons no longer move when the time reaches 10 minutes.
-- Fix: in the annotation editor, choosing a shape no longer pushes the other tools: the button shows the chosen shape instead of its icon.
+- Fix: in the annotation editors (images, videos and GIFs), choosing a shape no longer pushes the other tools: the button shows the chosen shape instead of its icon.
+- In the video and GIF editor, the annotation tools show their names when the window is wide enough.
+- Fix: icons are better centered everywhere (they sat slightly too high, like the magnifier of the search field), and in the settings, each text is now level with its control.
+- Many texts are clearer, in the five languages.
 - If a large OBS log is left over from the defect fixed in 1.6.3 and video is no longer used, Shirokap offers once to delete it.
 
 ### 1.6.3 — December 2026
@@ -440,7 +443,10 @@ First stable release.
 - Correction : dans la galerie, écrire dans la recherche ne pousse plus les boutons d'à côté, et la barre de sélection et la fenêtre d'import ne changent plus de largeur avec leurs nombres.
 - Correction : la barre de progression du lecteur vidéo ne bouge plus à chaque seconde avec le temps écoulé.
 - Correction : dans l'éditeur de vidéos et de GIF, les autres boutons ne tremblent plus pendant qu'on règle la taille, le son ou la vitesse depuis son menu, et les boutons de lecture ne bougent plus quand le temps atteint 10 minutes.
-- Correction : dans l'éditeur d'annotations, choisir une forme ne pousse plus les autres outils : le bouton montre la forme choisie à la place de son icône.
+- Correction : dans les éditeurs d'annotations (images, vidéos et GIF), choisir une forme ne pousse plus les autres outils : le bouton montre la forme choisie à la place de son icône.
+- Dans l'éditeur de vidéos et de GIF, les outils d'annotation affichent leur nom quand la fenêtre est assez large.
+- Correction : les icônes sont mieux centrées partout (elles étaient un peu trop hautes, comme la loupe du champ de recherche), et dans les paramètres, chaque texte est maintenant à la hauteur de son réglage.
+- Beaucoup de textes sont plus clairs, dans les cinq langues.
 - S'il reste un gros journal d'OBS à cause du défaut corrigé dans la 1.6.3 et que la vidéo ne sert plus, Shirokap propose une fois de le supprimer.
 
 ### 1.6.3 — décembre 2026

@@ -149,7 +149,7 @@ impl App {
                         .on_hover_text(tr("Ajouter des images, des GIF, des vidéos ou des clips à la galerie (ou les glisser sur la fenêtre). Les originaux restent où ils sont."))
                         .clicked();
                     open_dir = pill(ui, icons::FOLDER_OPEN, tr("Ouvrir le dossier")).on_hover_text(tr("Ouvrir le dossier des captures dans l'Explorateur")).clicked();
-                    refresh = pill(ui, icons::REFRESH, tr("Actualiser")).on_hover_text(tr("Relire le dossier des captures (Ctrl+R)")).clicked();
+                    refresh = pill(ui, icons::REFRESH, tr("Actualiser")).on_hover_text(tr("Recharger le dossier des captures (Ctrl+R)")).clicked();
                 },
             );
             // ligne 2 : dossiers en pastilles (ou une liste s'il y en a beaucoup), favoris

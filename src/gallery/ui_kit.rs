@@ -39,7 +39,7 @@ pub(crate) fn install_fonts_with(ctx: &egui::Context, cjk: bool) {
     fonts.font_data.insert(
         "Icons".to_owned(),
         egui::FontData::from_static(include_bytes!("../../assets/fonts/Lucide-subset.ttf"))
-            .tweak(egui::FontTweak { scale: 1.0, y_offset_factor: 0.0, y_offset: 0.0, baseline_offset_factor: 0.0 }),
+            .tweak(egui::FontTweak { scale: 1.0, y_offset_factor: 0.03, y_offset: 0.0, baseline_offset_factor: 0.0 }),
     );
     let prop = fonts.families.entry(egui::FontFamily::Proportional).or_default();
     prop.insert(0, "Inter".to_owned());

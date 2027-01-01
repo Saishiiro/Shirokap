@@ -429,14 +429,27 @@ pub(crate) fn tool_btn(ui: &mut egui::Ui, selected: bool, icon: &str, label: &st
     tool_btn_shape(ui, selected, icon, label, chevron, None)
 }
 
+/// Place de la flèche d'un outil qui ouvre une liste.
+const ARROW_W: f32 = 18.0;
+
+/// Le texte d'un outil ; sans nom, l'icône seule (barre plus compacte, le nom en info-bulle).
+fn tool_text(ui: &egui::Ui, icon: &str, label: &str) -> std::sync::Arc<egui::Galley> {
+    let text = if label.is_empty() { icon.to_string() } else { format!("{icon}  {label}") };
+    ui.painter().layout_no_wrap(text, FontId::proportional(14.5), Color32::PLACEHOLDER)
+}
+
+/// Largeur d'une pilule d'outils (ses marges comprises), avec ou sans leurs noms ; le troisième champ
+/// de chaque outil : il ouvre une liste.
+pub(crate) fn tools_width(ui: &egui::Ui, tools: &[(&str, &str, bool)], names: bool) -> f32 {
+    let w = |t: &(&str, &str, bool)| tool_text(ui, t.0, if names { t.1 } else { "" }).size().x + 26.0 + if t.2 { ARROW_W } else { 0.0 };
+    tools.iter().map(w).sum::<f32>() + 2.0 * tools.len().saturating_sub(1) as f32 + 8.0
+}
+
 /// Comme `tool_btn`, avec le dessin d'une forme à la place de l'icône : le bouton « Formes » montre la
 /// forme choisie sans changer de largeur (son nom poussait les autres outils).
 pub(crate) fn tool_btn_shape(ui: &mut egui::Ui, selected: bool, icon: &str, label: &str, chevron: bool, shape: Option<ShapeKind>) -> egui::Response {
-    // sans nom : l'icône seule (barre plus compacte, le nom en info-bulle)
-    let text = if label.is_empty() { icon.to_string() } else { format!("{icon}  {label}") };
-    let g = ui.painter().layout_no_wrap(text, FontId::proportional(14.5), Color32::PLACEHOLDER);
-    let extra = if chevron { 18.0 } else { 0.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 26.0 + extra, 34.0), Sense::click());
+    let g = tool_text(ui, icon, label);
+    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 26.0 + if chevron { ARROW_W } else { 0.0 }, 34.0), Sense::click());
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

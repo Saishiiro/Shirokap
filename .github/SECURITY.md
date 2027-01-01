@@ -62,7 +62,7 @@ Pour tout le reste, une [issue](https://github.com/Saishiiro/Shirokap/issues) no
 
 ### Limite connue
 
-Avec le démarrage « En administrateur », un programme déjà présent sur le PC peut remplacer les fichiers de Shirokap et obtenir ces droits. L'option est désactivée par défaut : ne l'active que si tu en as besoin.
+Avec le démarrage « En tant qu'administrateur », un programme déjà présent sur le PC peut remplacer les fichiers de Shirokap et obtenir ces droits. L'option est désactivée par défaut : ne l'active que si tu en as besoin.
 
 ### Vérifier un téléchargement
 
