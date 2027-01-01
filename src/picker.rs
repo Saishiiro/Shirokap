@@ -192,7 +192,7 @@ pub fn color_button_anim(ui: &mut egui::Ui, id: &str, rgb: &mut [u8; 3], appear:
                         let mut ch = false;
                         for (i, n) in [tr("R"), tr("V"), tr("B")].into_iter().enumerate() {
                             ui.label(n);
-                            ch |= ui.add(egui::DragValue::new(&mut c[i]).range(0..=255)).changed();
+                            ch |= crate::gallery::form::number(ui, egui::DragValue::new(&mut c[i]).range(0..=255), "255").changed();
                         }
                         if ch {
                             *rgb = c;

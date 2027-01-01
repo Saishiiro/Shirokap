@@ -199,6 +199,8 @@ struct App {
     import_next: Vec<PathBuf>, // déposés pendant ce temps : importés ensuite
     undo_next: Option<Undo>, // action annulable liée au prochain message (bouton « Annuler » de la notification)
     rename_dlg: Option<(PathBuf, String)>,
+    old_log: Option<u64>, // vieux journal d'OBS trop gros (sa taille) : proposer de le supprimer
+    old_log_kept: bool,
     confirm_trash: Option<Vec<PathBuf>>, // captures sélectionnées à mettre à la corbeille, en attente de confirmation
     sidebar_open: bool,
     set_cat: SetCat,
@@ -280,6 +282,7 @@ impl App {
     fn new(ctx: &egui::Context, settings: bool, hwnd: isize) -> Self {
         let cfg = Config::load();
         let ui_state = load_ui();
+        let old_log = if ui_state.old_log_kept { None } else { video_set::old_obs_log(&cfg) };
         let _ = std::fs::remove_file(gallery_cmd_path()); // pas de vieille demande oubliée
         let dir = cfg.save_dir.clone();
         std::thread::spawn(move || clean_work_files(&dir));
@@ -376,6 +379,8 @@ impl App {
             toast: None,
             undo_next: None,
             rename_dlg: None,
+            old_log,
+            old_log_kept: ui_state.old_log_kept,
             confirm_trash: None,
             sidebar_open: ui_state.sidebar,
             set_cat: SetCat::Quick,
@@ -824,6 +829,7 @@ impl App {
             gallery_open: self.gal_open,
             sidebar: self.nav_restore.unwrap_or(self.sidebar_open), // pas le repli automatique
             welcomed: !self.show_welcome,
+            old_log_kept: self.old_log_kept,
             slide_new_first: self.slide_new_first,
         });
     }
@@ -1163,6 +1169,34 @@ impl App {
         if let Some((p, n)) = do_rename {
             self.rename_dlg = None;
             self.rename_file(&p, &n);
+        }
+        // vieux journal d'OBS, d'une version où il grossissait sans limite : proposé une fois
+        if let Some(size) = self.old_log.filter(|_| !self.show_welcome) {
+            let text = trf("Un ancien journal d'OBS prend {0} sur ton disque. Il vient d'un défaut corrigé depuis, et ne sert plus à rien.", &[&human(size)]);
+            let (answer, later) = dialog(ctx, "old_log", icons::HARD_DRIVE, accent_of(&ctx.style().visuals), tr("Ancien journal vidéo"), true, |ui| {
+                ui.label(egui::RichText::new(text).color(ui.visuals().weak_text_color()));
+                ui.add_space(14.0);
+                let mut answer = None;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if danger_pill(ui, icons::TRASH, tr("Supprimer")).clicked() {
+                        answer = Some(true);
+                    }
+                    if ghost(ui, "", tr("Garder")).clicked() {
+                        answer = Some(false);
+                    }
+                });
+                answer
+            });
+            if answer == Some(true) {
+                video_set::drop_obs_logs();
+            }
+            if answer == Some(false) {
+                self.old_log_kept = true; // (Échap ou un clic à côté : on redemandera la prochaine fois)
+                self.save_state();
+            }
+            if answer.is_some() || later {
+                self.old_log = None;
+            }
         }
         // corbeille (sélection, bouton d'une miniature, clic droit, visionneuse) : on demande confirmation
         // (Entrée confirme, Échap annule)
@@ -1726,6 +1760,7 @@ impl App {
             || self.show_licenses
             || self.show_welcome
             || self.rename_dlg.is_some()
+            || self.old_log.is_some()
             || self.recording.is_some()
             || self.admin_notice.is_some()
             || ctx.memory(|m| m.any_popup_open());

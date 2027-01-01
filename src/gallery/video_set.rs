@@ -554,10 +554,7 @@ impl App {
         }
         let mics = self.video.mics.as_ref().map(|(_, m)| m.clone()).unwrap_or_default();
         let c = &mut self.cfg;
-        let slider = |ui: &mut egui::Ui, v: &mut u32| {
-            ui.spacing_mut().slider_width = 160.0;
-            ui.add(egui::Slider::new(v, 0..=200).suffix(" %"));
-        };
+        let slider = |ui: &mut egui::Ui, v: &mut u32| slider(ui, v, 0..=200, " %");
         group(ui, tr("Son"), |ui, rows| {
             toggle_row(ui, rows, tr("Son du PC"), tr("Ce qu'on entend sur le PC : le jeu, la musique, les appels…"), &mut c.video_audio);
             ui.add_enabled_ui(c.video_audio, |ui| {
@@ -779,7 +776,24 @@ impl App {
 
 /// Vide le journal d'OBS et le compte rendu du dernier test.
 fn clear_obs_log() {
-    for f in ["obs.log", "obs.old.log", "video-test.txt"] {
+    drop_logs(&["obs.log", "obs.old.log", "video-test.txt"]);
+}
+
+/// Taille du journal d'OBS, s'il reste d'une version où il grossissait sans limite (il ne dépasse plus 1 Mo
+/// depuis). Le replay l'efface tout seul en démarrant : rien à signaler s'il est activé.
+pub(crate) fn old_obs_log(cfg: &Config) -> Option<u64> {
+    let size: u64 = OBS_LOGS.iter().filter_map(|f| std::fs::metadata(log_dir().join(f)).ok()).map(|m| m.len()).sum();
+    (size > 10 << 20 && !(cfg.video && cfg.video_buffer)).then_some(size)
+}
+
+const OBS_LOGS: [&str; 2] = ["obs.log", "obs.old.log"];
+
+pub(crate) fn drop_obs_logs() {
+    drop_logs(&OBS_LOGS);
+}
+
+fn drop_logs(files: &[&str]) {
+    for f in files {
         let p = log_dir().join(f);
         // encore ouvert par l'enregistreur : on le vide au lieu de le supprimer
         if std::fs::remove_file(&p).is_err() {

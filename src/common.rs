@@ -1768,10 +1768,11 @@ pub struct UiState {
     pub kind: u8,              // onglet de la galerie : 0 tout, 1 photos, 2 GIF, 3 vidéos, 4 clips
     pub home: bool,            // page « Galerie » ouverte (plutôt qu'un onglet)
     pub gallery_open: bool,    // onglets de la galerie dépliés dans le menu latéral
+    pub old_log_kept: bool,    // « Garder » choisi pour un vieux journal d'OBS trop gros : ne plus demander
 }
 impl Default for UiState {
     fn default() -> Self {
-        Self { thumb_w: 250.0, sort: 0, favs_only: false, sidebar: true, welcomed: false, slide_new_first: false, kind: 0, home: false, gallery_open: true }
+        Self { thumb_w: 250.0, sort: 0, favs_only: false, sidebar: true, welcomed: false, slide_new_first: false, kind: 0, home: false, gallery_open: true, old_log_kept: false }
     }
 }
 fn ui_path() -> PathBuf {

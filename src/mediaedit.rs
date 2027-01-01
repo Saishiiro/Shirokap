@@ -7,7 +7,7 @@
 //! l'écriture d'un GIF sont dans `gifanim.rs`, le décodage d'une vidéo dans `video.rs`.
 use crate::common::*;
 use crate::editor::Exit;
-use crate::gallery::form::{accent_pill, chip, ghost, icon_pill, pill, split_row};
+use crate::gallery::form::{accent_pill, chip, ghost, icon_pill, number, pill, split_row};
 use crate::gallery::vplayer::trim_num;
 use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
 use crate::i18n::*;
@@ -722,7 +722,7 @@ impl MediaEdit {
                 }
             });
             ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut width).range(16.min(cw)..=cw.max(1)).suffix(" px"));
+                number(ui, egui::DragValue::new(&mut width).range(16.min(cw)..=cw.max(1)).suffix(" px"), &format!("{cw} px"));
                 ui.label(egui::RichText::new(format!("× {} px", ((ch as f32 * width as f32 / cw.max(1) as f32).round() as u32).max(1))).color(weak));
             });
             ui.add_space(8.0);
@@ -1433,7 +1433,7 @@ impl MediaEdit {
                             ui.horizontal(|ui| {
                                 let mut px = ((cw as f32 * scale).round() as u32).max(1);
                                 ui.label(tr("Largeur"));
-                                if ui.add(egui::DragValue::new(&mut px).range(8..=cw.max(8)).suffix(" px")).changed() {
+                                if number(ui, egui::DragValue::new(&mut px).range(8..=cw.max(8)).suffix(" px"), &format!("{} px", cw.max(8))).changed() {
                                     scale = px as f32 / cw.max(1) as f32;
                                 }
                                 ui.label(egui::RichText::new(format!("× {} px", ((ch as f32 * scale).round() as u32).max(1))).color(ui.visuals().weak_text_color()));

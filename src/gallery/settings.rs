@@ -424,8 +424,7 @@ impl App {
             });
             if c.format == "jpg" {
                 row(ui, rows, tr("Qualité JPEG"), tr("Plus elle est haute, plus l'image est fidèle (et lourde)."), |ui| {
-                    ui.spacing_mut().slider_width = 160.0;
-                    ui.add(egui::Slider::new(&mut c.jpg_quality, 50..=100));
+                    slider(ui, &mut c.jpg_quality, 50..=100, "");
                 });
             } else {
                 row(ui, rows, tr("Compression PNG"), tr("Maximale : fichiers plus petits, enregistrement un peu plus lent. La qualité reste parfaite."), |ui| {

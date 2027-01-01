@@ -387,8 +387,11 @@ impl Editor {
                     let name = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
                     ui.label(egui::RichText::new(name).color(weak));
                     ui.spacing_mut().slider_width = 130.0;
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let room = crate::gallery::form::number_room(ui, &format!("{:.0}", range.end()), &font);
                     ui.add(egui::Slider::new(v, range).show_value(false));
-                    ui.label(egui::RichText::new(format!("{:.0}", *v)).color(weak));
+                    let (r, _) = ui.allocate_exact_size(vec2(room, ui.spacing().interact_size.y), Sense::hover());
+                    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, format!("{:.0}", *v), font, weak);
                 }
                 ui.add_space(12.0);
                 if self.pending.is_some() {

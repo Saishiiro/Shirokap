@@ -387,7 +387,7 @@ impl MediaEdit {
             let mut v = self.edit.speed;
             ui.horizontal(|ui| {
                 ui.add(egui::Slider::new(&mut v, SPEED_MIN..=SPEED_MAX).logarithmic(true).show_value(false));
-                ui.add(egui::DragValue::new(&mut v).range(SPEED_MIN..=SPEED_MAX).speed(0.01).fixed_decimals(2).prefix("×"));
+                number(ui, egui::DragValue::new(&mut v).range(SPEED_MIN..=SPEED_MAX).speed(0.01).fixed_decimals(2).prefix("×"), "×4.00");
             });
             if ui.add_enabled(v != 1.0, egui::Button::new("×1")).on_hover_text(tr("Vitesse normale")).clicked() {
                 v = 1.0;

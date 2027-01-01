@@ -173,6 +173,34 @@ pub(crate) fn disk_bar(ui: &mut egui::Ui, name: &str, left: &str, used: f32, low
     p.rect_filled(fill, 4.5, color);
 }
 
+/// Place pour un nombre, mesurée sur le plus long qu'il puisse afficher (`widest`), avec le chiffre le plus
+/// large : ce qui est à côté ne bouge pas quand il passe de 99 à 100.
+pub(crate) fn number_room(ui: &egui::Ui, widest: &str, font: &FontId) -> f32 {
+    let w = |t: String| ui.painter().layout_no_wrap(t, font.clone(), Color32::PLACEHOLDER).size().x;
+    ('0'..='9').map(|d| w(widest.chars().map(|c| if c.is_ascii_digit() { d } else { c }).collect())).fold(0.0, f32::max).ceil()
+}
+
+/// Nombre réglable (glisser ou écrire) à largeur fixe, pour que la barre d'à côté ne bouge jamais.
+pub(crate) fn number(ui: &mut egui::Ui, value: egui::DragValue, widest: &str) -> egui::Response {
+    let room = number_room(ui, widest, &ui.style().drag_value_text_style.resolve(ui.style()));
+    let pad = 2.0 * ui.spacing().button_padding.x;
+    ui.scope(|ui| {
+        // quand on écrit le nombre, egui ajoute les marges à cette largeur ; sinon, elles sont dedans
+        let writing = ui.memory(|m| m.has_focus(ui.next_auto_id()));
+        ui.spacing_mut().interact_size.x = if writing { room } else { room + pad };
+        ui.add(value)
+    })
+    .inner
+}
+
+/// Barre de réglage, avec son nombre à côté (réglable lui aussi).
+pub(crate) fn slider<N: egui::emath::Numeric + std::fmt::Display>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, unit: &str) {
+    ui.spacing_mut().slider_width = 160.0;
+    ui.add(egui::Slider::new(v, range.clone()).show_value(false));
+    let widest = format!("{}{unit}", range.end());
+    number(ui, egui::DragValue::new(v).range(range).suffix(unit), &widest);
+}
+
 /// Une ligne : titre et explication à gauche, réglage calé à droite. Si la place manque, le réglage
 /// passe sous le texte. La largeur du réglage est mesurée à chaque image pour le caler au bord droit.
 pub(crate) fn row<R>(ui: &mut egui::Ui, rows: &mut Rows, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui) -> R) -> R {

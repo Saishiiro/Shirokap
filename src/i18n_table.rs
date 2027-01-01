@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 938] = [
+pub static TABLE: [[&str; 5]; 941] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -941,4 +941,7 @@ pub static TABLE: [[&str; 5]; 938] = [
     ["Efface le journal d'OBS. Il ne grossit pas à l'infini : au-delà de 512 Ko, il repart de zéro en gardant une seule ancienne version. Il est aussi vidé à chaque démarrage du moteur vidéo.", "Clears the OBS log. It does not grow forever: past 512 KB, it starts over and keeps a single older version. It is also emptied each time the video engine starts.", "Borra el registro de OBS. No crece sin límite: a partir de 512 KB, empieza de cero y guarda una sola versión anterior. También se vacía cada vez que se inicia el motor de vídeo.", "Löscht das OBS-Protokoll. Es wächst nicht endlos: Ab 512 KB beginnt es von vorn und behält eine einzige ältere Version. Außerdem wird es bei jedem Start der Video-Engine geleert.", "清空 OBS 日志。它不会无限增长：超过 512 KB 后会重新开始，并只保留一个旧版本。每次启动视频引擎时也会清空。"],
     ["Sur un écran en HDR, les vidéos gardent les couleurs que tu vois. Désactivé : les lumières très fortes gardent leurs détails, mais tout le reste est plus sombre. Sans HDR, ça ne change rien.", "On an HDR screen, videos keep the colors you see. Off: very bright lights keep their details, but everything else is darker. Without HDR, it changes nothing.", "En una pantalla con HDR, los vídeos conservan los colores que ves. Desactivado: las luces muy intensas conservan sus detalles, pero todo lo demás queda más oscuro. Sin HDR, no cambia nada.", "Auf einem HDR-Bildschirm behalten Videos die Farben, die du siehst. Aus: Sehr helle Lichter behalten ihre Details, aber alles andere wird dunkler. Ohne HDR ändert sich nichts.", "在 HDR 屏幕上，视频会保持你看到的颜色。关闭时：很亮的光会保留细节，但其他部分会变暗。没有 HDR 时没有任何变化。"],
     ["Couleurs normales en HDR (forcer le SDR)", "Normal colors in HDR (force SDR)", "Colores normales en HDR (forzar SDR)", "Normale Farben bei HDR (SDR erzwingen)", "HDR 下保持正常颜色（强制 SDR）"],
+    ["Ancien journal vidéo", "Old video log", "Registro de vídeo antiguo", "Altes Videoprotokoll", "旧的视频日志"],
+    ["Garder", "Keep", "Conservar", "Behalten", "保留"],
+    ["Un ancien journal d'OBS prend {0} sur ton disque. Il vient d'un défaut corrigé depuis, et ne sert plus à rien.", "An old OBS log takes up {0} on your disk. It comes from a defect that has since been fixed, and is no longer useful.", "Un registro antiguo de OBS ocupa {0} en tu disco. Viene de un defecto ya corregido y ya no sirve para nada.", "Ein altes OBS-Protokoll belegt {0} auf deinem Datenträger. Es stammt von einem inzwischen behobenen Fehler und wird nicht mehr gebraucht.", "一个旧的 OBS 日志占用了 {0} 磁盘空间。它来自一个已修复的缺陷，已不再有用。"],
 ];

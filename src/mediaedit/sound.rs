@@ -107,7 +107,7 @@ impl MediaEdit {
         ui.add_enabled_ui(on, |ui| {
             ui.spacing_mut().slider_width = 112.0;
             ui.add(egui::Slider::new(&mut pct, 0.0..=crate::montage::VOL_MAX * 100.0).step_by(5.0).show_value(false));
-            ui.add(egui::DragValue::new(&mut pct).range(0.0..=crate::montage::VOL_MAX * 100.0).speed(1.0).fixed_decimals(0).suffix(" %"));
+            number(ui, egui::DragValue::new(&mut pct).range(0.0..=crate::montage::VOL_MAX * 100.0).speed(1.0).fixed_decimals(0).suffix(" %"), "200 %");
         });
         if (pct / 100.0 - vol).abs() > 0.004 {
             s.0[k].1 = pct / 100.0;
