@@ -18,17 +18,17 @@ another logo, and keep the credit to the original project (see NOTICE.md).
 
 Personnaliser Shirokap
 ======================
-Remplace simplement ces fichiers (garde les memes noms), puis relance build.bat :
+Remplace simplement ces fichiers (garde les mêmes noms), puis relance build.bat :
 
-  logo.png  -> icone du tray et de la fenetre de la galerie
-               (PNG carre, 64x64 minimum, fond transparent recommande)
-  logo.ico  -> icone du fichier shirokap.exe dans l'Explorateur
-               (un vrai .ico, idealement avec les tailles 16/32/48/256)
-  beep.wav  -> son joue apres une capture (reglage "Bip sonore")
+  logo.png  -> icône du tray et de la fenêtre de la galerie
+               (PNG carré, 64x64 minimum, fond transparent recommandé)
+  logo.ico  -> icône du fichier shirokap.exe dans l'Explorateur
+               (un vrai .ico, idéalement avec les tailles 16/32/48/256)
+  beep.wav  -> son joué après une capture (réglage "Bip sonore")
                (format WAV, court : moins d'une seconde)
 
-Les fichiers sont integres dans l'exe a la compilation :
+Les fichiers sont intégrés dans l'exe à la compilation :
 le shirokap.exe final reste un fichier unique.
 
-Si tu partages une version modifiee, donne-lui un autre nom et un autre
+Si tu partages une version modifiée, donne-lui un autre nom et un autre
 logo, et garde la mention du projet original (voir NOTICE.md).

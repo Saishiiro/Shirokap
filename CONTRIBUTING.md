@@ -4,7 +4,9 @@
 
 ## English
 
-Shirokap is written in Rust and only runs on Windows 10/11. Bug reports and pull requests are welcome, and contributions are accepted under the same license (GPL-3.0 with the additional terms of [`NOTICE.md`](NOTICE.md)); please attach the log when reporting a bug (Settings > System > Troubleshooting > Open the log). Right after the problem, **Back up the log** sets those lines aside in a dated copy in the same folder (`shirokap-backup-<date>.log`), handy to attach.
+Shirokap is written in Rust and only runs on Windows 10/11. Found a bug, or want to suggest some code? Bug reports and pull requests are welcome. Contributions are accepted under the same license as the project (GPL-3.0, with the additional terms of [`NOTICE.md`](NOTICE.md)).
+
+For a bug, please attach the log (Settings > System > Troubleshooting > Open the log). Ideally, click **Back up the log** right after the problem: the useful lines are set aside in a dated copy, in the same folder (`shirokap-backup-<date>.log`), ready to attach.
 
 ### Build
 
@@ -16,11 +18,11 @@ build.bat
 
 The script builds in release mode and places `shirokap.exe` at the project root. The executable is standalone: it needs no extra DLL. It also keeps the paths of your PC (your user folder, and so your Windows user name) out of the executable.
 
-Without installing Rust, the GitHub Actions workflow (`.github/workflows/build.yml`) builds the portable exe, the zip and the installer on GitHub's servers, with their SHA-256 (*Actions* tab, then *Artifacts*). Pushing a `vX.Y.Z` tag that matches the version in `Cargo.toml` also creates a draft release with these files.
+Don't want to install Rust? The GitHub Actions workflow (`.github/workflows/build.yml`) builds the portable exe, the zip and the installer on GitHub's servers, with their SHA-256 (*Actions* tab, then *Artifacts*). Pushing a `vX.Y.Z` tag that matches the version in `Cargo.toml` also creates a draft release with these files.
 
 ### Build on Linux (Windows executables)
 
-The app itself only runs on Windows, but you can build the Windows files from Linux. Example on Arch:
+The app only runs on Windows, but you can also build its Windows files from Linux. For example, on Arch:
 
 ```
 sudo pacman -S rustup mingw-w64-gcc zip
@@ -87,7 +89,7 @@ src/
   stretch.rs     changes the speed of a sound without changing its pitch (WSOLA): playback speed of the video editor
   import.rs      files imported into the gallery: copied in the background with their date, WebP and BMP converted
   kinds.rs       the four types of files (capture, GIF, video, clip): how they are recognized, their folders, video to clip and back
-  watched.rs     windows never to film: is one of them in front right now?
+  watched.rs     windows never to record: is one of them in front right now?
   motion.rs      "Turn off animations": durations and progress of every animation, instant when turned off
   trayui.rs      modern tray menu (window drawn by the app)
   uninstall.rs   what Shirokap leaves on the PC, and its removal when uninstalling (known files only)
@@ -106,7 +108,7 @@ src/
     settings.rs  settings page
     quick.rs     "Quick settings" page (opens first): tiles for the most used settings, a card per section
     ui_kit.rs    themes, palettes and interface components
-    palette.rs   command palette (Ctrl+K): recent commands, every setting searchable
+    palette.rs   command palette (Ctrl+K): recent commands, search in all the settings
     pace.rs      notes in the log when the window stutters, and why
     importer.rs  "Import…" button, files dropped on the window, progress
     dropfiles.rs files dropped on the window when Shirokap runs as administrator
@@ -117,14 +119,14 @@ src/
     uninstall_win.rs uninstall window, opened by the uninstaller (installer/Shirokap.iss) or from the settings
     video_set.rs Settings > Video page (engine, replay, quality, capture, notification)
     vplayer.rs   video playback controls in the viewer
-    home.rs      "Gallery" page: breathing or still logo, a button per tab
+    home.rs      "Gallery" page: animated or still logo, a button per tab
 tools/
   build-icons.py rebuilds the icon font (assets/fonts/Lucide-subset.ttf)
 ```
 
 ### Texts and translations
 
-Texts are written in French in the code, through `tr("…")` (or `trf("… {0} …", &[&x])` with values). Every new text needs a row in `src/i18n_table.rs`: `[French, English, Spanish, German, Chinese]`, and the size of `TABLE` at the top of that file must be updated (the build fails otherwise). A text missing from the table shows in French; an empty translation falls back to English. French and English are proofread, the other three languages are unchecked translations: corrections are welcome.
+Texts are written in French in the code, through `tr("…")` (or `trf("… {0} …", &[&x])` with values). Every new text needs a row in `src/i18n_table.rs`: `[French, English, Spanish, German, Chinese]`, and the size of `TABLE` at the top of that file must be updated (the build fails otherwise). A text missing from the table shows in French; an empty translation falls back to English. French and English are proofread, the other three languages have not been reviewed yet: corrections are welcome.
 
 Before a pull request, `cargo clippy` should give no warning.
 
@@ -149,7 +151,9 @@ Releases are built by GitHub Actions (`.github/workflows/build.yml`): pushing a 
 
 ## Français
 
-Shirokap est écrit en Rust et ne fonctionne que sous Windows 10/11. Les signalements de bugs et les pull requests sont les bienvenus, et les contributions sont acceptées sous la même licence (GPL-3.0 avec les conditions supplémentaires de [`NOTICE.md`](NOTICE.md#français)) ; joins le journal quand tu signales un bug (Paramètres > Système > Dépannage > Ouvrir le journal). Juste après le problème, **Sauvegarder le journal** met ces lignes de côté dans une copie datée du même dossier (`shirokap-backup-<date>.log`), pratique à joindre.
+Shirokap est écrit en Rust et ne fonctionne que sous Windows 10/11. Tu as trouvé un bug, ou tu veux proposer du code ? Les signalements et les pull requests sont les bienvenus. Les contributions sont acceptées sous la même licence que le projet (GPL-3.0, avec les conditions supplémentaires de [`NOTICE.md`](NOTICE.md#français)).
+
+Pour un bug, pense à joindre le journal (Paramètres > Système > Dépannage > Ouvrir le journal). Le mieux est de cliquer sur **Sauvegarder le journal** juste après le problème : les lignes utiles sont mises de côté dans une copie datée, dans le même dossier (`shirokap-backup-<date>.log`), prête à joindre.
 
 ### Compiler
 
@@ -161,11 +165,11 @@ build.bat
 
 Le script compile en mode release et dépose `shirokap.exe` à la racine du projet. L'exécutable est autonome : il n'a besoin d'aucune DLL supplémentaire. Le script évite aussi que les chemins de ton PC (ton dossier utilisateur, et donc ton nom de session Windows) soient écrits dans l'exécutable.
 
-Sans installer Rust, le workflow GitHub Actions (`.github/workflows/build.yml`) compile l'exe portable, le zip et l'installateur sur les serveurs de GitHub, avec leurs SHA-256 (onglet *Actions*, puis *Artifacts*). Pousser un tag `vX.Y.Z` qui correspond à la version de `Cargo.toml` crée aussi un brouillon de release avec ces fichiers.
+Tu ne veux pas installer Rust ? Le workflow GitHub Actions (`.github/workflows/build.yml`) compile l'exe portable, le zip et l'installateur sur les serveurs de GitHub, avec leurs SHA-256 (onglet *Actions*, puis *Artifacts*). Pousser un tag `vX.Y.Z` qui correspond à la version de `Cargo.toml` crée aussi un brouillon de release avec ces fichiers.
 
 ### Compiler sous Linux (exécutables Windows)
 
-L'appli ne fonctionne que sous Windows, mais tu peux compiler ses fichiers Windows depuis Linux. Exemple sous Arch :
+L'appli ne fonctionne que sous Windows, mais tu peux aussi compiler ses fichiers Windows depuis Linux. Par exemple, sous Arch :
 
 ```
 sudo pacman -S rustup mingw-w64-gcc zip
@@ -194,7 +198,7 @@ Remplace `logo.png`, `logo.ico` ou `beep.wav` dans `assets/` (en gardant les mê
 src/
   main.rs        point d'entrée : démon, galerie, zone, épingle, aperçu ou enregistrement GIF selon les arguments
   daemon.rs      icône du tray, raccourcis globaux, captures
-  common.rs      configuration, enregistrement des images, journal, vérification des raccourcis, démarrage (registre ou tâche en administrateur)
+  common.rs      configuration, enregistrement des images, journal, vérification des raccourcis, démarrage (registre ou tâche administrateur)
   capture.rs     capture d'écran (Windows.Graphics.Capture ; duplication du bureau d'abord dans un jeu en plein écran, et en secours)
   pointer.rs     pointeur de la souris dessiné sur les GIF et sur les captures qui ne l'ont pas
   ocr.rs         reconnaissance du texte d'une image (Windows.Media.Ocr, hors ligne)
@@ -251,7 +255,7 @@ src/
     settings.rs  page des paramètres
     quick.rs     page « Réglages rapides » (ouverte d'abord) : tuiles des réglages les plus utilisés, une carte par rubrique
     ui_kit.rs    thèmes, palettes et composants d'interface
-    palette.rs   palette de commandes (Ctrl+K) : dernières commandes, chaque réglage cherchable
+    palette.rs   palette de commandes (Ctrl+K) : dernières commandes, recherche dans tous les réglages
     pace.rs      note dans le journal quand la fenêtre saccade, et pourquoi
     importer.rs  bouton « Importer… », fichiers déposés sur la fenêtre, avancement
     dropfiles.rs fichiers déposés sur la fenêtre quand Shirokap tourne en tant qu'administrateur
@@ -262,14 +266,14 @@ src/
     uninstall_win.rs fenêtre de désinstallation, ouverte par le désinstallateur (installer/Shirokap.iss) ou depuis les paramètres
     video_set.rs page Paramètres > Vidéo (moteur, replay, qualité, capture, notification)
     vplayer.rs   commandes de lecture des vidéos dans la visionneuse
-    home.rs      page « Galerie » : logo qui respire ou fixe, un bouton par onglet
+    home.rs      page « Galerie » : logo animé ou fixe, un bouton par onglet
 tools/
   build-icons.py reconstruit la police d'icônes (assets/fonts/Lucide-subset.ttf)
 ```
 
 ### Textes et traductions
 
-Les textes sont écrits en français dans le code, via `tr("…")` (ou `trf("… {0} …", &[&x])` avec des valeurs). Chaque nouveau texte demande une ligne dans `src/i18n_table.rs` : `[français, anglais, espagnol, allemand, chinois]`, et la taille de `TABLE` en haut de ce fichier doit être mise à jour (sinon la compilation échoue). Un texte absent du tableau s'affiche en français ; une traduction vide se replie sur l'anglais. Le français et l'anglais sont relus, les trois autres langues sont des traductions non vérifiées : les corrections sont les bienvenues.
+Les textes sont écrits en français dans le code, via `tr("…")` (ou `trf("… {0} …", &[&x])` avec des valeurs). Chaque nouveau texte a besoin d'une ligne dans `src/i18n_table.rs` : `[français, anglais, espagnol, allemand, chinois]`, et la taille de `TABLE` en haut de ce fichier doit être mise à jour (sinon la compilation échoue). Un texte absent du tableau s'affiche en français ; une traduction vide se replie sur l'anglais. Le français et l'anglais sont relus, les trois autres langues n'ont pas encore été vérifiées : les corrections sont les bienvenues.
 
 Avant une pull request, `cargo clippy` ne doit donner aucun avertissement.
 

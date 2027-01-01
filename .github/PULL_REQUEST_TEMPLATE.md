@@ -9,7 +9,7 @@ Merci pour ton aide ! Pour un gros changement ou une nouveauté, ouvre d'abord u
 
 ## How it was tested / Comment ça a été testé
 
-<!-- Windows version, screenshots if it shows / Version de Windows, captures d'écran si ça se voit -->
+<!-- Windows version, screenshots if the change is visible / Version de Windows, captures d'écran si le changement se voit -->
 
 
 
