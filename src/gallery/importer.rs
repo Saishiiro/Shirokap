@@ -55,7 +55,11 @@ impl App {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin { left: 16.0, right: 6.0, top: 6.0, bottom: 6.0 }).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(icons::IMAGE_PLUS).size(17.0).color(acc));
-                    ui.label(trf("Import… {0} %", &[&((k * 100.0) as u32)]));
+                    // la place de « 100 % » : la fenêtre ne s'élargit pas pendant l'avancement
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let room = number_room(ui, &trf("Import… {0} %", &[&100]), &font);
+                    let (l, _) = ui.allocate_exact_size(vec2(room, ui.spacing().interact_size.y), Sense::hover());
+                    ui.painter().text(l.left_center(), Align2::LEFT_CENTER, trf("Import… {0} %", &[&((k * 100.0) as u32)]), font, ui.visuals().text_color());
                     let (r, _) = ui.allocate_exact_size(vec2(120.0, 6.0), Sense::hover());
                     let p = ui.painter();
                     p.rect_filled(r, 3.0, ui.visuals().widgets.inactive.weak_bg_fill);
