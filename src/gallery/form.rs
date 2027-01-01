@@ -218,7 +218,7 @@ pub(crate) fn even_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> 
 }
 
 /// Ligne dont la hauteur `h` est connue d'avance (voir `even_row`).
-fn row_of<R>(ui: &mut egui::Ui, h: f32, wrap: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+pub(crate) fn row_of<R>(ui: &mut egui::Ui, h: f32, wrap: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
     let w = ui.available_size_before_wrap().x;
     ui.allocate_ui_with_layout(vec2(w, h), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(wrap), add)
 }
@@ -715,11 +715,23 @@ pub(crate) fn fav_chip(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Respon
 /// `right` passe sur la ligne suivante. Les largeurs naturelles sont mesurées quand tout tient sur une ligne.
 /// Renvoie la place des deux groupes quand ils tiennent sur une seule ligne.
 pub(crate) fn split_row(ui: &mut egui::Ui, salt: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) -> Option<(Rect, Rect)> {
+    split_row_of(ui, salt, 0.0, left, right)
+}
+
+/// Largeurs des deux côtés d'un `split_row`, retenues de la dernière fois (0 s'il n'a pas encore servi).
+pub(crate) fn split_widths(ui: &egui::Ui, salt: &str) -> (f32, f32) {
+    let id = ui.id().with(("split_row", salt));
+    ui.ctx().data(|d| d.get_temp::<(f32, f32, f32)>(id)).map_or((0.0, 0.0), |m| (m.0, m.1))
+}
+
+/// Comme `split_row`, sur deux lignes dès que la place est plus petite que `need` : le nombre de lignes
+/// reste le même quand le contenu change (un outil qui affiche ses réglages).
+pub(crate) fn split_row_of(ui: &mut egui::Ui, salt: &str, need: f32, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) -> Option<(Rect, Rect)> {
     let id = ui.id().with(("split_row", salt));
     let (lw, rw, h) = ui.ctx().data(|d| d.get_temp::<(f32, f32, f32)>(id)).unwrap_or((0.0, 0.0, ui.spacing().interact_size.y));
     let avail = ui.available_width();
     let gap = 16.0;
-    if lw + rw + gap <= avail {
+    if (lw + rw + gap).max(need) <= avail {
         // (les deux côtés à la hauteur du plus haut des deux : tout est centré sur le même axe)
         let (l, r) = row_of(ui, h, false, |ui| {
             let l = row_of(ui, h, false, left).response.rect;
@@ -738,7 +750,7 @@ pub(crate) fn split_row(ui: &mut egui::Ui, salt: &str, left: impl FnOnce(&mut eg
     } else {
         // deux lignes (les largeurs mémorisées restent celles de la ligne unique)
         row_of(ui, h, true, left);
-        row_of(ui, h, true, right);
+        row_of(ui, ui.spacing().interact_size.y, true, right);
         None
     }
 }

@@ -3,7 +3,8 @@
 //! retoucher ou supprimer, avec le passage où on la voit (une barre sous la frise).
 
 use super::*;
-use crate::annot::{line_h, op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, tool_btn_shape, tools_width, Op, SHAPES};
+use crate::annot::{line_h, op_bounds, op_color, op_handles, op_hit, op_label, op_move, op_set_color, op_set_handle, op_set_size, op_size, paint_op, shape_row, tool_btn, tool_btn_shape, tools_width, Op, SHAPES, TOOL_H};
+use crate::gallery::{form::row_of, ui_kit::ic};
 use crate::picker::{color_button, on_accent};
 
 /// Lignes de barres d'annotations sous la frise, leur place toujours prévue (au-delà, une barre de
@@ -247,19 +248,19 @@ impl MediaEdit {
     /// Barre du haut en mode « Annoter » : Terminé, les outils (avec leur nom s'il y a la place, sinon le
     /// choisi seulement), la couleur et la taille (celles de l'annotation choisie, sinon de l'outil),
     /// Supprimer.
-    pub(super) fn annot_tools(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn annot_tools(&mut self, ui: &mut egui::Ui, aside: f32) {
         if accent_pill(ui, icons::CHECK, tr("Terminé")).on_hover_text(tr("Revenir au montage (Échap)")).clicked() {
             self.leave_annot();
             return;
         }
-        let (names, long_speed) = self.annot_room(ui);
+        let (names, picked, long_speed) = self.annot_room(ui, aside);
         let inset = ui.visuals().extreme_bg_color;
         egui::Frame::none().fill(inset).rounding(21.0).inner_margin(egui::Margin::same(4.0)).show(ui, |ui| {
-            ui.horizontal(|ui| {
+            row_of(ui, TOOL_H, false, |ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                 let mut tool = |ui: &mut egui::Ui, t: ATool, icon: &str, name: &str, tip: &str| {
                     let on = self.tool == t;
-                    let r = tool_btn(ui, on, icon, if on || names { name } else { "" }, false);
+                    let r = tool_btn(ui, on, icon, if (on && picked) || names { name } else { "" }, false);
                     // l'info-bulle seulement si elle dit plus que le nom déjà affiché
                     let r = if names && tip == name { r } else { r.on_hover_text(tip) };
                     if r.clicked() {
@@ -274,7 +275,7 @@ impl MediaEdit {
                 // formes : une liste, comme l'éditeur d'annotations
                 let on = self.tool == ATool::Shape;
                 let cur = SHAPES.iter().find(|s| s.0 == self.shape).map(|s| tr(s.1)).unwrap_or(tr("Flèche"));
-                let sr = tool_btn_shape(ui, on, icons::SHAPES, if on || names { tr("Formes") } else { "" }, true, on.then_some(self.shape));
+                let sr = tool_btn_shape(ui, on, icons::SHAPES, if (on && picked) || names { tr("Formes") } else { "" }, true, on.then_some(self.shape));
                 let sr = if on { sr.on_hover_text(trf("Formes : {0}", &[&cur])) } else if names { sr } else { sr.on_hover_text(tr("Formes")) };
                 let pop = ui.make_persistent_id("gif_shapes_popup");
                 if sr.clicked() {
@@ -295,7 +296,7 @@ impl MediaEdit {
                 });
                 let mut tool = |ui: &mut egui::Ui, t: ATool, icon: &str, name: &str| {
                     let on = self.tool == t;
-                    let r = tool_btn(ui, on, icon, if on || names { name } else { "" }, false);
+                    let r = tool_btn(ui, on, icon, if (on && picked) || names { name } else { "" }, false);
                     let r = if names { r } else { r.on_hover_text(name) };
                     if r.clicked() {
                         self.tool = t;
@@ -378,10 +379,29 @@ impl MediaEdit {
         self.out_speed(ui, long_speed);
     }
 
-    /// La place dans la barre du mode « Annoter » : les outils avec leur nom ? la vitesse finale en toutes
-    /// lettres ? Calculé pour la barre la plus longue (couleur, taille, fondu et corbeille affichés) : rien
-    /// ne change quand on passe d'un outil à l'autre.
-    fn annot_room(&self, ui: &egui::Ui) -> (bool, bool) {
+    /// La place dans la barre du mode « Annoter » : tous les outils avec leur nom ? au moins celui qui est
+    /// choisi ? la vitesse finale en toutes lettres ? Calculé pour la barre la plus longue : rien ne change
+    /// quand on passe d'un outil à l'autre.
+    /// `aside` : la place des boutons de droite (Enregistrer…), s'ils sont sur la même ligne.
+    fn annot_room(&self, ui: &egui::Ui, aside: f32) -> (bool, bool, bool) {
+        let free = ui.available_width() - aside;
+        let names = self.tools_need(ui, true, true, false) <= free;
+        let picked = names || self.tools_need(ui, false, true, false) <= free;
+        (names, picked, self.tools_need(ui, names, picked, true) <= free)
+    }
+
+    /// Largeur de la barre « Annoter » la plus courte qui montre tout (les outils en icônes) ; `right` :
+    /// celle de ses boutons de droite, les mêmes que pour le montage.
+    pub(super) fn annot_width(&self, ui: &egui::Ui, right: f32) -> f32 {
+        // « Terminé » : son texte, en gras, et ses marges
+        let done = ui.painter().layout_no_wrap(ic(icons::CHECK, tr("Terminé")), FontId::new(14.5, egui::FontFamily::Name("bold".into())), Color32::PLACEHOLDER).size().x + 40.0;
+        done + self.tools_need(ui, false, false, false) + right.max(290.0) + 16.0
+    }
+
+    /// Largeur des outils d'annotation et de leurs réglages (couleur, taille, fondu, corbeille et vitesse
+    /// finale), tous affichés : les outils avec leur nom (`names`), ou seulement celui de l'outil choisi
+    /// (`picked`), et la vitesse en toutes lettres (`long`).
+    fn tools_need(&self, ui: &egui::Ui, names: bool, picked: bool, long: bool) -> f32 {
         let tools = [
             (icons::SELECT, tr("Choisir"), false),
             (icons::PEN, tr("Stylo"), false),
@@ -391,18 +411,13 @@ impl MediaEdit {
             (icons::TEXT, tr("Texte"), false),
             (icons::STEP, tr("Étape n°"), false),
         ];
-        // couleur (46), curseur (80), corbeille (44), séparateur et espaces (48), côté droit (340)
-        const REST: f32 = 46.0 + 80.0 + 44.0 + 48.0 + 340.0;
-        let need = |names: bool, long: bool| {
-            let fade = if self.video { tools_width(ui, &[(icons::FADE, tr("Fondu"), false)], names) } else { 0.0 };
-            // sans les noms, celui de l'outil choisi reste affiché : la place du plus long
-            let one = |t: &(&str, &str, bool)| tools_width(ui, &[*t], true) - tools_width(ui, &[*t], false);
-            let picked = if names { 0.0 } else { tools.iter().map(one).fold(0.0, f32::max) };
-            tools_width(ui, &tools, names) + picked + fade + self.speed_label(ui, long).1 + REST
-        };
-        let free = ui.available_width();
-        let names = need(true, false) <= free;
-        (names, need(names, true) <= free)
+        // couleur (46), curseur (80), corbeille (44), séparateur et espaces (48)
+        const REST: f32 = 46.0 + 80.0 + 44.0 + 48.0;
+        let fade = if self.video { tools_width(ui, &[(icons::FADE, tr("Fondu"), false)], names) } else { 0.0 };
+        // le seul nom affiché est celui de l'outil choisi : la place du plus long
+        let one = |t: &(&str, &str, bool)| tools_width(ui, &[*t], true) - tools_width(ui, &[*t], false);
+        let picked = if picked && !names { tools.iter().map(one).fold(0.0, f32::max) } else { 0.0 };
+        tools_width(ui, &tools, names) + picked + fade + self.speed_label(ui, long).1 + REST
     }
 
     /// Le texte du bouton de la vitesse finale et sa largeur, en entier ou en abrégé (l'icône et la valeur).

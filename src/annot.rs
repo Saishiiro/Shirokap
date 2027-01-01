@@ -429,6 +429,9 @@ pub(crate) fn tool_btn(ui: &mut egui::Ui, selected: bool, icon: &str, label: &st
     tool_btn_shape(ui, selected, icon, label, chevron, None)
 }
 
+/// Hauteur d'un outil, et de la pilule qui les regroupe (4 px de marge en haut et en bas).
+pub(crate) const TOOL_H: f32 = 34.0;
+pub(crate) const TOOLS_H: f32 = TOOL_H + 8.0;
 /// Place de la flèche d'un outil qui ouvre une liste.
 const ARROW_W: f32 = 18.0;
 
@@ -449,7 +452,7 @@ pub(crate) fn tools_width(ui: &egui::Ui, tools: &[(&str, &str, bool)], names: bo
 /// forme choisie sans changer de largeur (son nom poussait les autres outils).
 pub(crate) fn tool_btn_shape(ui: &mut egui::Ui, selected: bool, icon: &str, label: &str, chevron: bool, shape: Option<ShapeKind>) -> egui::Response {
     let g = tool_text(ui, icon, label);
-    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 26.0 + if chevron { ARROW_W } else { 0.0 }, 34.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 26.0 + if chevron { ARROW_W } else { 0.0 }, TOOL_H), Sense::click());
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

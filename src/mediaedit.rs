@@ -7,7 +7,7 @@
 //! l'écriture d'un GIF sont dans `gifanim.rs`, le décodage d'une vidéo dans `video.rs`.
 use crate::common::*;
 use crate::editor::Exit;
-use crate::gallery::form::{accent_pill, chip, ghost, icon_pill, number, pill, split_row};
+use crate::gallery::form::{accent_pill, chip, ghost, icon_pill, number, pill, split_row_of, split_widths};
 use crate::gallery::vplayer::trim_num;
 use crate::gallery::ui_kit::{accent_of, close_dropdown, confirm_dialog, contained, contrast, dropdown, menu_item};
 use crate::i18n::*;
@@ -1372,13 +1372,22 @@ impl MediaEdit {
             ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
             // une mémoire de largeur par mode : la barre du montage et celle des annotations n'ont pas la
             // même longueur
-            split_row(
+            // et le même nombre de lignes pour les deux, quel que soit l'outil : celui de la plus longue
+            let (l, r) = split_widths(ui, "gifedit_bar");
+            let need = self.annot_width(ui, r).max(l + r + 16.0);
+            // place prise sur la même ligne par les boutons de droite
+            let aside = if need > ui.available_width() { 0.0 } else { 340.0 };
+            split_row_of(
                 ui,
                 if annot { "gifedit_bar_annot" } else { "gifedit_bar" },
+                need,
                 |ui| {
+                    // la même hauteur dans les deux modes, celle de la pilule des outils d'annotation : sinon
+                    // l'image changeait de taille en entrant dans « Annoter » et en le quittant
+                    ui.set_min_height(crate::annot::TOOLS_H);
                     // en mode Annoter, « Terminé » prend la place de « Fermer » (barre sur une seule ligne)
                     if self.annot {
-                        ui.add_enabled_ui(tools, |ui| self.annot_tools(ui));
+                        ui.add_enabled_ui(tools, |ui| self.annot_tools(ui, aside));
                         return;
                     }
                     if ghost(ui, icons::BACK, tr("← Fermer").trim_start_matches("← ")).clicked() {

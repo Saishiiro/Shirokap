@@ -14,6 +14,7 @@
 - Fix: in the gallery, typing in the search field no longer pushes the buttons next to it. The selection bar and the import window also keep their width when their numbers change.
 - Fix: the progress bar of the video player no longer moves every second with the elapsed time.
 - Fix: in the video and GIF editor, the other buttons no longer shake while you adjust the size, sound or speed from its menu, and the play buttons no longer move when the time reaches 10 minutes.
+- Fix: in the editors, the picture no longer changes size when you enter or leave *Annotate*, pick another tool or type a text.
 - Fix: in the annotation editors (images, videos and GIFs), choosing a shape no longer pushes the other tools: the button now shows the chosen shape instead of its icon.
 
 ### 1.6.3 — December 2026
@@ -447,6 +448,7 @@ First stable release.
 - Correction : dans la galerie, écrire dans la recherche ne pousse plus les boutons d'à côté. La barre de sélection et la fenêtre d'import gardent aussi leur largeur quand leurs nombres changent.
 - Correction : la barre de progression du lecteur vidéo ne bouge plus à chaque seconde avec le temps écoulé.
 - Correction : dans l'éditeur de vidéos et de GIF, les autres boutons ne tremblent plus pendant qu'on règle la taille, le son ou la vitesse depuis son menu, et les boutons de lecture ne bougent plus quand le temps atteint 10 minutes.
+- Correction : dans les éditeurs, l'image ne change plus de taille quand on entre dans *Annoter* ou qu'on en sort, qu'on change d'outil ou qu'on écrit un texte.
 - Correction : dans les éditeurs d'annotations (images, vidéos et GIF), choisir une forme ne pousse plus les autres outils : le bouton montre maintenant la forme choisie à la place de son icône.
 
 ### 1.6.3 — décembre 2026

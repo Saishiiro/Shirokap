@@ -272,7 +272,7 @@ impl Editor {
                     // les outils, regroupés dans une pilule en retrait ; l'outil choisi est plein de la couleur d'accent
                     let inset = ui.visuals().extreme_bg_color;
                     egui::Frame::none().fill(inset).rounding(21.0).inner_margin(egui::Margin::same(4.0)).show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
+                        crate::gallery::form::row_of(ui, crate::annot::TOOL_H, true, |ui| {
                             ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                             if tool_btn(ui, self.tool == Tool::Pen, icons::PEN, tr("Stylo"), false).clicked() {
                                 self.tool = Tool::Pen;
@@ -371,7 +371,10 @@ impl Editor {
         // ligne 2 : couleur et taille de l'outil, puis l'aide (ou la saisie du texte à l'emplacement cliqué)
         let (mut commit, mut cancel) = (false, false);
         crate::gallery::ui_kit::contained(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            // à la hauteur de ses boutons (« Ajouter », pendant la saisie d'un texte) même quand ils n'y sont
+            // pas : l'image ne change pas de taille d'un outil à l'autre
+            crate::gallery::form::row_of(ui, 36.0, true, |ui| {
+                ui.set_min_height(36.0);
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                 if !matches!(self.tool, Tool::Eraser | Tool::Blur | Tool::Crop) {
                     color_button(ui, "annot", &mut self.col);
@@ -423,7 +426,16 @@ impl Editor {
                     } else {
                         self.status.as_str()
                     };
-                    ui.label(egui::RichText::new(hint).size(13.0).color(weak));
+                    // sur une seule ligne (en entier au survol s'il manque de la place) : avec certains outils,
+                    // elle passait à la ligne et poussait l'image
+                    let mut job = egui::text::LayoutJob::simple_singleline(hint.to_owned(), FontId::proportional(13.0), weak);
+                    job.wrap = egui::text::TextWrapping { max_width: ui.available_size_before_wrap().x.max(60.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+                    let g = ui.painter().layout_job(job);
+                    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x, 36.0), Sense::hover());
+                    if g.elided {
+                        resp.on_hover_text(hint);
+                    }
+                    ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, weak);
                 }
             });
         });
