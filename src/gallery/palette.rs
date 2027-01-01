@@ -212,7 +212,7 @@ const SETTINGS: &[(SetCat, &str, &str, &str)] = &[
     (SetCat::Capture, "Après la capture", "Clignotement de l'icône", ""),
     (SetCat::Capture, "Après la capture", "Bip sonore", ""),
     (SetCat::Capture, "Après la capture", "Aperçu flottant", ""),
-    (SetCat::Video, "Moteur", "Vidéo activée", ""),
+    (SetCat::Video, "Moteur", "Capture vidéo", ""),
     (SetCat::Video, "Moteur", "Moteur vidéo (OBS)", "obs"),
     (SetCat::Video, "Replay buffer", "Replay buffer", "clip"),
     (SetCat::Video, "Replay buffer", "Durée des clips", ""),

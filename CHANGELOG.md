@@ -4,7 +4,7 @@
 
 ## English
 
-### 1.6.4 — in progress
+### 1.6.4 — January 2027
 
 - All the texts were proofread, in the app (in its five languages) and in the project's documents: simpler, more natural sentences.
 - In the video and GIF editor, the annotation tools show their names when the window is wide enough.
@@ -440,7 +440,7 @@ First stable release.
 
 ## Français
 
-### 1.6.4 — en cours
+### 1.6.4 — janvier 2027
 
 - Tous les textes ont été relus, dans l'appli (dans ses cinq langues) et dans les documents du projet : des phrases plus simples et plus naturelles.
 - Dans l'éditeur de vidéos et de GIF, les outils d'annotation affichent leur nom quand la fenêtre est assez large.

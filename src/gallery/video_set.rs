@@ -332,7 +332,7 @@ impl App {
         let v = &mut self.video;
         let c = &mut self.cfg;
         group(ui, tr("Moteur"), |ui, rows| {
-            toggle_row(ui, rows, tr("Vidéo activée"), &status, &mut c.video);
+            toggle_row(ui, rows, tr("Capture vidéo"), &status, &mut c.video);
             // les réglages montrent ce qui est choisi : si autre chose encode en ce moment, on le dit ici
             if !st.instead.is_empty() {
                 let desc = trf("En ce moment, la vidéo est encodée par {0}. Tes réglages sont gardés : réessayer relance la vidéo, sans quitter Shirokap.", &[&vidcfg::card_name(st.used)]);

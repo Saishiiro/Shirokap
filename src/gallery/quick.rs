@@ -240,44 +240,45 @@ impl App {
         heading(ui, tr("Vidéo"));
         let mut open_video = false;
         if c.video && crate::obsrt::installed() {
-            // (par trois, comme les rangées de la fenêtre de base : ce qui est filmé, le son, ce qui suit)
+            // (comme dans les autres groupes : ce qui s'active d'abord, puis les listes ; le replay reste avec
+            // ses deux listes)
             let r = grid_rects(ui, 9, cols, TILE_H);
             let (vid, sound, after) = (tr("Vidéo"), tr("Son"), tr("Après un clip ou un enregistrement"));
-            toggle_tile(ui, r[0], icons::MEMORY, tip(tr("Replay buffer"), tr("Replay buffer"), vid, tr("Replay buffer")), &mut c.video_buffer);
+            toggle_tile(ui, r[0], icons::SOUND, tip(tr("Son du PC"), tr("Son du PC"), vid, sound), &mut c.video_audio);
+            toggle_tile(ui, r[1], icons::MIC, tip(tr("Micro"), tr("Micro"), vid, sound), &mut c.video_mic);
+            toggle_tile(ui, r[2], icons::AUDIO_LINES, tip(tr("Réduction de bruit"), tr("Réduction de bruit"), vid, sound), &mut c.video_mic_noise);
+            toggle_tile(ui, r[3], icons::PREVIEW, tip(tr("Aperçu des vidéos"), tr("Aperçu flottant"), vid, after), &mut c.video_preview);
+            toggle_tile(ui, r[4], icons::BELL, tip(tr("Notification"), tr("Notification discrète"), vid, after), &mut c.video_notify);
+            toggle_tile(ui, r[5], icons::COPY, tip(tr("Copier le fichier"), tr("Copier le fichier"), vid, after), &mut c.video_copy);
+            toggle_tile(ui, r[6], icons::MEMORY, tip(tr("Replay buffer"), tr("Replay buffer"), vid, tr("Replay buffer")), &mut c.video_buffer);
             // durée : celles de la page Vidéo, plus celle du fichier de réglages si elle n'y est pas
             let mut lengths: Vec<(u32, String)> = super::video_set::CLIP_SECS.iter().map(|&(s, l)| (s, l.to_string())).collect();
             if !lengths.iter().any(|l| l.0 == c.video_buffer_secs) {
                 lengths.push((c.video_buffer_secs, format!("{} s", c.video_buffer_secs)));
             }
-            menu_tile(ui, r[1], "clip_secs", icons::CLIP, tip(tr("Durée des clips"), tr("Durée des clips"), vid, tr("Replay buffer")), &mut c.video_buffer_secs, &lengths);
+            menu_tile(ui, r[7], "clip_secs", icons::CLIP, tip(tr("Durée des clips"), tr("Durée des clips"), vid, tr("Replay buffer")), &mut c.video_buffer_secs, &lengths);
             let mut presets: Vec<(String, String)> = crate::vidcfg::PRESETS.iter().map(|p| (p.0.to_string(), tr(p.1).to_string())).collect();
             presets.push(("custom".into(), tr("Personnalisé").to_string()));
-            menu_tile(ui, r[2], "video_preset", icons::VIDEO, tip(tr("Qualité vidéo"), tr("Préréglage"), vid, tr("Qualité")), &mut c.video_preset, &presets);
-            toggle_tile(ui, r[3], icons::SOUND, tip(tr("Son du PC"), tr("Son du PC"), vid, sound), &mut c.video_audio);
-            toggle_tile(ui, r[4], icons::MIC, tip(tr("Micro"), tr("Micro"), vid, sound), &mut c.video_mic);
-            toggle_tile(ui, r[5], icons::AUDIO_LINES, tip(tr("Réduction de bruit"), tr("Réduction de bruit"), vid, sound), &mut c.video_mic_noise);
-            toggle_tile(ui, r[6], icons::PREVIEW, tip(tr("Aperçu des vidéos"), tr("Aperçu flottant"), vid, after), &mut c.video_preview);
-            toggle_tile(ui, r[7], icons::BELL, tip(tr("Notification"), tr("Notification discrète"), vid, after), &mut c.video_notify);
-            toggle_tile(ui, r[8], icons::COPY, tip(tr("Copier le fichier"), tr("Copier le fichier"), vid, after), &mut c.video_copy);
+            menu_tile(ui, r[8], "video_preset", icons::VIDEO, tip(tr("Qualité vidéo"), tr("Préréglage"), vid, tr("Qualité")), &mut c.video_preset, &presets);
         } else {
             // la largeur de deux tuiles
             let r = grid_rects(ui, 1, cols, TILE_H);
             let r = Rect::from_min_size(r[0].min, vec2(r[0].width() * 2.0 + GAP, TILE_H).min(vec2(ui.available_width(), TILE_H)));
-            let t = tip(tr("Capture vidéo"), tr("Vidéo activée"), tr("Vidéo"), tr("Moteur"));
-            open_video = tile(ui, r, "video_off", icons::VIDEO, &t, tr("Désactivée : active-la dans la rubrique Vidéo"), &Kind::Link).0.clicked();
+            let t = tip(tr("Capture vidéo"), tr("Capture vidéo"), tr("Vidéo"), tr("Moteur"));
+            open_video = tile(ui, r, "video_off", icons::VIDEO, &t, tr("Désactivée. Clique pour l'activer dans la page Vidéo."), &Kind::Link).0.clicked();
         }
         ui.add_space(18.0);
         // ----- affichage -----
         heading(ui, tr("Affichage"));
         let r = grid_rects(ui, 3, cols, TILE_H);
         let themes: Vec<(String, String)> = THEMES.iter().map(|(k, n)| (k.to_string(), tr(n).to_string())).collect();
-        menu_tile(ui, r[0], "theme", icons::PALETTE, tip(tr("Thème"), tr("Thème"), tr("Apparence"), tr("Thème")), &mut c.theme, &themes);
+        menu_tile(ui, r[1], "theme", icons::PALETTE, tip(tr("Thème"), tr("Thème"), tr("Apparence"), tr("Thème")), &mut c.theme, &themes);
         // (les mêmes noms que sur la page Système)
         let langs: Vec<(String, String)> = LANGUAGES.iter().map(|(code, _, _)| (code.to_string(), lang_label(code))).collect();
-        let lang_hot = menu_tile(ui, r[1], "lang", icons::LANGUAGE, tip(tr("Langue"), tr("Langue de l'interface"), tr("Système"), tr("Langue")), &mut c.language, &langs);
+        let lang_hot = menu_tile(ui, r[2], "lang", icons::LANGUAGE, tip(tr("Langue"), tr("Langue de l'interface"), tr("Système"), tr("Langue")), &mut c.language, &langs);
         // (le réglage dit « Désactiver » : la tuile, elle, est allumée quand les animations sont là)
         let mut anims = !c.no_anim;
-        toggle_tile(ui, r[2], icons::SPARKLES, tip(tr("Animations"), tr("Désactiver les animations"), tr("Apparence"), tr("Animations")), &mut anims);
+        toggle_tile(ui, r[0], icons::SPARKLES, tip(tr("Animations"), tr("Animations"), tr("Apparence"), tr("Animations")), &mut anims);
         c.no_anim = !anims;
         ui.add_space(26.0);
         if open_video {

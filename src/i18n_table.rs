@@ -553,7 +553,7 @@ pub static TABLE: [[&str; 5]; 943] = [
     ["Ces deux raccourcis ne marchent qu'une fois la vidéo activée (Paramètres › Vidéo).", "These two shortcuts only work once video is turned on (Settings › Video).", "Estos dos atajos solo funcionan una vez activado el vídeo (Ajustes › Vídeo).", "Diese beiden Tastenkürzel funktionieren erst, wenn Video aktiviert ist (Einstellungen › Video).", "只有开启视频后（设置 › 视频），这两个快捷键才可使用。"],
     ["Clip enregistré", "Clip saved", "Clip guardado", "Clip gespeichert", "片段已保存"],
     ["Impossible de garder le clip", "Couldn't save the clip", "No se pudo guardar el clip", "Clip konnte nicht gespeichert werden", "无法保存片段"],
-    ["Désactivée : pas de raccourci vidéo, et rien ne tourne en arrière-plan.", "Off: no video shortcuts, and nothing runs in the background.", "Desactivado: sin atajos de vídeo y sin nada en segundo plano.", "Aus: keine Video-Tastenkürzel, und nichts läuft im Hintergrund.", "已关闭：没有视频快捷键，后台也没有任何程序运行。"],
+    ["Désactivée : pas de raccourci vidéo, et rien ne tourne en arrière-plan.", "Off: no video shortcuts, and nothing runs in the background.", "Desactivada: sin atajos de vídeo y sin nada en segundo plano.", "Aus: keine Video-Tastenkürzel, und nichts läuft im Hintergrund.", "已关闭：没有视频快捷键，后台也没有任何程序运行。"],
     ["Des clips des dernières secondes et des enregistrements de l'écran, avec le moteur d'OBS Studio.", "Clips of the last few seconds and screen recordings, powered by the OBS Studio engine.", "Clips de los últimos segundos y grabaciones de pantalla, con el motor de OBS Studio.", "Clips der letzten Sekunden und Bildschirmaufnahmen, mit der Engine von OBS Studio.", "使用 OBS Studio 引擎保存最近几秒的片段或录制屏幕。"],
     ["Durée des clips", "Clip length", "Duración de los clips", "Clip-Länge", "片段时长"],
     ["Démarrer / arrêter l'enregistrement", "Start / stop recording", "Iniciar / detener la grabación", "Aufnahme starten / beenden", "开始 / 停止录制"],
@@ -734,7 +734,6 @@ pub static TABLE: [[&str; 5]; 943] = [
     ["Loupe", "Magnifier", "Lupa", "Lupe", "放大镜"],
     ["Aperçu des vidéos", "Video preview", "Vista previa de vídeos", "Videovorschau", "视频预览"],
     ["Notification", "Notification", "Notificación", "Benachrichtigung", "通知"],
-    ["Désactivée : active-la dans la rubrique Vidéo", "Off: turn it on in the Video section", "Desactivado: actívalo en la sección Vídeo", "Aus: im Bereich Video aktivieren", "已关闭：在“视频”分类中开启"],
     ["Toutes les rubriques", "All sections", "Todas las secciones", "Alle Bereiche", "所有分类"],
     ["Les touches pour capturer, enregistrer et ouvrir la galerie", "Keys to capture, record and open the gallery", "Teclas para capturar, grabar y abrir la galería", "Tasten zum Aufnehmen, Aufzeichnen und Öffnen der Galerie", "用于截图、录制和打开图库的按键"],
     ["Écran, résolution, délai, loupe, GIF, actions après une capture", "Screen, resolution, delay, magnifier, GIF, actions after a capture", "Pantalla, resolución, retardo, lupa, GIF, acciones tras una captura", "Bildschirm, Auflösung, Verzögerung, Lupe, GIF, Aktionen nach einer Aufnahme", "屏幕、分辨率、延迟、放大镜、GIF、截图后的操作"],
@@ -946,4 +945,5 @@ pub static TABLE: [[&str; 5]; 943] = [
     ["Importer mes réglages…", "Import my settings…", "Importar mis ajustes…", "Meine Einstellungen importieren…", "导入我的设置…"],
     ["Qualité vidéo", "Video quality", "Calidad de vídeo", "Videoqualität", "视频质量"],
     ["Ce fichier de réglages n'a pas pu être lu : rien n'a changé.", "This settings file could not be read: nothing changed.", "No se pudo leer este archivo de ajustes: no ha cambiado nada.", "Diese Einstellungsdatei konnte nicht gelesen werden: Nichts wurde geändert.", "无法读取此设置文件：未做任何更改。"],
+    ["Désactivée. Clique pour l'activer dans la page Vidéo.", "Off. Click to turn it on in the Video page.", "Desactivada. Haz clic para activarla en la página Vídeo.", "Aus. Klicke, um sie auf der Seite „Video“ einzuschalten.", "已关闭。点击可在“视频”页面中开启。"],
 ];
