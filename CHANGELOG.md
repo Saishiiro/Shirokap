@@ -7,6 +7,7 @@
 ### 1.6.4 — in progress
 
 - Fix: sliders no longer move sideways when the number next to them gets longer (99 to 100) or when you type it: volumes, JPEG quality, video editing, annotations and color picker.
+- Fix: in the gallery, typing in the search field no longer pushes the buttons next to it.
 - If a large OBS log is left over from the defect fixed in 1.6.3 and video is no longer used, Shirokap offers once to delete it.
 
 ### 1.6.3 — December 2026
@@ -433,6 +434,7 @@ First stable release.
 ### 1.6.4 — en cours
 
 - Correction : les barres de réglage ne se décalent plus quand le nombre à côté s'allonge (de 99 à 100) ou quand on l'écrit : volumes, qualité JPEG, montage vidéo, annotations et choix de couleur.
+- Correction : dans la galerie, écrire dans la recherche ne pousse plus les boutons d'à côté.
 - S'il reste un gros journal d'OBS à cause du défaut corrigé dans la 1.6.3 et que la vidéo ne sert plus, Shirokap propose une fois de le supprimer.
 
 ### 1.6.3 — décembre 2026

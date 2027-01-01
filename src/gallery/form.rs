@@ -640,7 +640,9 @@ pub(crate) fn search_field(ui: &mut egui::Ui, text: &mut String, hint: &str, wid
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(egui::RichText::new(icons::SEARCH).size(15.0).color(weak));
-                let w = ui.available_width() - if text.is_empty() { 0.0 } else { 30.0 };
+                // la croix (26), l'espace avant elle (6) et les marges du texte (4) : le champ garde la même largeur
+                // quand elle apparaît, sinon tout ce qui suit se décale
+                let w = ui.available_width() - if text.is_empty() { 0.0 } else { 36.0 };
                 let r = ui.add(egui::TextEdit::singleline(text).frame(false).desired_width(w).margin(vec2(2.0, 10.0)).hint_text(hint));
                 if !text.is_empty() {
                     let (cr, c) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
