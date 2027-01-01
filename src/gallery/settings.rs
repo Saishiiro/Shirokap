@@ -214,6 +214,22 @@ impl App {
         self.status = ic(icons::RESET, tr("Rubrique réinitialisée : pense à enregistrer"));
     }
 
+    /// Choisit un fichier de réglages exporté et le reprend, à enregistrer ensuite avec la pilule du bas.
+    /// Renvoie si des réglages ont été repris.
+    pub(super) fn import_config(&mut self) -> bool {
+        let Some(p) = rfd::FileDialog::new().add_filter(tr("Configuration"), &["toml"]).pick_file() else { return false };
+        match std::fs::read_to_string(p).ok().and_then(|s| Config::parse(&s).ok()) {
+            Some(c) => {
+                self.cfg = c;
+                true
+            }
+            None => {
+                self.status = ic(icons::ALERT, tr("Ce fichier de réglages n'a pas pu être lu : rien n'a changé."));
+                false
+            }
+        }
+    }
+
     /// Bouton discret en bas de chaque rubrique : remet seulement cette rubrique à zéro.
     pub(super) fn reset_row(&mut self, ui: &mut egui::Ui, cat: SetCat) {
         if ghost(ui, icons::RESET, tr("Rétablir les valeurs par défaut de cette rubrique"))
@@ -801,11 +817,7 @@ impl App {
                         }
                     }
                     if pill(ui, icons::FOLDER_OPEN, tr("Importer…")).clicked() {
-                        if let Some(p) = rfd::FileDialog::new().add_filter(tr("Configuration"), &["toml"]).pick_file() {
-                            if let Some(c) = std::fs::read_to_string(p).ok().and_then(|s| Config::parse(&s).ok()) {
-                                self.cfg = c; // à enregistrer ensuite avec la pilule du bas
-                            }
-                        }
+                        self.import_config();
                     }
                     if ghost(ui, icons::FOLDER_COG, tr("Ouvrir le dossier de configuration")).clicked() {
                         if let Some(d) = config_path().parent() {

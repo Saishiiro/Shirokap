@@ -2,7 +2,7 @@
 //! Un texte vide se replie sur l'anglais. Le français et l'anglais sont relus ;
 //! l'espagnol, l'allemand et le chinois sont des traductions non vérifiées.
 
-pub static TABLE: [[&str; 5]; 940] = [
+pub static TABLE: [[&str; 5]; 943] = [
     ["Shirokap (en pause)", "Shirokap (paused)", "Shirokap (en pausa)", "Shirokap (pausiert)", "Shirokap（已暂停）"],
     ["{0} capture, {1} zone", "{0} screenshot, {1} region", "{0} captura, {1} zona", "{0} Aufnahme, {1} Bereich", "{0} 截图，{1} 区域"],
     [" · timelapse actif", " · timelapse on", " · timelapse activo", " · Zeitraffer aktiv", " · 定时截图已开启"],
@@ -943,4 +943,7 @@ pub static TABLE: [[&str; 5]; 940] = [
     ["Ancien journal vidéo", "Old video log", "Registro de vídeo antiguo", "Altes Videoprotokoll", "旧的视频日志"],
     ["Garder", "Keep", "Conservar", "Behalten", "保留"],
     ["Un ancien journal d'OBS prend {0} sur ton disque, à cause d'un bug maintenant corrigé. Tu peux le supprimer sans risque.", "An old OBS log is taking up {0} on your disk because of a bug that is now fixed. You can safely delete it.", "Un registro antiguo de OBS ocupa {0} en tu disco por culpa de un error ya corregido. Puedes eliminarlo sin problema.", "Ein altes OBS-Protokoll belegt {0} auf deinem Datenträger, wegen eines inzwischen behobenen Fehlers. Du kannst es bedenkenlos löschen.", "由于一个现已修复的错误，旧的 OBS 日志占用了 {0} 磁盘空间。你可以放心删除它。"],
+    ["Importer mes réglages…", "Import my settings…", "Importar mis ajustes…", "Meine Einstellungen importieren…", "导入我的设置…"],
+    ["Qualité vidéo", "Video quality", "Calidad de vídeo", "Videoqualität", "视频质量"],
+    ["Ce fichier de réglages n'a pas pu être lu : rien n'a changé.", "This settings file could not be read: nothing changed.", "No se pudo leer este archivo de ajustes: no ha cambiado nada.", "Diese Einstellungsdatei konnte nicht gelesen werden: Nichts wurde geändert.", "无法读取此设置文件：未做任何更改。"],
 ];

@@ -32,6 +32,7 @@ pub(super) enum Cmd {
     /// une commande du tray (réglages de la vidéo, raccourcis suspendus…)
     Daemon(&'static str),
     ExportConfig,
+    ImportConfig,
     Source,
     /// diaporama des captures affichées, depuis la première
     Slideshow,
@@ -303,6 +304,7 @@ fn cmd_key(c: &Cmd, items: &[Item]) -> Option<String> {
         Cmd::Latest(k, a) => format!("latest:{k}:{a}"),
         Cmd::Daemon(c) => format!("daemon:{c}"),
         Cmd::ExportConfig => "export_config".into(),
+        Cmd::ImportConfig => "import_config".into(),
         Cmd::Source => "source".into(),
         Cmd::Slideshow => "slideshow".into(),
         Cmd::ShowAll => "show_all".into(),
@@ -324,8 +326,8 @@ fn tint(c: &Cmd) -> Color32 {
         Cmd::Open(_) | Cmd::Slideshow | Cmd::Latest(1 | 2, _) => cat_tint(1),
         // vidéo : la couleur de la rubrique Vidéo des paramètres
         Cmd::Latest(..) => cat_tint(6),
-        Cmd::Daemon(c) if c.starts_with("tog_") => cat_tint(6),
-        Cmd::OpenLog | Cmd::ConfigFolder | Cmd::ExportConfig | Cmd::Source | Cmd::Daemon(_) => cat_tint(5),
+        Cmd::Daemon(c) if c.starts_with("tog_") || matches!(*c, "clip" | "record") => cat_tint(6),
+        Cmd::OpenLog | Cmd::ConfigFolder | Cmd::ExportConfig | Cmd::ImportConfig | Cmd::Source | Cmd::Daemon(_) => cat_tint(5),
         _ => cat_tint(0),
     }
 }
@@ -399,6 +401,14 @@ impl App {
         let c = &self.cfg;
         let video_on = c.video && crate::obsrt::installed();
         for (kind, group, t) in [(1u8, FILES, &LATEST_PHOTO), (2, GIFS, &LATEST_GIF), (3, VIDEO, &LATEST_VIDEO), (4, CLIPS, &LATEST_CLIP)] {
+            // enregistrer l'écran et garder un clip, comme dans le menu du tray
+            if kind == 3 && video_on {
+                let label = if crate::vidcfg::state().rec_since.is_some() { tr("Arrêter l'enregistrement") } else { tr("Démarrer l'enregistrement") };
+                v.push(entry(icons::RECORD, label, &c.hotkey_record, Cmd::Daemon("record"), VIDEO));
+                if c.video_buffer {
+                    v.push(entry(icons::CLIP, tr("Garder un clip"), &c.hotkey_clip, Cmd::Daemon("clip"), VIDEO));
+                }
+            }
             if let Some(i) = self.latest(kind) {
                 let fav = self.favs.contains(&self.items[i].path);
                 let mut push = |icon, key: &'static str, a: u8| v.push(entry(icon, tr(key), "", Cmd::Latest(kind, a), group));
@@ -429,6 +439,7 @@ impl App {
         // ----- système -----
         v.push(entry(icons::PAUSE, tr("Suspendre / reprendre les raccourcis"), "", Cmd::Daemon("pause"), SYSTEM));
         v.push(entry(icons::EXPORT, tr("Exporter mes réglages…"), "", Cmd::ExportConfig, SYSTEM));
+        v.push(entry(icons::FOLDER_OPEN, tr("Importer mes réglages…"), "", Cmd::ImportConfig, SYSTEM));
         v.push(entry(icons::FOLDER_COG, tr("Ouvrir le dossier des réglages de Shirokap"), "", Cmd::ConfigFolder, SYSTEM));
         v.push(entry(icons::BUG, tr("Ouvrir le journal"), "", Cmd::OpenLog, SYSTEM));
         v.push(entry(icons::BUG, tr("Ouvrir le dossier des journaux"), "", Cmd::Daemon("logs_dir"), SYSTEM));
@@ -673,6 +684,14 @@ impl App {
             Cmd::ExportConfig => {
                 if let Some(p) = rfd::FileDialog::new().set_file_name("shirokap-config.toml").save_file() {
                     let _ = std::fs::write(p, toml::to_string_pretty(&self.cfg).unwrap_or_default());
+                }
+            }
+            Cmd::ImportConfig => {
+                if self.import_config() {
+                    // rien n'est appliqué avant « Enregistrer » : les paramètres, avec leur pilule en bas
+                    self.view = None;
+                    self.tab = Tab::Settings;
+                    self.set_cat = SetCat::Quick;
                 }
             }
             Cmd::Source => {

@@ -197,6 +197,9 @@ impl App {
         let c = &mut self.cfg;
         // toutes les tuiles sur les mêmes colonnes, d'un groupe à l'autre
         let cols = columns(ui, MIN_W).min(9);
+        // les groupes de 9 : le moins de colonnes pour le même nombre de rangées (5 + 4 plutôt que 8 + 1),
+        // sinon une tuile se retrouvait seule sur sa ligne
+        let cols = 9usize.div_ceil(9usize.div_ceil(cols));
         // ----- capture -----
         heading(ui, tr("Capture"));
         let r = grid_rects(ui, 9, cols, TILE_H);
@@ -237,14 +240,25 @@ impl App {
         heading(ui, tr("Vidéo"));
         let mut open_video = false;
         if c.video && crate::obsrt::installed() {
-            let r = grid_rects(ui, 6, cols, TILE_H);
+            // (par trois, comme les rangées de la fenêtre de base : ce qui est filmé, le son, ce qui suit)
+            let r = grid_rects(ui, 9, cols, TILE_H);
             let (vid, sound, after) = (tr("Vidéo"), tr("Son"), tr("Après un clip ou un enregistrement"));
             toggle_tile(ui, r[0], icons::MEMORY, tip(tr("Replay buffer"), tr("Replay buffer"), vid, tr("Replay buffer")), &mut c.video_buffer);
-            toggle_tile(ui, r[1], icons::SOUND, tip(tr("Son du PC"), tr("Son du PC"), vid, sound), &mut c.video_audio);
-            toggle_tile(ui, r[2], icons::MIC, tip(tr("Micro"), tr("Micro"), vid, sound), &mut c.video_mic);
-            toggle_tile(ui, r[3], icons::PREVIEW, tip(tr("Aperçu des vidéos"), tr("Aperçu flottant"), vid, after), &mut c.video_preview);
-            toggle_tile(ui, r[4], icons::BELL, tip(tr("Notification"), tr("Notification discrète"), vid, after), &mut c.video_notify);
+            // durée : celles de la page Vidéo, plus celle du fichier de réglages si elle n'y est pas
+            let mut lengths: Vec<(u32, String)> = super::video_set::CLIP_SECS.iter().map(|&(s, l)| (s, l.to_string())).collect();
+            if !lengths.iter().any(|l| l.0 == c.video_buffer_secs) {
+                lengths.push((c.video_buffer_secs, format!("{} s", c.video_buffer_secs)));
+            }
+            menu_tile(ui, r[1], "clip_secs", icons::CLIP, tip(tr("Durée des clips"), tr("Durée des clips"), vid, tr("Replay buffer")), &mut c.video_buffer_secs, &lengths);
+            let mut presets: Vec<(String, String)> = crate::vidcfg::PRESETS.iter().map(|p| (p.0.to_string(), tr(p.1).to_string())).collect();
+            presets.push(("custom".into(), tr("Personnalisé").to_string()));
+            menu_tile(ui, r[2], "video_preset", icons::VIDEO, tip(tr("Qualité vidéo"), tr("Préréglage"), vid, tr("Qualité")), &mut c.video_preset, &presets);
+            toggle_tile(ui, r[3], icons::SOUND, tip(tr("Son du PC"), tr("Son du PC"), vid, sound), &mut c.video_audio);
+            toggle_tile(ui, r[4], icons::MIC, tip(tr("Micro"), tr("Micro"), vid, sound), &mut c.video_mic);
             toggle_tile(ui, r[5], icons::AUDIO_LINES, tip(tr("Réduction de bruit"), tr("Réduction de bruit"), vid, sound), &mut c.video_mic_noise);
+            toggle_tile(ui, r[6], icons::PREVIEW, tip(tr("Aperçu des vidéos"), tr("Aperçu flottant"), vid, after), &mut c.video_preview);
+            toggle_tile(ui, r[7], icons::BELL, tip(tr("Notification"), tr("Notification discrète"), vid, after), &mut c.video_notify);
+            toggle_tile(ui, r[8], icons::COPY, tip(tr("Copier le fichier"), tr("Copier le fichier"), vid, after), &mut c.video_copy);
         } else {
             // la largeur de deux tuiles
             let r = grid_rects(ui, 1, cols, TILE_H);

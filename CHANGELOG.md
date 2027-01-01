@@ -8,6 +8,8 @@
 
 - All the texts were proofread, in the app (in its five languages) and in the project's documents: simpler, more natural sentences.
 - In the video and GIF editor, the annotation tools show their names when the window is wide enough.
+- *Quick settings* has three more tiles when video is on: video quality, clip length, and copying the file of a clip or a recording. The tiles are also spread more evenly in a wide window.
+- The command palette (Ctrl+K) can start or stop a recording, save a clip and import your settings.
 - If a large OBS log is left over from the bug fixed in 1.6.3 and you no longer use video, Shirokap offers once to delete it.
 - Fix: icons are properly centered everywhere (they sat slightly too high, like the magnifier in the search field), and in the settings, each text is now level with its control.
 - Fix: sliders no longer move sideways when the number next to them gets longer (99 to 100) or when you type it: volumes, JPEG quality, video editing, annotations and color picker.
@@ -442,6 +444,8 @@ First stable release.
 
 - Tous les textes ont été relus, dans l'appli (dans ses cinq langues) et dans les documents du projet : des phrases plus simples et plus naturelles.
 - Dans l'éditeur de vidéos et de GIF, les outils d'annotation affichent leur nom quand la fenêtre est assez large.
+- Les *Réglages rapides* ont trois tuiles de plus quand la vidéo est activée : la qualité des vidéos, la durée des clips, et la copie du fichier d'un clip ou d'un enregistrement. Les tuiles sont aussi mieux réparties dans une grande fenêtre.
+- La palette de commandes (Ctrl+K) peut démarrer ou arrêter un enregistrement, garder un clip et importer tes réglages.
 - S'il reste un gros journal d'OBS à cause du bug corrigé dans la 1.6.3 et que tu ne te sers plus de la vidéo, Shirokap propose une fois de le supprimer.
 - Correction : les icônes sont bien centrées partout (elles étaient un peu trop hautes, comme la loupe du champ de recherche), et dans les paramètres, chaque texte est maintenant à la hauteur de son réglage.
 - Correction : les barres de réglage ne se décalent plus quand le nombre à côté s'allonge (de 99 à 100) ou quand on l'écrit : volumes, qualité JPEG, montage vidéo, annotations et choix de couleur.

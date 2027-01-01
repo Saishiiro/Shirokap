@@ -389,7 +389,7 @@ impl App {
                 &mut c.video_buffer,
             );
             row(ui, rows, tr("Durée des clips"), tr("Le nombre de secondes gardées dans chaque clip."), |ui| {
-                segmented(ui, &mut c.video_buffer_secs, &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min")]);
+                segmented(ui, &mut c.video_buffer_secs, &CLIP_SECS);
             });
             row(ui, rows, tr("Mémoire maximale"), tr("La mémoire que le replay buffer peut utiliser au maximum. Une fois qu'elle est pleine, il oublie les secondes les plus anciennes et le clip est plus court. En tout, Shirokap en utilise un peu plus, pour filmer et encoder."), |ui| {
                 stepper(ui, "vbuf_mb", &mut c.video_buffer_mb, 100..=8000, 50, tr("Mo"));
@@ -785,6 +785,9 @@ pub(crate) fn old_obs_log(cfg: &Config) -> Option<u64> {
     let size: u64 = OBS_LOGS.iter().filter_map(|f| std::fs::metadata(log_dir().join(f)).ok()).map(|m| m.len()).sum();
     (size > 10 << 20 && !(cfg.video && cfg.video_buffer)).then_some(size)
 }
+
+/// Durées proposées pour les clips, en secondes (aussi dans les réglages rapides).
+pub(super) const CLIP_SECS: [(u32, &str); 5] = [(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min")];
 
 const OBS_LOGS: [&str; 2] = ["obs.log", "obs.old.log"];
 
