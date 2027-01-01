@@ -7,7 +7,10 @@
 ### 1.6.4 — in progress
 
 - Fix: sliders no longer move sideways when the number next to them gets longer (99 to 100) or when you type it: volumes, JPEG quality, video editing, annotations and color picker.
-- Fix: in the gallery, typing in the search field no longer pushes the buttons next to it.
+- Fix: in the gallery, typing in the search field no longer pushes the buttons next to it, and the selection bar no longer moves each time an item is picked.
+- Fix: the progress bar of the video player no longer moves every second with the elapsed time.
+- Fix: in the video and GIF editor, the other buttons no longer shake while the size, sound or speed is adjusted from its menu, and the play buttons no longer move when the time reaches 10 minutes.
+- Fix: in the annotation editor, choosing a shape no longer pushes the other tools: the button shows the chosen shape instead of its icon.
 - If a large OBS log is left over from the defect fixed in 1.6.3 and video is no longer used, Shirokap offers once to delete it.
 
 ### 1.6.3 — December 2026
@@ -434,7 +437,10 @@ First stable release.
 ### 1.6.4 — en cours
 
 - Correction : les barres de réglage ne se décalent plus quand le nombre à côté s'allonge (de 99 à 100) ou quand on l'écrit : volumes, qualité JPEG, montage vidéo, annotations et choix de couleur.
-- Correction : dans la galerie, écrire dans la recherche ne pousse plus les boutons d'à côté.
+- Correction : dans la galerie, écrire dans la recherche ne pousse plus les boutons d'à côté, et la barre de sélection ne bouge plus à chaque élément coché.
+- Correction : la barre de progression du lecteur vidéo ne bouge plus à chaque seconde avec le temps écoulé.
+- Correction : dans l'éditeur de vidéos et de GIF, les autres boutons ne tremblent plus pendant qu'on règle la taille, le son ou la vitesse depuis son menu, et les boutons de lecture ne bougent plus quand le temps atteint 10 minutes.
+- Correction : dans l'éditeur d'annotations, choisir une forme ne pousse plus les autres outils : le bouton montre la forme choisie à la place de son icône.
 - S'il reste un gros journal d'OBS à cause du défaut corrigé dans la 1.6.3 et que la vidéo ne sert plus, Shirokap propose une fois de le supprimer.
 
 ### 1.6.3 — décembre 2026

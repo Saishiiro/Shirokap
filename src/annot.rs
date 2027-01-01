@@ -426,6 +426,12 @@ pub(crate) fn caret(p: &egui::Painter, x: f32, y: f32, h: f32) {
 /// Bouton d'outil de l'éditeur : transparent, teinté au survol, plein de la couleur d'accent quand l'outil
 /// est choisi. `chevron` : petite flèche (l'outil ouvre une liste). `label` vide : l'icône seule.
 pub(crate) fn tool_btn(ui: &mut egui::Ui, selected: bool, icon: &str, label: &str, chevron: bool) -> egui::Response {
+    tool_btn_shape(ui, selected, icon, label, chevron, None)
+}
+
+/// Comme `tool_btn`, avec le dessin d'une forme à la place de l'icône : le bouton « Formes » montre la
+/// forme choisie sans changer de largeur (son nom poussait les autres outils).
+pub(crate) fn tool_btn_shape(ui: &mut egui::Ui, selected: bool, icon: &str, label: &str, chevron: bool, shape: Option<ShapeKind>) -> egui::Response {
     // sans nom : l'icône seule (barre plus compacte, le nom en info-bulle)
     let text = if label.is_empty() { icon.to_string() } else { format!("{icon}  {label}") };
     let g = ui.painter().layout_no_wrap(text, FontId::proportional(14.5), Color32::PLACEHOLDER);
@@ -446,7 +452,19 @@ pub(crate) fn tool_btn(ui: &mut egui::Ui, selected: bool, icon: &str, label: &st
         p.rect_filled(rect, 17.0, acc.gamma_multiply(sk));
     }
     let col = v.text_color().lerp_to_gamma(on_accent(acc), sk);
-    p.galley(pos2(rect.min.x + 13.0, rect.center().y - g.size().y / 2.0), g, col);
+    let at = pos2(rect.min.x + 13.0, rect.center().y - g.size().y / 2.0);
+    match shape {
+        // la place de l'icône et son espace restent les mêmes : seul le nom est réécrit à sa position
+        Some(k) => {
+            let name = p.layout_no_wrap(label.to_string(), FontId::proportional(14.5), Color32::PLACEHOLDER);
+            let x = at.x + g.size().x - name.size().x;
+            shape_glyph(p, Rect::from_center_size(pos2(at.x + 7.5, rect.center().y), vec2(15.0, 11.0)), k, col);
+            p.galley(pos2(x, at.y), name, col);
+        }
+        None => {
+            p.galley(at, g, col);
+        }
+    }
     if chevron {
         let c = pos2(rect.right() - 16.0, rect.center().y + 1.0);
         let st = Stroke::new(1.7_f32, col);

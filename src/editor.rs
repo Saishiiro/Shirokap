@@ -278,8 +278,9 @@ impl Editor {
                                 self.tool = Tool::Pen;
                             }
                             let cur_shape = SHAPES.iter().find(|s| s.0 == self.shape).map(|s| tr(s.1)).unwrap_or(tr("Rectangle"));
-                            let shapes_label = if self.tool == Tool::Shape { trf("Formes : {0}", &[&cur_shape]) } else { tr("Formes").to_string() };
-                            let sr = tool_btn(ui, self.tool == Tool::Shape, icons::SHAPES, &shapes_label, true);
+                            let on = self.tool == Tool::Shape;
+                            let sr = tool_btn_shape(ui, on, icons::SHAPES, tr("Formes"), true, on.then_some(self.shape));
+                            let sr = if on { sr.on_hover_text(trf("Formes : {0}", &[&cur_shape])) } else { sr };
                             let pop = ui.make_persistent_id("shapes_popup");
                             if sr.clicked() {
                                 ui.memory_mut(|m| m.toggle_popup(pop));

@@ -259,7 +259,14 @@ impl App {
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
-                                ui.label(egui::RichText::new(picked).color(fg).family(egui::FontFamily::Name("bold".into())));
+                                // la place d'un plus grand nombre : la barre ne se recentre pas à chaque élément coché
+                                let font = FontId::new(egui::TextStyle::Body.resolve(ui.style()).size, egui::FontFamily::Name("bold".into()));
+                                let size = human(self.sel_size);
+                                let unit = size.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+                                let widest = format!("{} · 000,0{unit}", trf("{0} sélectionné(s)", &[&self.sel_shown.max(10)]));
+                                let room = number_room(ui, &widest, &font).max(number_room(ui, &picked, &font));
+                                let (r, _) = ui.allocate_exact_size(vec2(room, ui.spacing().interact_size.y), Sense::hover());
+                                ui.painter().text(r.left_center(), Align2::LEFT_CENTER, &picked, font, fg);
                                 ui.add_space(6.0);
                                 let btn = |ui: &mut egui::Ui, icon: &str, label: &str| {
                                     let text = if short { icon.to_string() } else { ic(icon, label) };

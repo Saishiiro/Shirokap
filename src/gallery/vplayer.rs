@@ -260,8 +260,10 @@ pub(super) fn video_controls(ui: &mut egui::Ui, area: Rect, pl: &mut Player, scr
     let mut x = btn.max.x + 80.0;
     // à la fin, le temps écoulé est la durée (pas une seconde de moins à cause de l'arrondi)
     let now = if pos >= dur - 0.05 { dur_label(dur) } else { time_label(pos) };
-    let cur = p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, now, font.clone(), v.text_color());
-    x = cur.max.x + 12.0;
+    // la place de la durée entière, quels que soient les chiffres : la barre ne bouge pas à chaque seconde
+    let room = number_room(ui, &dur_label(dur), &font);
+    p.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, now, font.clone(), v.text_color());
+    x += room + 12.0;
     let mut right = rr.min.x - 12.0;
     if clip {
         let g = p.layout_no_wrap("Clip".into(), FontId::new(11.5, egui::FontFamily::Name("bold".into())), on_accent(acc));

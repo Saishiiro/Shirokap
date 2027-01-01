@@ -1944,7 +1944,9 @@ impl MediaEdit {
         // le temps à la vitesse de lecture (celle des deux réglée en dernier) : il avance comme une montre ;
         // la durée du fichier enregistré, à la vitesse finale, est à gauche
         let at = |ms: u32| (ms as f32 / self.rate.max(0.01)).round() as u32;
-        let time = format!("{} / {}", fmt(at(now)), fmt(at(self.edit.len())));
+        // (calé à droite sur la largeur de la durée : sinon la barre, centrée, bougerait à 10:00)
+        let total = fmt(at(self.edit.len()));
+        let time = format!("{:>1$} / {total}", fmt(at(now)), total.len());
         let tw = ui.painter().layout_no_wrap(time.clone(), FontId::monospace(13.0), text).size().x;
         let (b, play, gap, pad) = (36.0, 44.0, 6.0, 8.0);
         // vidéo : le bouton muet et le curseur de volume après le temps (et avant, les pistes audio s'il y

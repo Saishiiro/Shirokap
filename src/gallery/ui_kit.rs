@@ -746,7 +746,12 @@ const ARROW_ROOM: &str = "\u{00A0}\u{00A0}\u{00A0}\u{00A0}\u{00A0}";
 fn dropdown_text(ui: &mut egui::Ui, text: egui::WidgetText, active: bool, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let acc = accent_of(ui.visuals());
     let btn = if active { egui::Button::new(text).fill(acc).stroke(Stroke::NONE) } else { egui::Button::new(text).stroke(Stroke::NONE) };
-    let resp = ui.add(btn.min_size(vec2(0.0, 36.0)).rounding(18.0));
+    // menu ouvert : le bouton ne rétrécit pas pendant qu'on règle une valeur affichée dessus (« Son 100 % »),
+    // sinon ses voisins bougeraient avec lui
+    let id = ui.next_auto_id().with("dropdown");
+    let kept = if ui.memory(|m| m.is_popup_open(id)) { ui.data(|d| d.get_temp::<f32>(id.with("btn"))).unwrap_or(0.0) } else { 0.0 };
+    let resp = ui.add(btn.min_size(vec2(kept, 36.0)).rounding(18.0));
+    ui.data_mut(|d| d.insert_temp(id.with("btn"), resp.rect.width()));
     let open = dropdown_open(ui, &resp);
     // flèche : vers le bas, ou vers le haut quand la liste est ouverte
     let col = if active { on_accent(acc) } else { ui.visuals().text_color() };
